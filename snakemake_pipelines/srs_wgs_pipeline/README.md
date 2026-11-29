@@ -326,3 +326,16 @@ The shared HON HPO reference has moved to
 `reference_checks/hon_hpo_reference.tsv` rather than the
 `cohort_analysis/` directory. No cross-patient SV recurrence analysis
 is requested in the SRS default workflow.
+
+## Confirmed optic atrophy when individual HPO is unavailable
+
+Use `confirmed_optic_atrophy_fallback_samples` in
+`config_srs_wgs.yaml` for *explicitly designated* undiagnosed SRS patients
+known to have optic atrophy. Their positive HPO input defaults to
+`HP:0000648` only when their patient row or positive HPO field is missing.
+This default is applied to both Genomiser and patient-specific SV-gene
+phenotype matching. It is not applied to HG002 or unlisted samples, does
+not add other HON seed terms, and is annotated as a confirmed-cohort
+fallback in `clinical_context.json`. The private patient TSV file must
+still exist with a `sample_id` header. See
+[GENOMISER_PATIENT_WORKFLOW.md](../../docs/GENOMISER_PATIENT_WORKFLOW.md#confirmed-optic-atrophy-fallback-when-patient-hpo-is-missing).
