@@ -2,8 +2,13 @@
 
 For one patient at a time, combine existing genome-wide SNV/indel and SV VCFs
 with **each patient's documented HPO observations** for noncoding, regulatory and coding variant prioritization.
-By default the phenotype query contains **only documented patient HPO findings**; blanks are unknown, not negative observations. An explicit `hpo_include_shared_hon_seeds: true` option permits a separately labeled legacy HON-seeded sensitivity analysis. Both workflows now require this stage in the default
-analysis; missing ReMM resources or patient profiles cause an explicit failure.
+By default the phenotype query uses documented patient HPO findings.
+For a dedicated, independently confirmed optic-atrophy cohort,
+`confirmed_optic_atrophy_cohort: true` supplies `HP:0000648` when the private
+patient TSV is missing or has no positive HPO. Other unreported phenotypes
+remain unknown. The optional `hpo_include_shared_hon_seeds: true` mode is a
+separate sensitivity analysis. Genomiser is required by default; missing
+ReMM or other required genomic resources still cause an explicit error.
 Original LRS and SRS calling results remain unchanged.
 
 The genome-wide biological settings are editable in
