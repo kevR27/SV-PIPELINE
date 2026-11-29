@@ -78,3 +78,14 @@ Patient-specific semantic similarity is optional until clinical HPO terms are
 available. If no patient HPO file is configured, the pipeline reports
 `PATIENT_HPO_NOT_AVAILABLE` and does not fabricate a patient-specific
 similarity score.
+
+## Confirmed OA cohort fallback
+
+Patient-specific `hpo_present` remains authoritative when available. When it
+is missing, only sample IDs explicitly listed in
+`confirmed_optic_atrophy_fallback_samples` may use `HP:0000648` as a
+confirmed-cohort fallback for undiagnosed patients. It never silently adds the
+other five CORE_OCULAR_HON terms, cannot override recorded optic-atrophy
+absence, and does not apply to HG002 or unlisted controls. Generated
+clinical_context.json reports the source separately. Both the Genomiser
+Phenopacket and custom SV patient-HPO table receive the same term.

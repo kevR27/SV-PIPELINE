@@ -204,10 +204,11 @@ installation. The runner passes the 2512 data versions and ReMM path via
 Java system properties; the official `application.properties` in the
 installation directory is loaded when present.
 
-5. Add the clinical table, ensuring **HP:0000648** is listed in
-`hpo_present` for every patient with documented optic atrophy. Include
-*only confirmed observed* additional findings. The six shared HON reference terms are **not** added by default. Only observed HPO terms enter the phenotype query, and blank means unknown. Missing or
-unexamined features are not negative HPO observations:
+5. Add the private clinical table. For each patient with documented optic
+atrophy, record **HP:0000648** in `hpo_present` when an individual profile is
+available; otherwise use the explicit confirmed-OA sample fallback described
+below. Include only observed additional findings. Shared HON reference terms
+are **not** added by default. Unknown or unexamined features remain unknown:
 
 ```bash
 mkdir -p /DATA/casadei7/private_clinical
@@ -268,6 +269,58 @@ When a dry run lists expensive calling jobs, check whether source outputs
 were deleted or paths changed. Restore retained source VCFs where possible
 rather than recomputing the entire pipeline.
 
+## Confirmed optic-atrophy fallback when patient HPO is missing
+
+The **patient-specific clinical profile** remains the primary HPO source.
+For undiagnosed patients with independently confirmed optic atrophy, the shared
+SRS/LRS/VCF-only importer can create a **one-term** phenotype profile when an
+individual patient is missing from the clinical TSV or their `hpo_present` field
+is empty. It does **not** invent other clinical features, and it does not apply
+to technical controls or any sample not explicitly listed.
+
+To opt in, set the following in the workflow config, replacing the example
+IDs with only the real confirmed-OA patient sample IDs:
+
+```yaml
+patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
+hpo_include_shared_hon_seeds: false
+confirmed_optic_atrophy_fallback_samples:
+  - "PATIENT_001"
+  - "PATIENT_002"
+```
+
+The private patient_profiles.tsv must exist and contain at least the header
+`sample_id` (it can have no patient rows if all requested sample IDs are
+explicitly whitelisted). The fallback is **never applied automatically to all
+sequenced samples**. HG002 is an unaffected technical control and is blocked
+from the fallback. Other controls must not be added to the whitelist.
+
+Rules:
+- An existing nonempty `hpo_present` takes precedence; no fallback is added.
+- A missing row or empty `hpo_present` yields exactly `HP:0000648` for
+  explicitly listed samples; all unrecorded features stay unknown.
+- An explicit `hpo_absent: HP:0000648` is a conflict and aborts preparation.
+- An unlisted sample with no positive HPO is still an error.
+- The six `CORE_OCULAR_HON` reference terms remain separate. The fallback
+  inserts only optic atrophy, even if the optional legacy seed switch is on.
+
+The same terms are exported to
+`<sample>/clinical/<sample>.phenopacket.json` (Genomiser) and
+`<sample>/clinical/<sample>.patient_hpo.tsv` (patient-specific
+SV-gene semantic similarity), as well as the allele assessment
+`<sample>.allele_patient_context.tsv`.
+`<sample>.clinical_context.json` keeps `hpo_present` restricted to
+individually recorded findings and reports
+`hpo_confirmed_oa_fallback_applied`,
+`hpo_confirmed_oa_fallback_source`, and the
+`CONFIRMED_OA_COHORT_FALLBACK` source for the scoring term.
+This is a clinically confirmed cohort-level phenotype assumption, not a
+new per-patient observation. Note this distinction in thesis methods.
+It does not alter the master SV calls or the generic HON reference ranking,
+but changes patient-specific phenotype matching and hence may change
+downstream prioritization. Re-run the affected phenotype-dependent targets
+when changing the whitelist.
+
 ## One private patient table for both LRS and SRS
 
 Copy `reference/patient_profiles.template.tsv` to a secure location,
@@ -286,10 +339,12 @@ Keep one tab-separated row per sample, with the following columns:
 
 The six `CORE_OCULAR_HON` terms in `reference/hon_hpo_seed_terms.tsv`
 remain disease-reference annotations. **They are not patient findings.**
-By default both the Genomiser Phenopacket and custom-ranking HPO TSV
-contain **only the documented `hpo_present` terms**. Empty cells
-are unknown, not negative observations. Explicitly documented negative
-findings may be stored in `hpo_absent` and are not added as positives.
+By default both the Genomiser Phenopacket and the patient-specific custom
+HPO TSV contain **only documented `hpo_present` terms**, except for
+explicitly whitelisted confirmed-OA samples where a missing positive profile
+is assigned `HP:0000648` with provenance. Empty other clinical fields remain
+unknown, not negative observations. Explicitly documented negative findings
+may be stored in `hpo_absent` and are not added as positives.
 
 For a separate, explicitly labeled **legacy HON-seeded sensitivity
 analysis**, set `hpo_include_shared_hon_seeds: true` in the workflow
@@ -353,12 +408,12 @@ To update only the phenotype ranking and Genomiser, use the targeted
 commands above: sequencing and variant calling do not need to be repeated
 when their outputs are intact.
 
-All configured OA patients must have a genuine clinical row with
-`HP:0000648` in `hpo_present`; never invent an optic atrophy
-phenotype for a technical control such as HG002. The default SRS HG002
-sample is a test and cannot be analysed as an OA patient unless you replace
-it with an appropriately phenotyped patient or supply legitimate clinical
-observations for the control itself.
+All configured OA patients must have either a genuine clinical row with
+observed `HP:0000648` in `hpo_present` **or** be explicitly included in
+`confirmed_optic_atrophy_fallback_samples` when that cohort-level finding is
+independently confirmed. Never invent an optic atrophy phenotype for a
+technical control such as HG002. The default SRS HG002 sample remains a
+technical reference and is blocked from the OA fallback.
 
 **Benchmarking remains separately conditional on independently confirmed
 diagnostic truth.** The Genomiser stage itself is never conditional on truth.
