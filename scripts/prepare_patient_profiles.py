@@ -128,7 +128,7 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
             if fallback_terms else "."
         ),
         "hpo_scoring_terms": scoring_terms,
-        "hpo_hon_seed_profile_applied": has_optic_atrophy,
+        "hpo_hon_seed_profile_applied": bool(reference),
         "hpo_hon_reference_terms": reference,
         "hpo_hon_reference_added": reference_added,
         "hpo_hon_reference_excluded_as_absent": skipped_absent,
