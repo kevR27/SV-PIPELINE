@@ -7,7 +7,7 @@ possibly divergent copy of the scoring algorithms. It **does not rerun**
 basecalling, Clair3, SV callers, Jasmine, LongPhase, mosdepth or modkit.
 Genomiser is included and mandatory.
 
-**Different from `../genomiser_vcf_only/`:** this workflow rebuilds with retained BAM-derived evidence
+**This is the supported BAM-free downstream reanalysis:** it rebuilds interpretation with retained BAM-derived evidence
  the full saved-data SV gene/event prioritization, multimodal integration,
 mitochondrial ranking, cohort recurrence, clinical candidate TSVs, downstream
 filtering and selected R/summary plots. It therefore needs more of the
