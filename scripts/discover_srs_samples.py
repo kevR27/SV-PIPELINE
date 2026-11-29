@@ -18,6 +18,10 @@ def discover_srs_samples(input_root, exclude_samples=()):
         if not folder.is_dir() or folder.name in exclude:
             continue
         name = folder.name
+        # Clinical patient directories use numeric IDs. This intentionally
+        # excludes HG002 and unrelated test/control directories.
+        if not name.isdecimal():
+            continue
         # An output/results folder isn't an input sample. Require exact BAM
         # basename to avoid adding intermediate or unrelated alignments.
         candidate = folder / f"{name}.bam"
