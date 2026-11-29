@@ -13,9 +13,11 @@ cannot bypass the required genome analysis. Genomiser does not alter
 the custom ranking algorithm; this is an execution dependency only.
 
 **This does not mean the laboratory server has been validated.** Before
-running either workflow, install the GRCh38 ReMM database/index and populate
-the secured patient profile table. Missing prerequisites now stop the pipeline;
-they no longer allow analysis to finish without Genomiser.
+running either workflow, install the GRCh38 ReMM database/index. A secure
+patient profile table should be supplied whenever available. It may be
+absent only when the processed cohort is independently confirmed to have optic
+atrophy and the explicit cohort fallback is enabled. Missing other
+Genomiser prerequisites still stop the pipeline.
 
 **Genomiser** is the `--preset genome` analysis in **Exomiser CLI 15.1.0**.
 It analyses coding and noncoding variants jointly with the phenotype. It is
@@ -100,8 +102,10 @@ Per patient, the Genomiser runner needs:
 2. Genome-wide SV `VCF.gz`: LRS Jasmine-merged
    `RESULTS/<sample>/sv/merged/<sample>_merged_SV.vcf.gz`
    or SRS `RESULTS/<sample>/sv/integrated/<sample>_integrated_SV.vcf.gz`.
-3. The private `patient_profiles.tsv` containing the patient's
-   positive HPO terms; the pipeline builds a Phenopacket automatically.
+3. The private `patient_profiles.tsv` containing the patient's positive
+   HPO terms, when available. For confirmed optic-atrophy cohorts it can be
+   absent if `confirmed_optic_atrophy_cohort: true`. A Phenopacket is
+   built automatically in either case.
 4. `config/genomiser/genome_analysis.yml` (editable analysis filters).
 5. Exomiser CLI 15.1.0 JAR with the GRCh38/phenotype 2512 databases
    and correctly configured `application.properties`; indexed
@@ -220,7 +224,7 @@ chmod 600 /DATA/casadei7/private_clinical/patient_profiles.tsv
 ```
 
 Replace the example row with actual de-identified patient sample IDs
-matching the YAML `samples` keys.
+matching the YAML sample directory IDs (or explicit `samples` keys).
 
 ## Rerun ONLY phenotype ranking and Genomiser
 
@@ -269,57 +273,46 @@ When a dry run lists expensive calling jobs, check whether source outputs
 were deleted or paths changed. Restore retained source VCFs where possible
 rather than recomputing the entire pipeline.
 
-## Confirmed optic-atrophy fallback when patient HPO is missing
+## Confirmed optic-atrophy fallback when the clinical TSV is missing
 
 The **patient-specific clinical profile** remains the primary HPO source.
-For undiagnosed patients with independently confirmed optic atrophy, the shared
-SRS/LRS/VCF-only importer can create a **one-term** phenotype profile when an
-individual patient is missing from the clinical TSV or their `hpo_present` field
-is empty. It does **not** invent other clinical features, and it does not apply
-to technical controls or any sample not explicitly listed.
+For a dedicated group of undiagnosed patients with **independently confirmed
+optic atrophy**, the LRS and SRS clinical importer can use exactly
+`HP:0000648` when the entire private `patient_profiles.tsv` file is absent,
+a sample row is missing, or that row has no positive HPO.
 
-To opt in, set the following in the workflow config, replacing the example
-IDs with only the real confirmed-OA patient sample IDs:
+There is **no patient ID whitelist**. Instead set a single, explicit cohort
+confirmation option in the *patient* workflow configuration:
 
 ```yaml
 patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
 hpo_include_shared_hon_seeds: false
-confirmed_optic_atrophy_fallback_samples:
-  - "PATIENT_001"
-  - "PATIENT_002"
+confirmed_optic_atrophy_cohort: true
 ```
 
-The private patient_profiles.tsv must exist and contain at least the header
-`sample_id` (it can have no patient rows if all requested sample IDs are
-explicitly whitelisted). The fallback is **never applied automatically to all
-sequenced samples**. HG002 is an unaffected technical control and is blocked
-from the fallback. Other controls must not be added to the whitelist.
+This switch must **never** be enabled for an HG002 technical-control run
+or a mixed/unknown-status cohort. The control identifiers HG002, HG001 and
+NA12878 are not eligible for the automated fallback even if the cohort
+switch is accidentally enabled. A numeric control in the same folder
+cannot be identified reliably without clinical metadata, so isolate true
+patient BAMs in their own `input_root`.
 
 Rules:
-- An existing nonempty `hpo_present` takes precedence; no fallback is added.
-- A missing row or empty `hpo_present` yields exactly `HP:0000648` for
-  explicitly listed samples; all unrecorded features stay unknown.
-- An explicit `hpo_absent: HP:0000648` is a conflict and aborts preparation.
-- An unlisted sample with no positive HPO is still an error.
-- The six `CORE_OCULAR_HON` reference terms remain separate. The fallback
-  inserts only optic atrophy, even if the optional legacy seed switch is on.
+- A nonempty documented patient `hpo_present` always takes precedence.
+- An absent table, missing row, or empty `hpo_present` yields
+  `HP:0000648` **only** for patients in the declared confirmed-OA cohort.
+- Explicit `hpo_absent: HP:0000648` causes an error rather than override.
+- If the cohort switch is false, a missing patient phenotype remains an error.
+- The six `CORE_OCULAR_HON` reference terms remain separate; this fallback
+  inserts only optic atrophy, even when shared seeds are enabled.
 
 The same terms are exported to
-`<sample>/clinical/<sample>.phenopacket.json` (Genomiser) and
-`<sample>/clinical/<sample>.patient_hpo.tsv` (patient-specific
-SV-gene semantic similarity), as well as the allele assessment
-`<sample>.allele_patient_context.tsv`.
-`<sample>.clinical_context.json` keeps `hpo_present` restricted to
-individually recorded findings and reports
-`hpo_confirmed_oa_fallback_applied`,
-`hpo_confirmed_oa_fallback_source`, and the
-`CONFIRMED_OA_COHORT_FALLBACK` source for the scoring term.
-This is a clinically confirmed cohort-level phenotype assumption, not a
-new per-patient observation. Note this distinction in thesis methods.
-It does not alter the master SV calls or the generic HON reference ranking,
-but changes patient-specific phenotype matching and hence may change
-downstream prioritization. Re-run the affected phenotype-dependent targets
-when changing the whitelist.
+`<sample>/clinical/<sample>.phenopacket.json` (Genomiser),
+`<sample>/clinical/<sample>.patient_hpo.tsv` (custom patient HPO similarity),
+and `<sample>.allele_patient_context.tsv` (allele review).
+`<sample>.clinical_context.json` stores the fallback status and distinguishes
+`CONFIRMED_OA_COHORT_FALLBACK` from patient-observed HPO.
+This changes phenotype-based prioritization but not upstream variant calling.
 
 ## One private patient table for both LRS and SRS
 
@@ -371,8 +364,10 @@ annotations before interpretation.
 
 ## Required configuration
 
-The shipped YAML files already specify the secured patient table and ReMM
-paths, but those files must exist on the server before execution.
+The shipped YAML files specify the optional secured patient table and the
+required ReMM resources. The clinical table may be absent only with the
+confirmed optic-atrophy cohort fallback; ReMM and executable resources must
+exist on the server.
 In BOTH `snakemake_pipelines/lrs/config_lrs.yaml` and
 `snakemake_pipelines/srs_wgs_pipeline/config_srs_wgs.yaml`, set:
 
@@ -408,12 +403,11 @@ To update only the phenotype ranking and Genomiser, use the targeted
 commands above: sequencing and variant calling do not need to be repeated
 when their outputs are intact.
 
-All configured OA patients must have either a genuine clinical row with
-observed `HP:0000648` in `hpo_present` **or** be explicitly included in
-`confirmed_optic_atrophy_fallback_samples` when that cohort-level finding is
-independently confirmed. Never invent an optic atrophy phenotype for a
-technical control such as HG002. The default SRS HG002 sample remains a
-technical reference and is blocked from the OA fallback.
+All OA patient cohorts may use the opt-in `confirmed_optic_atrophy_cohort`
+fallback when patient-specific HPO is unavailable, but the diagnosis must be
+independently confirmed for every included case. Never infer optic atrophy
+for a technical control such as HG002. SRS now defaults to automatic patient
+BAM discovery rather than running HG002 by default.
 
 **Benchmarking remains separately conditional on independently confirmed
 diagnostic truth.** The Genomiser stage itself is never conditional on truth.
