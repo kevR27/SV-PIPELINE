@@ -32,14 +32,18 @@ def years(value, field):
 
 
 def load_profile(path, sample, allow_missing=False):
+    # A missing entire clinical TSV may be tolerated ONLY for a cohort known
+    # independently to have optic atrophy. This does not invent other HPO terms.
+    if not path or not Path(path).is_file():
+        if allow_missing:
+            return {"sample_id": sample, "hpo_present": "", "hpo_absent": ""}
+        raise ValueError(f"Patient clinical TSV unavailable for {sample}: {path}")
     with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         if not reader.fieldnames or "sample_id" not in reader.fieldnames:
             raise ValueError("Patient table must be tab-delimited and include sample_id")
         matches = [row for row in reader if row["sample_id"].strip() == sample]
     if len(matches) == 0 and allow_missing:
-        # Explicit sample-level cohort confirmation permits a minimal profile.
-        # The source of this HPO term is recorded in clinical_context.json.
         return {"sample_id": sample, "hpo_present": "", "hpo_absent": ""}
     if len(matches) != 1:
         raise ValueError(f"Expected exactly one clinical row for {sample}, found {len(matches)}")
@@ -161,7 +165,7 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profiles", required=True)
+    parser.add_argument("--profiles", default=None)
     parser.add_argument("--sample", required=True)
     parser.add_argument("--hpo-seeds", required=True)
     parser.add_argument(

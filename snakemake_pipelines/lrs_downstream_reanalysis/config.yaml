@@ -26,6 +26,10 @@ original_lrs_config: "../lrs/config_lrs.yaml"
 # The six CORE_OCULAR_HON terms are retained by the independent custom ranking
 # through hon_hpo_seed_terms in the original LRS config.
 hpo_include_shared_hon_seeds: false
+# These selected archived IDs are confirmed optic-atrophy patients;
+# if private clinical TSV is absent, use HP:0000648 with provenance.
+# Never enable for a mixed cohort containing positive/technical controls.
+confirmed_optic_atrophy_cohort: true
 cohort_analysis_enabled: false
 ranking_stability_enabled: true
 ranking_stability_top_n: 20

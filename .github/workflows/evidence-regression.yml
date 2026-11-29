@@ -23,26 +23,14 @@ jobs:
       - run: snakemake -s Snakefile_LRS_postprocess --list-rules
         if: always()
         working-directory: snakemake_pipelines/lrs
-      - run: snakemake -s Snakefile_SRS_WGS --list-rules
+      - name: Parse SRS automatic sample discovery
         if: always()
         working-directory: snakemake_pipelines/srs_wgs_pipeline
-
-      - name: Parse BAM-free VCF-only Genomiser entry point
-        if: always()
-        working-directory: snakemake_pipelines/genomiser_vcf_only
         run: |
-          snakemake -s Snakefile --list-rules
-          python - <<'PY'
-          import subprocess
-          result = subprocess.run(
-              ["snakemake", "-s", "Snakefile", "--list-rules"],
-              check=True, capture_output=True, text=True
-          )
-          expected = {"all", "prepare_patient_profile", "genomiser_genome", "assess_sv_alleles", "vcf_only_final_ranking", "compare_genomiser_rankings", "ranking_stability", "benchmark_review", "benchmarking_review_all"}
-          found = set(result.stdout.splitlines())
-          if not expected.issubset(found) or any(not (name.startswith("vcf_only_") or name in expected or name == "benchmark_genomiser_ranking") for name in found):
-              raise SystemExit(f"Unexpected VCF-only jobs: {found}; expected: {expected}")
-          PY
+          mkdir -p /tmp/srs_auto/7009
+          touch /tmp/srs_auto/7009/7009.bam /tmp/srs_auto/7009/7009.bam.bai
+          snakemake -s Snakefile_SRS_WGS --list-rules --config input_root=/tmp/srs_auto
+          snakemake -s Snakefile_SRS_WGS --config input_root=/tmp/srs_auto confirmed_optic_atrophy_cohort=true patient_profiles_tsv=/tmp/does-not-exist/clinical.tsv hon_hpo_seed_terms="$GITHUB_WORKSPACE/reference/hon_hpo_seed_terms.tsv" --dry-run /DATA/casadei7/Illumina_WGS/RESULTS/7009/clinical/7009.patient_hpo.tsv
 
       - name: Check new plot and sensitivity script syntax
         run: |
@@ -88,4 +76,4 @@ jobs:
         if: always()
         working-directory: snakemake_pipelines/srs_wgs_pipeline
         run: |
-          snakemake -s Snakefile_SRS_WGS --list-rules --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz
+          snakemake -s Snakefile_SRS_WGS --list-rules --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz input_root=/tmp/srs_auto

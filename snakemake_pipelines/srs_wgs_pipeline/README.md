@@ -28,7 +28,9 @@ Check these configuration fields before running:
 
 | Setting | Meaning |
 | --- | --- |
-| **samples** | Sample name mapped to its BAM path. Quote numeric sample IDs. |
+| **samples** | Set `auto` to discover numeric patient IDs and BAM paths; explicit sample:BAM mapping also works. |
+| **input_root** | Parent folder containing `<sample_id>/<sample_id>.bam` and its index. |
+| **exclude_samples** | Optional patient IDs omitted from automatic discovery (e.g. low-coverage samples). |
 | **path** | Folder where the workflow writes the results. |
 | **ref** | GRCh38 FASTA used for the BAM alignment. |
 | **threads** | Maximum threads available for Snakemake rules. |
@@ -41,6 +43,36 @@ Check these configuration fields before running:
 | **gnomad_sv_vcf**, **allele_patient_context**, **patient_hpo_files** | Optional population or patient-level interpretation input files. |
 
 Conda environments come from **../../envs/**, but external databases, tool model files, VEP caches, MELT resources, GRIDSS reference preparation and other data may require manual setup. Setting an option to **true** does not install those resources. Check the matching environment definition and reference files first.
+
+## 2.1 Automatic patient BAM discovery
+
+The default configuration reads a **single parent directory**, not a list of
+individual full BAM paths:
+
+```yaml
+samples: auto
+input_root: "/DATA/casadei7/Illumina_WGS"
+exclude_samples: ["7511", "7861"]
+path: "/DATA/casadei7/Illumina_WGS/RESULTS"
+ref: "/DATA/Reference/GRCh38_full_analysis_set_plus_decoy_hla.fa"
+```
+
+For example, `/DATA/casadei7/Illumina_WGS/7009/7009.bam` is automatically
+recognized as sample `7009` when `7009.bam.bai` or `7009.bai` exists
+beside it. Only numeric sample directories with exact matching BAM names
+are considered; HG002 and unrelated folders are not auto-selected.
+The sample exclusion list removes samples `7511` and `7861`, previously
+excluded for poor data. Adjust it to match the actual QC review.
+
+Input BAMs must be coordinate-sorted and their contig dictionary must match
+the `ref` FASTA. The reference path above is the server's previously used
+DRAGEN GRCh38 plus decoy/HLA reference; verify that it is the one actually
+used for each BAM. An explicit `samples:` mapping remains supported for
+other naming conventions and dedicated technical-control analyses.
+
+The single `input_root` **must** contain only independently confirmed
+optic-atrophy patients when `confirmed_optic_atrophy_cohort: true`. Numeric
+controls cannot safely be distinguished from affected patients by filenames.
 
 ## 3. Run the pipeline
 
@@ -55,9 +87,10 @@ conda activate snakemake
 cd /DATA/casadei7/tools/SV-PIPELINE-main_v3/snakemake_pipelines/srs_wgs_pipeline
 ~~~
 
-First check your sample paths, reference, results directory and optional-tool
-settings in `config_srs_wgs.yaml`. Keep your own server configuration when
-updating the code from GitHub.
+Check `input_root`, the reference FASTA used for DRAGEN alignment,
+`path`, and the optional-tool settings in `config_srs_wgs.yaml`. Keep
+your own server configuration when updating code from GitHub. Auto mode scans
+one folder only, so no per-sample BAM paths need to be specified.
 
 ### Step 2: preview the complete run
 
@@ -329,13 +362,12 @@ is requested in the SRS default workflow.
 
 ## Confirmed optic atrophy when individual HPO is unavailable
 
-Use `confirmed_optic_atrophy_fallback_samples` in
-`config_srs_wgs.yaml` for *explicitly designated* undiagnosed SRS patients
-known to have optic atrophy. Their positive HPO input defaults to
-`HP:0000648` only when their patient row or positive HPO field is missing.
-This default is applied to both Genomiser and patient-specific SV-gene
-phenotype matching. It is not applied to HG002 or unlisted samples, does
-not add other HON seed terms, and is annotated as a confirmed-cohort
-fallback in `clinical_context.json`. The private patient TSV file must
-still exist with a `sample_id` header. See
-[GENOMISER_PATIENT_WORKFLOW.md](../../docs/GENOMISER_PATIENT_WORKFLOW.md#confirmed-optic-atrophy-fallback-when-patient-hpo-is-missing).
+Set `confirmed_optic_atrophy_cohort: true` only when the input directory
+contains a homogeneous set of independently confirmed optic-atrophy patients.
+If the private `patient_profiles.tsv` file is absent, a patient row is
+missing, or `hpo_present` is blank, the importer uses `HP:0000648` alone
+for that sample and records its provenance in `clinical_context.json`.
+Both Genomiser and patient-specific SV-gene phenotype ranking use this term.
+It never adds the other HON seed terms by default. Keep the option **false**
+for HG002, technical controls and mixed-status cohorts. No patient-ID
+whitelist is required. See the [patient workflow](../../docs/GENOMISER_PATIENT_WORKFLOW.md#confirmed-optic-atrophy-fallback-when-the-clinical-tsv-is-missing).
