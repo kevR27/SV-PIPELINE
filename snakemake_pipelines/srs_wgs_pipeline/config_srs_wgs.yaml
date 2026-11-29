@@ -6,11 +6,18 @@
 # ============================================================
 # 1. SAMPLES, RESULTS AND REFERENCE — edit these first
 # ============================================================
-samples:
-  HG002: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/test_data/SRS_WGS/HG002/HG002.GRCh38.sorted.bam"
+# Discover patient IDs from <input_root>/<sample_id>/<sample_id>.bam.
+# The same folder must have <sample_id>.bam.bai (or <sample_id>.bai).
+# One parent directory is sufficient; no per-sample full BAM paths needed.
+# This directory is a confirmed-optic-atrophy patient cohort, not HG002.
+samples: auto
+input_root: "/DATA/casadei7/Illumina_WGS"
+# Optional: skip previously excluded poor-quality sample directories.
+exclude_samples: ["7511", "7861"]
 
-path: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/snakemake_pipelines/srs_wgs_pipeline/srs_CNTRL_results"          # Folder where results will be written.
-ref: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/GRCh38_GIAB/GRCh38_no_alt_plus_hs38d1.fa"       # GRCh38 reference used for the Bologna HG002 test.
+path: "/DATA/casadei7/Illumina_WGS/RESULTS"
+# Must match the actual aligner reference for all selected BAMs.
+ref: "/DATA/Reference/GRCh38_full_analysis_set_plus_decoy_hla.fa"
 threads: 32                        # Maximum threads for one analysis step.
 
 
@@ -58,16 +65,14 @@ annotsv_benign_af: 0.01            # AnnotSV setting; not the final AF filter.
 # One row per patient, as in reference/patient_profiles.template.tsv.
 # This same table drives BOTH the custom final HPO ranking and
 # Genomiser. Do not additionally set patient_hpo_files.
-# Required for every configured patient. Keep real clinical data outside GitHub.
-# Each row must contain observed HPO terms; use HP:0000648 for OA patients.
+# Optional secure clinical TSV. If present, individual patient HPO wins.
+# If missing or the patient has no positive HPO, the opt-in confirmed-OA cohort
+# setting below uses HP:0000648 only (not the other HON seed terms).
 patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
-# Default: score only clinically observed HPO terms (blank means unknown).
-# Set true only for a separate legacy HON-seeded sensitivity analysis.
 hpo_include_shared_hon_seeds: false
-# Opt-in only for sample IDs with clinically confirmed optic atrophy (HP:0000648).
-# If the patient row or positive HPO is absent, use HP:0000648 alone.
-# Never add technical controls (e.g. HG002); leave [] until real IDs are selected.
-confirmed_optic_atrophy_fallback_samples: []
+# Apply only to this clinically verified optic-atrophy patient input cohort.
+# NEVER enable for HG002, technical controls, or a mixed/unknown input folder.
+confirmed_optic_atrophy_cohort: true
 # Genomiser genome mode runs for every sample in the normal LRS/SRS targets.
 # The workflow rejects genomiser_enabled: false; do not disable it.
 genomiser_enabled: true
