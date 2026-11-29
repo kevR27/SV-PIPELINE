@@ -95,12 +95,31 @@ class ConfirmedOaFallbackTests(unittest.TestCase):
             self.assertEqual(context["hpo_present"], [])
             self.assertTrue(context["hpo_confirmed_oa_fallback_applied"])
 
+    def test_missing_entire_clinical_table_can_fallback(self):
+        missing = "/this/path/does/not/exist/patients.tsv"
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            load_profile(missing, "P001")
+        row = load_profile(missing, "P001", allow_missing=True)
+        packet, context = make_profile(
+            row, "P001", {}, confirmed_oa_fallback=True
+        )
+        self.assertEqual(
+            [x["type"]["id"] for x in packet["phenotypicFeatures"]],
+            ["HP:0000648"],
+        )
+        self.assertTrue(context["hpo_confirmed_oa_fallback_applied"])
+
+    def test_missing_profile_path_not_allowed_without_cohort(self):
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            load_profile(None, "CONTROL", allow_missing=False)
+
     def test_scope_and_controls_in_shared_rule(self):
         shared = (ROOT / "snakemake_pipelines/common/patient_profiles.smk").read_text(
             encoding="utf-8"
         )
-        self.assertIn("confirmed_optic_atrophy_fallback_samples", shared)
+        self.assertIn("confirmed_optic_atrophy_cohort", shared)
         self.assertIn("HG002", shared)
+        self.assertNotIn("confirmed_optic_atrophy_fallback_samples", shared)
         self.assertIn("--confirmed-oa-fallback", shared)
 
 
