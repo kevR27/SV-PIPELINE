@@ -25,6 +25,9 @@ patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
 # A comparison against standard LRS/SRS (currently false) must be labelled
 # as using different HPO inputs unless they are harmonised for that run.
 hpo_include_shared_hon_seeds: true
+# Independently confirmed OA sample IDs missing positive patient HPO.
+# Their fallback remains HP:0000648 only even in shared-seed sensitivity mode.
+confirmed_optic_atrophy_fallback_samples: []
 hon_hpo_seed_terms: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/hon_hpo_seed_terms.tsv"
 
 # Required Genomiser analysis and resources.
