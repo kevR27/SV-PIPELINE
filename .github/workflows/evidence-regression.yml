@@ -30,6 +30,7 @@ jobs:
           mkdir -p /tmp/srs_auto/7009
           touch /tmp/srs_auto/7009/7009.bam /tmp/srs_auto/7009/7009.bam.bai
           snakemake -s Snakefile_SRS_WGS --list-rules --config input_root=/tmp/srs_auto
+          snakemake -s Snakefile_SRS_WGS --config input_root=/tmp/srs_auto confirmed_optic_atrophy_cohort=true patient_profiles_tsv=/tmp/does-not-exist/clinical.tsv --dry-run /DATA/casadei7/Illumina_WGS/RESULTS/7009/clinical/7009.patient_hpo.tsv
 
       - name: Check new plot and sensitivity script syntax
         run: |
