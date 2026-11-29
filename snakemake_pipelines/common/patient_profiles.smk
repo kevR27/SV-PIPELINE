@@ -5,8 +5,13 @@ import shlex
 
 PATIENT_PROFILE_SOURCE = config.get("patient_profiles_tsv")
 PATIENT_PROFILE_DIR = PATH + "{sample}/clinical/"
-CONFIRMED_OA_COHORT = config.get("confirmed_optic_atrophy_cohort", False)
-if not isinstance(CONFIRMED_OA_COHORT, bool):
+cohort_value = config.get("confirmed_optic_atrophy_cohort", False)
+if isinstance(cohort_value, bool):
+    CONFIRMED_OA_COHORT = cohort_value
+elif isinstance(cohort_value, str) and cohort_value.strip().lower() in {"true", "false"}:
+    # Snakemake --config key=true may pass a string instead of a YAML bool.
+    CONFIRMED_OA_COHORT = cohort_value.strip().lower() == "true"
+else:
     raise ValueError("confirmed_optic_atrophy_cohort must be true or false")
 
 def available_patient_profiles(wc):
