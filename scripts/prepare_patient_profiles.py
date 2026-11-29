@@ -67,7 +67,9 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
     # single-term fallback for patients with independently confirmed OA.
     # Documented absences take precedence over reference seed terms.
     has_optic_atrophy = "HP:0000648" in (observed + fallback_terms)
-    reference = terms(";".join(hon_seed_terms)) if has_optic_atrophy else []
+    # A missing-HPO OA fallback is intentionally a single clinical term,
+    # even when the optional shared-HON sensitivity mode is enabled.
+    reference = terms(";".join(hon_seed_terms)) if has_optic_atrophy and not fallback_terms else []
     skipped_absent = sorted(set(reference) & set(absent))
     reference_added = sorted(set(reference) - set(observed) - set(absent))
     scoring_terms = sorted(set(observed) | set(fallback_terms) | set(reference_added))
