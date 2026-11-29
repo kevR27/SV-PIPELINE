@@ -12,20 +12,21 @@ initially copied from the official 15.1.0 genome preset. The runner passes
 this file with `--analysis` and records its SHA-256 for each patient.
 Neither the Conda environment nor the original Exomiser preset needs editing.
 
-If you have retained the genome-wide SNV/indel VCF and merged SV VCF but **no BAM**,
-use [dedicated VCF-only Snakefile](snakemake_pipelines/genomiser_vcf_only/Snakefile)
-with its separate [VCF-only configuration](snakemake_pipelines/genomiser_vcf_only/config.yaml).
-See the [BAM-free guide](docs/GENOMISER_VCF_ONLY.md): no variant calling,
-read-depth, or phasing jobs can be scheduled in this workflow. It also rebuilds the custom SV ranking using the same annotation and interpretation scripts, with missing read-level evidence explicitly unavailable.
+If a completed LRS run has archived variant and coverage results but
+the original BAM is unavailable, use
+[archived LRS downstream reanalysis](snakemake_pipelines/lrs_downstream_reanalysis/README.md).
+It detects patient result folders under its configured input root and reuses
+the existing evidence tables and variant files. The former independent
+`genomiser_vcf_only` entrypoint has been removed because it duplicates this
+downstream workflow while lacking several evidence layers.
 
-If you want to **recompute the LRS downstream clinical ranking and filtering**
-without the original BAM, use
-[the archived LRS downstream reanalysis workflow](snakemake_pipelines/lrs_downstream_reanalysis/README.md).
-It recognizes patient folders automatically (e.g. `11446/`), using saved
-Clair3/Jasmine VCFs, original integrated SV evidence, prior phenotype/gene tables,
-LongPhase, STR/MEI and mosdepth-bin outputs. The [inventory script](scripts/audit_saved_lrs_outputs.py)
-reports missing upstream files before reanalysis. This is different from
-the two-VCF-only workflow above, which cannot reproduce unavailable read-level evidence.
+The SRS workflow can now discover numeric patient IDs and indexed
+`<sample>/<sample>.bam` inputs automatically from one `input_root`, without
+per-sample BAM paths. See its
+[configuration and execution guide](snakemake_pipelines/srs_wgs_pipeline/README.md).
+Its confirmed-optic-atrophy patient cohort may use a documented
+`HP:0000648` fallback if the private clinical TSV is absent; mixed cohorts
+and controls must not enable that option.
 
 Start with [the dedicated installation and downstream-only execution
 guide](docs/GENOMISER_PATIENT_WORKFLOW.md). Patient files must be stored on
@@ -372,7 +373,7 @@ The **r_plots/** folder contains complementary R figures:
 
 ## Benchmark review and ranking stability
 
-LRS, SRS and VCF-only analysis create a per-sample `benchmark/<sample>.benchmark_review.tsv`
+LRS and SRS analysis create a per-sample `benchmark/<sample>.benchmark_review.tsv`
 and JSON provenance file. These index **three distinct evaluations**:
 (1) descriptive custom-versus-Genomiser rank agreement, (2) fixed-rank
 AF/caller eligibility sensitivity in `ranking_stability/`, and
