@@ -268,6 +268,58 @@ When a dry run lists expensive calling jobs, check whether source outputs
 were deleted or paths changed. Restore retained source VCFs where possible
 rather than recomputing the entire pipeline.
 
+## Confirmed optic-atrophy fallback when patient HPO is missing
+
+The **patient-specific clinical profile** remains the primary HPO source.
+For undiagnosed patients with independently confirmed optic atrophy, the shared
+SRS/LRS/VCF-only importer can create a **one-term** phenotype profile when an
+individual patient is missing from the clinical TSV or their `hpo_present` field
+is empty. It does **not** invent other clinical features, and it does not apply
+to technical controls or any sample not explicitly listed.
+
+To opt in, set the following in the workflow config, replacing the example
+IDs with only the real confirmed-OA patient sample IDs:
+
+```yaml
+patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
+hpo_include_shared_hon_seeds: false
+confirmed_optic_atrophy_fallback_samples:
+  - "PATIENT_001"
+  - "PATIENT_002"
+```
+
+The private patient_profiles.tsv must exist and contain at least the header
+`sample_id` (it can have no patient rows if all requested sample IDs are
+explicitly whitelisted). The fallback is **never applied automatically to all
+sequenced samples**. HG002 is an unaffected technical control and is blocked
+from the fallback. Other controls must not be added to the whitelist.
+
+Rules:
+- An existing nonempty `hpo_present` takes precedence; no fallback is added.
+- A missing row or empty `hpo_present` yields exactly `HP:0000648` for
+  explicitly listed samples; all unrecorded features stay unknown.
+- An explicit `hpo_absent: HP:0000648` is a conflict and aborts preparation.
+- An unlisted sample with no positive HPO is still an error.
+- The six `CORE_OCULAR_HON` reference terms remain separate. The fallback
+  inserts only optic atrophy, even if the optional legacy seed switch is on.
+
+The same terms are exported to
+`<sample>/clinical/<sample>.phenopacket.json` (Genomiser) and
+`<sample>/clinical/<sample>.patient_hpo.tsv` (patient-specific
+SV-gene semantic similarity), as well as the allele assessment
+`<sample>.allele_patient_context.tsv`.
+`<sample>.clinical_context.json` keeps `hpo_present` restricted to
+individually recorded findings and reports
+`hpo_confirmed_oa_fallback_applied`,
+`hpo_confirmed_oa_fallback_source`, and the
+`CONFIRMED_OA_COHORT_FALLBACK` source for the scoring term.
+This is a clinically confirmed cohort-level phenotype assumption, not a
+new per-patient observation. Note this distinction in thesis methods.
+It does not alter the master SV calls or the generic HON reference ranking,
+but changes patient-specific phenotype matching and hence may change
+downstream prioritization. Re-run the affected phenotype-dependent targets
+when changing the whitelist.
+
 ## One private patient table for both LRS and SRS
 
 Copy `reference/patient_profiles.template.tsv` to a secure location,
