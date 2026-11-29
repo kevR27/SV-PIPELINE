@@ -195,9 +195,10 @@ patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
 # Default: score only clinically observed HPO terms (blank means unknown).
 # Set true only for a separate legacy HON-seeded sensitivity analysis.
 hpo_include_shared_hon_seeds: false
-# Optional fallback for confirmed optic-atrophy patients with no listed HPO.
-# List only affected sample IDs; do not include unrelated controls.
-confirmed_optic_atrophy_fallback_samples: []
+# Default false: LRS config includes positive/technical controls.
+# Switch true only for a dedicated cohort in which every processed sample
+# has independently confirmed optic atrophy. No per-sample whitelist required.
+confirmed_optic_atrophy_cohort: false
 # Genomiser genome mode runs for every sample in the normal LRS/SRS targets.
 # The workflow rejects genomiser_enabled: false; do not disable it.
 genomiser_enabled: true
