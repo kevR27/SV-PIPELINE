@@ -81,11 +81,13 @@ similarity score.
 
 ## Confirmed OA cohort fallback
 
-Patient-specific `hpo_present` remains authoritative when available. When it
-is missing, only sample IDs explicitly listed in
-`confirmed_optic_atrophy_fallback_samples` may use `HP:0000648` as a
-confirmed-cohort fallback for undiagnosed patients. It never silently adds the
-other five CORE_OCULAR_HON terms, cannot override recorded optic-atrophy
-absence, and does not apply to HG002 or unlisted controls. Generated
-clinical_context.json reports the source separately. Both the Genomiser
+Patient-specific `hpo_present` remains authoritative when available. For
+a **dedicated cohort of independently confirmed optic-atrophy patients**, set
+`confirmed_optic_atrophy_cohort: true`. If the patient clinical table is
+missing, the sample row is absent, or that row has no positive HPO, the
+pipeline uses exactly `HP:0000648` as a documented cohort-level fallback.
+It never silently adds other CORE_OCULAR_HON terms and cannot override
+explicit optic-atrophy absence. Never enable the option for technical
+controls (including HG002) or a mixed/unknown-status cohort. Generated
+`clinical_context.json` reports the source separately. Both the Genomiser
 Phenopacket and custom SV patient-HPO table receive the same term.
