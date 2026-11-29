@@ -20,7 +20,7 @@ class ConfirmedOaFallbackTests(unittest.TestCase):
     def test_no_row_requires_opt_in(self):
         with tempfile.TemporaryDirectory() as directory:
             table = Path(directory) / "patients.tsv"
-            table.write_text("sample_id\\thpo_present\\thpo_absent\\n", encoding="utf-8")
+            table.write_text("sample_id\thpo_present\thpo_absent\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Expected exactly one clinical row"):
                 load_profile(table, "P001")
             self.assertEqual(load_profile(table, "P001", allow_missing=True)["sample_id"], "P001")
@@ -64,11 +64,11 @@ class ConfirmedOaFallbackTests(unittest.TestCase):
             hpo_file = root / "patient_hpo.tsv"
             context_file = root / "context.json"
             allele_file = root / "allele_context.tsv"
-            clinical.write_text("sample_id\\thpo_present\\thpo_absent\\n", encoding="utf-8")
+            clinical.write_text("sample_id\thpo_present\thpo_absent\n", encoding="utf-8")
             seeds.write_text(
-                "hpo_id\\thpo_label\\thon_seed_role\\n"
-                "HP:0000648\\tOptic atrophy\\tCORE_OCULAR_HON\\n"
-                "HP:0007663\\tReduced visual acuity\\tCORE_OCULAR_HON\\n",
+                "hpo_id\thpo_label\thon_seed_role\n"
+                "HP:0000648\tOptic atrophy\tCORE_OCULAR_HON\n"
+                "HP:0007663\tReduced visual acuity\tCORE_OCULAR_HON\n",
                 encoding="utf-8",
             )
             argv = [
@@ -85,9 +85,9 @@ class ConfirmedOaFallbackTests(unittest.TestCase):
             packet = json.loads(packet_file.read_text(encoding="utf-8"))
             context = json.loads(context_file.read_text(encoding="utf-8"))
             with hpo_file.open() as handle:
-                hpo_rows = list(csv.DictReader(handle, delimiter="\\t"))
+                hpo_rows = list(csv.DictReader(handle, delimiter="\t"))
             with allele_file.open() as handle:
-                allele_rows = list(csv.DictReader(handle, delimiter="\\t"))
+                allele_rows = list(csv.DictReader(handle, delimiter="\t"))
             self.assertEqual([f["type"]["id"] for f in packet["phenotypicFeatures"]], ["HP:0000648"])
             self.assertEqual([f["hpo_id"] for f in hpo_rows], ["HP:0000648"])
             self.assertEqual(allele_rows[0]["hpo_present"], "HP:0000648")
