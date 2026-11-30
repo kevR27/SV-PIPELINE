@@ -74,6 +74,22 @@ The single `input_root` **must** contain only independently confirmed
 optic-atrophy patients when `confirmed_optic_atrophy_cohort: true`. Numeric
 controls cannot safely be distinguished from affected patients by filenames.
 
+## One master interpretation workbook per patient
+
+After the default `all` run, open **only this file for routine candidate
+interpretation**:
+
+```text
+RESULTS/<sample>/interpretation/<sample>.master_interpretation.xlsx
+```
+
+The `Review` sheet includes all final clinical SV-gene candidates and
+editable decisions. `Evidence` has the selected AnnotSV, Genomiser, VEP,
+HPO, caller, population and depth evidence. `Sample_QC` and `Sources`
+show available quality metrics and the original source paths. Existing
+review notes survive reruns. This does not delete the source VCF/TSV files.
+See [the one-file guide](../../docs/ONE_FILE_INTERPRETATION.md).
+
 ## 3. Run the pipeline
 
 Use the sequence below for a complete SRS run, including the additional

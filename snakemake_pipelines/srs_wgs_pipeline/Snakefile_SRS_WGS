@@ -294,9 +294,14 @@ GENOMISER_TARGETS = expand(
     sample=SAMPLES,
 )
 
+MASTER_REVIEW_SAMPLES = SAMPLES
+MASTER_REVIEW_PLATFORM = "srs"
+include: "../common/master_interpretation.smk"
+
 rule all:
     input:
         atlas=lambda wc: ATLAS_ANNOTATION_TARGETS,
+        master_interpretation=MASTER_INTERPRETATION_TARGETS,
         preflight=[
             PATH + "reference_checks/srs_preflight.tsv",
             PATH + "reference_checks/srs_preflight.json",
