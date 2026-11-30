@@ -130,18 +130,23 @@ def previous_manual(output, root, sample, platform):
         try:
             if "Review" not in wb:
                 raise ValueError("Existing master workbook lacks Review; refusing to overwrite notes")
-            records = wb["Review"].iter_rows(values_only=True)
-            headers = list(next(records, []))
-            if not {"SV_ID", "GENE"}.issubset(headers):
-                raise ValueError("Existing review has no SV_ID and GENE")
-            for values in records:
-                item = dict(zip(headers, values))
-                ident = key(item)
-                if ident[0] == ".":
+            # Archive rows must survive repeated rebuilds and restore their
+            # annotations if a previously missing event is called again.
+            for sheet_name in ["Review", "Archived_reviews"]:
+                if sheet_name not in wb:
                     continue
-                if ident in old:
-                    raise ValueError(f"Duplicate previous review key: {ident}")
-                old[ident] = {field: str(item.get(field) or "") for field in MANUAL}
+                records = wb[sheet_name].iter_rows(values_only=True)
+                headers = list(next(records, []))
+                if not {"SV_ID", "GENE"}.issubset(headers):
+                    raise ValueError(f"Existing {sheet_name} has no SV_ID and GENE")
+                for values in records:
+                    item = dict(zip(headers, values))
+                    ident = key(item)
+                    if ident[0] == ".":
+                        continue
+                    if ident in old:
+                        raise ValueError(f"Duplicate previous review key: {ident}")
+                    old[ident] = {field: str(item.get(field) or "") for field in MANUAL}
         finally:
             wb.close()
         return old
