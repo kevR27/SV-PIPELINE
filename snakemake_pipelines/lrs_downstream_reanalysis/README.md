@@ -281,6 +281,17 @@ change. They require separate caller-VCF quality review. If a subsequent
 Genomiser run still exhausts memory, inspect the new Genomiser Java log;
 do not assume SV preparation guarantees success.
 
+## One master interpretation workbook per patient
+
+The default archived LRS `all` target also creates
+`RESULTS/<sample>/interpretation/<sample>.master_interpretation.xlsx`.
+Open its `Review` sheet first, then `Evidence` and `Sample_QC`.
+The original compressed integrated TSV and raw supporting data remain
+available under the paths listed in the workbook's `Sources` sheet.
+Existing manual notes are preserved. This output is built entirely from
+the saved final clinical data and does **not** require a new BAM run.
+See [one-file interpretation](../../docs/ONE_FILE_INTERPRETATION.md).
+
 ## Regenerate all available thesis plots from saved evidence
 
 The `all_saved_thesis_plots` target requests **all available** saved-evidence
