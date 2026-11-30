@@ -84,6 +84,12 @@ class MasterInterpretationTests(unittest.TestCase):
             self.assertEqual(old[1][0:2], ("sv123", "OPA1"))
             self.assertEqual(old[1][old[0].index("NEXT_CHECK")], "PCR")
             wb.close()
+            # A second rebuild must not silently erase the archived notes.
+            build(src, "11446", "lrs", out)
+            wb = load_workbook(out, read_only=True)
+            older = list(wb["Archived_reviews"].values)
+            self.assertEqual(older[1][older[0].index("NEXT_CHECK")], "PCR")
+            wb.close()
 
     def test_import_existing_manual_review(self):
         with tempfile.TemporaryDirectory() as tmp:
