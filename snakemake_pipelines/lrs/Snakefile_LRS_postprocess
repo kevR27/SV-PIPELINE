@@ -234,6 +234,10 @@ STABILITY_TARGETS = (
     if config.get("ranking_stability_enabled", True) else []
 )
 
+MASTER_REVIEW_SAMPLES = POSTPROCESS_SAMPLES
+MASTER_REVIEW_PLATFORM = "lrs"
+include: "../common/master_interpretation.smk"
+
 # Default post-processing target:
 # retain one compressed, authoritative SV-gene table per completed sample.
 # Large intermediate annotation copies are temporary and removed by Snakemake.
@@ -245,6 +249,7 @@ rule all:
         GENOMISER_COMPARISON_TARGETS,
         STABILITY_TARGETS,
         BENCHMARK_REVIEW_TARGETS,
+        MASTER_INTERPRETATION_TARGETS,
         expand(
             PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz",
             sample=POSTPROCESS_SAMPLES,
