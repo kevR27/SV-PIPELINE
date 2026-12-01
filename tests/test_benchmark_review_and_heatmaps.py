@@ -1,7 +1,5 @@
-"""Regression tests for per-patient benchmark review and readable heatmaps."""
-import json
+"""Regression tests for readable heatmaps."""
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,47 +10,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plots"))
-from summarize_benchmarking_review import report
 from plot_gene_hpo_heatmap import make_heatmap
 from plot_candidate_evidence_matrix import render_matrix
 from candidate_review import domains_for, STATE_COLORS
-
-
-class BenchmarkOverviewTests(unittest.TestCase):
-    def test_agreement_is_not_reported_as_truth_benchmark(self):
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d)
-            compare = folder / "comparison.json"
-            compare.write_text(json.dumps({
-                "sample_id": "11446", "top_k": {
-                    "5": {"custom_n": 5, "genomiser_n": 5, "jaccard": 0.25}
-                }
-            }))
-            rows, manifest = report("11446", compare)
-            cats = {r["CATEGORY"] for r in rows}
-            self.assertEqual(cats, {
-                "METHOD_AGREEMENT",
-                "CONFIRMED_TRUTH_BENCHMARK",
-            })
-            self.assertEqual(manifest["confirmed_truth_benchmark"], "NOT_CONFIGURED")
-            self.assertEqual(
-                next(x for x in rows if x["CATEGORY"] == "CONFIRMED_TRUTH_BENCHMARK")["STATUS"],
-                "NOT_CONFIGURED",
-            )
-
-    def test_truth_file_is_checked_against_sample(self):
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d)
-            comparison = folder / "comparison.json"
-            comparison.write_text(json.dumps({"sample_id": "11446", "top_k": {}}))
-            truth = folder / "truth.json"
-            truth.write_text(json.dumps({"sample_id": "other", "ground_truth_records": 1}))
-            with self.assertRaisesRegex(ValueError, "another sample"):
-                report("11446", comparison, truth=truth)
-            truth.write_text(json.dumps({"sample_id": "11446", "ground_truth_records": 2}))
-            rows, manifest = report("11446", comparison, truth=truth)
-            self.assertEqual(manifest["confirmed_truth_benchmark"], "EVALUATED")
-            self.assertEqual(rows[-1]["VALUE"], 2)
 
 
 class HeatmapLayoutTests(unittest.TestCase):

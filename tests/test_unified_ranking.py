@@ -8,7 +8,6 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from annotate_genomiser_comparison import annotate_genomiser
-from compare_genomiser_rankings import compare
 from assess_sv_alleles import hypothesis_key
 
 
@@ -28,13 +27,6 @@ class UnifiedRankingTests(unittest.TestCase):
             self.assertEqual(out.GENOMISER_GENE_RANK.tolist(), [2, 1, 1])
             self.assertEqual(out.GENOMISER_SV_VARIANT_SCORE.tolist(), [".", "0.8", "."])
             self.assertEqual(out.GENOMISER_SV_MATCH_STATUS.tolist()[1], "EXACT_COORDINATE_CANDIDATE")
-
-    def test_descriptive_overlap_not_accuracy(self):
-        result = compare({"A": 1, "B": 2}, {"C": 1, "A": 2}, ks=(1, 2))
-        self.assertEqual(result["top_k"]["1"]["shared_n"], 0)
-        self.assertEqual(result["top_k"]["2"]["shared_n"], 1)
-        self.assertAlmostEqual(result["top_k"]["2"]["jaccard"], 1/3)
-        self.assertIn("no truth-based", result["interpretation"].lower())
 
     def test_hypothesis_selection_is_categorical(self):
         compatible = {"ALLELE_DISEASE_HON_RELEVANCE": "SUPPORTS_HON",

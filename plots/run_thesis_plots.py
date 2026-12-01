@@ -221,11 +221,7 @@ def _main():
     if args.platform == "srs":
         mito_ranking = sample_root / "diagnostic_review" / f"{s}.mitochondrial_gene_ranking.tsv"
     phenotypes = sample_root / "gene_discovery" / f"{s}_human_gene_phenotypes.tsv"
-    # Historical Exomiser-only comparison plots are not part of the current
-    # Genomiser analysis. Rank agreement is reported under benchmark/.
     gene_summary = sample_root / "gene_discovery" / f"{s}_gene_multimodal_evidence_summary.tsv"
-    comparison_details = sample_root / "benchmark" / f"{s}.ranking_comparison.tsv"
-    comparison_summary = sample_root / "benchmark" / f"{s}.ranking_comparison.json"
     straglr = sample_root / "sv" / "straglr" / f"{s}_straglr.annotated.tsv"
     tldr = sample_root / "mei" / "tldr" / f"{s}.tldr.table.txt"
 
@@ -440,18 +436,6 @@ def _main():
             ),
         ]
     )
-
-    # Current Genomiser comparison, distinct from the historical Exomiser plot.
-    jobs.append((
-        [
-            py, str(HERE / "plot_genomiser_rank_comparison.py"),
-            "--details", str(comparison_details),
-            "--summary", str(comparison_summary),
-            "--out-prefix", str(folders.get("integration", folders["candidates"]) / f"{s}_genomiser_rank_comparison"),
-            "--top-n", str(args.top_genes),
-        ],
-        [comparison_details, comparison_summary],
-    ))
 
     # Compact figure with the measured depth, annotated gene/exon tracks,
     # master breakpoints and matched caller VCF intervals (if available).

@@ -358,12 +358,7 @@ in the usual `snakemake ... all all_thesis_plots` command. To regenerate
 filtering plots as well, add `downstream_filtering_plots` to that force
 list. This does not force upstream variant calling.
 
-\nThe default `all` target also produces `benchmark/<sample>.benchmark_review.tsv`
-with separate sections for Genomiser rank agreement, rank stability,
-and optional independently confirmed-truth benchmarking. Do not interpret
-agreement or eligibility-filter retention as sensitivity/specificity.
-The standalone `benchmarking_review_all` target refreshes the review from
-existing analyses. No storage cleanup is invoked by the pipeline.
+Confirmed-truth benchmarking is performed only for samples with independently curated truth records. No storage cleanup is invoked by the pipeline.
 
 The shared HON HPO reference has moved to
 `reference_checks/hon_hpo_reference.tsv` rather than the

@@ -36,7 +36,7 @@ and controls must not enable that option.
 Start with [the dedicated installation and downstream-only execution
 guide](docs/GENOMISER_PATIENT_WORKFLOW.md). Patient files must be stored on
 the secured server, never committed to this repository. The separate
-truth benchmark uses only independently confirmed diagnoses when available. Descriptive rank overlap runs for every sample; Genomiser comparison columns are appended to the clinical candidate table without changing its rank. The allele numerical score has been retired.
+truth benchmark uses only independently confirmed diagnoses when available. Genomiser evidence columns are appended to the clinical candidate table without changing its rank. The allele numerical score has been retired.
 
 # SV-PIPELINE: Whole-genome variant analysis
 
@@ -375,13 +375,11 @@ The **r_plots/** folder contains complementary R figures:
 | **r_plots/plot_xci.R** | XCI methylation and skew figures. |
 | **r_plots/theme_thesis.R** | Shared figure styling. |
 
-## Benchmark review
+## Confirmed-truth benchmark
 
-LRS and SRS analysis create a per-sample `benchmark/<sample>.benchmark_review.tsv`
-and JSON provenance file. These distinguish descriptive custom-versus-Genomiser
-rank agreement from confirmed-truth benchmarking, which is performed only when
-independently curated truth records are supplied. Missing truth is marked
-`NOT_CONFIGURED`; rank agreement is not diagnostic accuracy.
+When independently curated truth records are supplied, the workflow reports
+confirmed-truth benchmarking under `benchmark/`. Unsolved cases without
+confirmed truth are not treated as negative diagnostic results.
 
 Transcript-specific SV consequences rely on VEP/AnnotSV and a matching GRCh38
 transcript reference; expression disruption is not claimed without RNA data.

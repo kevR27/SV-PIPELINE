@@ -283,8 +283,6 @@ GENOMISER_BENCHMARK_TARGETS = expand(
     PATH + "{sample}/benchmark/{sample}.genomiser_vs_custom.json",
     sample=GENOMISER_BENCHMARK_SAMPLES,
 )
-GENOMISER_COMPARISON_TARGETS = expand(PATH + "{sample}/benchmark/{sample}.ranking_comparison.json", sample=SAMPLES)
-BENCHMARK_REVIEW_TARGETS = expand(PATH + "{sample}/benchmark/{sample}.benchmark_review.tsv", sample=SAMPLES)
 GENOMISER_TARGETS = expand(
     PATH + "{sample}/genomiser/{sample}.genomiser.manifest.json",
     sample=SAMPLES,
@@ -356,8 +354,6 @@ rule all:
             expand(PATH + "{sample}/diagnostic_review/{sample}.mitochondrial_gene_ranking.tsv", sample=SAMPLES),
             GENOMISER_TARGETS,
             GENOMISER_BENCHMARK_TARGETS,
-            GENOMISER_COMPARISON_TARGETS,
-            BENCHMARK_REVIEW_TARGETS,
             CANDIDATE_BENCHMARK_TARGETS,
             SV_BENCHMARK_TARGETS,
         ],
@@ -1469,7 +1465,6 @@ rule all_thesis_plots:
 rule thesis_plots_sample:
     input:
         final_genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
-        genomiser_comparison=PATH + "{sample}/benchmark/{sample}.ranking_comparison.json",
         depth_summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
         depth_bins_final=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth_bins.tsv",
         candidates=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
@@ -1614,6 +1609,3 @@ GENOMISER_CUSTOM_GENE = PATH + "{sample}/gene_discovery/final/{sample}_gene_cand
 GENOMISER_CUSTOM_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv"
 include: "../common/benchmark_genomiser.smk"
 
-include: "../common/compare_genomiser_rankings.smk"
-BENCHMARK_REVIEW_SAMPLES = SAMPLES
-include: "../common/benchmark_review.smk"

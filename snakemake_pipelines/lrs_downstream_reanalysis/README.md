@@ -246,10 +246,7 @@ to override the wrapper's Conda prefix, CPU and memory settings.
 
 Python output figures appear in
 `<sample>/plots_reanalysis/` rather than mixing with older
-`plots/` results. The figure launcher is independent of removed legacy read-alignment figures. The historical Exomiser-comparison plot is not produced.
-Instead `10_integrated_evidence/<sample>_genomiser_rank_comparison.*`
-shows descriptive top-N agreement from the **current Genomiser**
-comparison tables.
+`plots/` results. The figure launcher is independent of removed legacy read-alignment figures.
 
 Review `<sample>/plots_reanalysis/plot_run_manifest.tsv` for every
 plot script. `COMMAND_COMPLETED` means the script finished, not that
@@ -316,10 +313,6 @@ rectangles set `candidate_plot_gene_gtf` in the inherited LRS
 `config_lrs.yaml` to an existing GRCh38 GENCODE GTF path. With
 `null`, the plot correctly shows gene spans but **does not invent exons**.
 
-The shared `benchmarking_review_all` target writes a concise per-patient
-`benchmark/<sample>.benchmark_review.tsv` and JSON manifest. It links
-descriptive method agreement and (only when independently curated)
-confirmed-truth results.
-There is no new pathogenicity score or patient RNA-expression analysis.
+Confirmed-truth benchmarking is performed only for samples with independently curated truth records. There is no new pathogenicity score or patient RNA-expression analysis.
 
 Storage cleanup is performed separately and is never part of any Snakemake target. Preserve source evidence for reproducible replotting.

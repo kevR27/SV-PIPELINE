@@ -293,7 +293,7 @@ def build(clinical, sample, platform, output):
         ("Final ranked SV", root / "gene_discovery" / "final" / f"{sample}_sv_gene_candidates.ranked.tsv", "Full custom ranking"),
         ("Genomiser genes", root / "genomiser" / f"{sample}.genomiser.genes.tsv", "Independent gene/model scoring"),
         ("Genomiser variants", root / "genomiser" / f"{sample}.genomiser.variants.tsv", "Variants reported by Genomiser"),
-        ("Benchmark", root / "benchmark" / f"{sample}.ranking_comparison.tsv", "Descriptive algorithm agreement"),
+        ("Confirmed-truth benchmark", root / "benchmark" / f"{sample}.genomiser_vs_custom.tsv", "Benchmark using independently curated diagnoses"),
     ]
     if platform == "srs":
         paths.extend([
