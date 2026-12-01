@@ -169,8 +169,7 @@ sv_gene_breakpoint_tolerance: 10000
 
 monarch_nodes: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/monarch/monarch-kg_nodes.tsv"
 monarch_edges: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/monarch/monarch-kg_edges.tsv"
-# One seed file for the custom ranking, generated HPO reference and Exomiser.
-# This is a FILE PATH. hpo_terms below accepts HPO IDs, not a filename.
+# HON reference terms for gene annotations and phenotype input.
 hon_hpo_seed_terms: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/hon_hpo_seed_terms.tsv"
 
 # Optional patient-specific HPO files. Each file may be a one-HPO-ID-per-line
@@ -213,27 +212,6 @@ genomiser_java: "java"
 genomiser_memory_gb: 32
 # Independent confirmed-truth file; benchmark is OPTIONAL and never changes scores.
 genomiser_benchmark_truth_tsv: null
-
-# ============================================================
-# EXOMISER
-# ============================================================
-
-exomiser_enabled: false
-# Existing CLI installation; keep its lib/ folder beside the JAR.
-exomiser_cli_jar: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/AnnotSV_annotations/jar/exomiser-cli-15.1.0/exomiser-cli-15.1.0.jar"
-# Root containing the EXTRACTED 2512_hg38/ and 2512_phenotype/ folders.
-# Change this path if you extract your current downloads somewhere else.
-exomiser_data_dir: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/AnnotSV_annotations/jar/exomiser-cli-15.1.0/data"
-exomiser_genome_data_version: "2512"
-exomiser_phenotype_data_version: "2512"
-exomiser_java: "java"            # Java 21 from envs/exomiser.yaml (--use-conda).
-exomiser_memory_gb: 32             # Java heap per distinct HPO query.
-# PHENOTYPE_ONLY preset: no patient variant/genotype/inheritance analysis.
-# Identical HPO queries share one result. Setup steps are in README.md.
-# Optional replacement shared profile: comma-separated HPO IDs or a YAML list.
-# A patient_hpo_files entry overrides this profile for that patient only.
-hpo_terms: null
-
 
 # ============================================================
 # ANNOTSV
