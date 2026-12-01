@@ -402,18 +402,10 @@ rectangles set `candidate_plot_gene_gtf` in the inherited LRS
 `config_lrs.yaml` to an existing GRCh38 GENCODE GTF path. With
 `null`, the plot correctly shows gene spans but **does not invent exons**.
 
-The standard `all` target also writes the non-destructive
-`ranking_stability/` table and plot by comparing the unmodified final
-event ordering under alternative population-frequency and multi-caller
-eligibility filters. It is not a truth-based diagnostic benchmark and it
-does not rerun or rescore the ranking. Unknown population AF is explicitly
-retained for review, not treated as AF zero. Configure
-`ranking_stability_enabled: false` to skip this optional sensitivity check.
-
 The shared `benchmarking_review_all` target writes a concise per-patient
 `benchmark/<sample>.benchmark_review.tsv` and JSON manifest. It links
-the existing descriptive method agreement, eligibility-filter ranking
-stability and (only when independently curated) confirmed-truth results.
+descriptive method agreement and (only when independently curated)
+confirmed-truth results.
 There is no new pathogenicity score or patient RNA-expression analysis.
 
 Storage cleanup is performed separately and is never part of any Snakemake target. Preserve source evidence for reproducible replotting.

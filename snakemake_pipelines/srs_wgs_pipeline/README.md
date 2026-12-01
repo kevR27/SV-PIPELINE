@@ -358,12 +358,6 @@ in the usual `snakemake ... all all_thesis_plots` command. To regenerate
 filtering plots as well, add `downstream_filtering_plots` to that force
 list. This does not force upstream variant calling.
 
-`ranking_stability_enabled: true` adds a per-patient sensitivity
-output to `ranking_stability/`. This records how the final SV-associated
-gene shortlist is retained under reasonable AF/caller-support eligibility
-alternatives, without changing your clinical ranking, Genomiser, or any
-truth-based benchmarking. It is descriptive, not diagnostic accuracy.
-
 \nThe default `all` target also produces `benchmark/<sample>.benchmark_review.tsv`
 with separate sections for Genomiser rank agreement, rank stability,
 and optional independently confirmed-truth benchmarking. Do not interpret

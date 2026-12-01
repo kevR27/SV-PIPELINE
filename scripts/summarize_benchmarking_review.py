@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""One per-patient index of benchmarking and ranking-sensitivity results.
+"""One per-patient index of benchmark results.
 
-Truth-based benchmarking, agreement between methods, and filter sensitivity
-remain three different analyses. This report does not re-rank variants.
+Truth-based benchmarking and agreement between methods remain distinct.
+This report does not re-rank variants.
 """
 import argparse
 import csv
@@ -15,7 +15,7 @@ def read_json(path):
         return json.load(handle)
 
 
-def report(sample, comparison, stability=None, truth=None):
+def report(sample, comparison, truth=None):
     rows = []
     sources = {"rank_agreement": str(comparison)}
     agreement = read_json(comparison)
@@ -28,28 +28,6 @@ def report(sample, comparison, stability=None, truth=None):
             "METRIC": "jaccard", "VALUE": values.get("jaccard"),
             "STATUS": "DESCRIPTIVE_ONLY", "SOURCE": str(comparison),
         })
-    if stability:
-        sources["ranking_stability"] = str(stability)
-        with open(stability, newline="", encoding="utf-8") as handle:
-            for item in csv.DictReader(handle, delimiter="\t"):
-                rows.append({
-                    "SAMPLE": sample, "CATEGORY": "SENSITIVITY_ANALYSIS",
-                    "ANALYSIS": "FILTER_ELIGIBILITY_ONLY",
-                    "SCENARIO": item.get("scenario", "."),
-                    "METRIC": "baseline_top_n_retained",
-                    "VALUE": item.get("baseline_top_n_retained", "."),
-                    "STATUS": item.get("status", "UNKNOWN"),
-                    "SOURCE": str(stability),
-                })
-        stability_status = "EVALUATED"
-    else:
-        rows.append({
-            "SAMPLE": sample, "CATEGORY": "SENSITIVITY_ANALYSIS",
-            "ANALYSIS": "FILTER_ELIGIBILITY_ONLY", "SCENARIO": ".",
-            "METRIC": "baseline_top_n_retained", "VALUE": ".",
-            "STATUS": "DISABLED", "SOURCE": ".",
-        })
-        stability_status = "DISABLED"
 
     if truth:
         sources["confirmed_truth"] = str(truth)
@@ -75,13 +53,11 @@ def report(sample, comparison, stability=None, truth=None):
         truth_status = "NOT_CONFIGURED"
     manifest = {
         "sample_id": sample,
-        "ranking_stability": stability_status,
         "confirmed_truth_benchmark": truth_status,
         "rank_agreement": "DESCRIPTIVE_ONLY",
         "sources": sources,
         "interpretation": (
-            "Rank agreement is not diagnostic accuracy. Filter eligibility sensitivity "
-            "reselects genes from fixed baseline ranks; it is not full algorithm reranking. "
+            "Rank agreement is not diagnostic accuracy. "
             "A truth benchmark requires independently curated confirmed variants."
         ),
     }
@@ -92,12 +68,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
     parser.add_argument("--comparison", required=True)
-    parser.add_argument("--stability")
     parser.add_argument("--truth")
     parser.add_argument("--output", required=True)
     parser.add_argument("--manifest", required=True)
     args = parser.parse_args()
-    rows, manifest = report(args.sample, args.comparison, args.stability, args.truth)
+    rows, manifest = report(args.sample, args.comparison, truth=args.truth)
     fields = ["SAMPLE", "CATEGORY", "ANALYSIS", "SCENARIO", "METRIC", "VALUE", "STATUS", "SOURCE"]
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)

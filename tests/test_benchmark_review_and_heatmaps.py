@@ -19,7 +19,7 @@ from candidate_review import domains_for, STATE_COLORS
 
 
 class BenchmarkOverviewTests(unittest.TestCase):
-    def test_stability_is_not_reported_as_truth_benchmark(self):
+    def test_agreement_is_not_reported_as_truth_benchmark(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             compare = folder / "comparison.json"
@@ -28,27 +28,16 @@ class BenchmarkOverviewTests(unittest.TestCase):
                     "5": {"custom_n": 5, "genomiser_n": 5, "jaccard": 0.25}
                 }
             }))
-            stability = folder / "stability.tsv"
-            stability.write_text(
-                "scenario\tstatus\tbaseline_top_n_retained\n"
-                "baseline\tEVALUATED\t1.0\n"
-                "at_least_2_callers\tEVALUATED\t0.5\n"
-            )
-            rows, manifest = report("11446", compare, stability=stability)
+            rows, manifest = report("11446", compare)
             cats = {r["CATEGORY"] for r in rows}
             self.assertEqual(cats, {
-                "METHOD_AGREEMENT", "SENSITIVITY_ANALYSIS",
+                "METHOD_AGREEMENT",
                 "CONFIRMED_TRUTH_BENCHMARK",
             })
             self.assertEqual(manifest["confirmed_truth_benchmark"], "NOT_CONFIGURED")
-            self.assertEqual(manifest["ranking_stability"], "EVALUATED")
             self.assertEqual(
                 next(x for x in rows if x["CATEGORY"] == "CONFIRMED_TRUTH_BENCHMARK")["STATUS"],
                 "NOT_CONFIGURED",
-            )
-            self.assertEqual(
-                next(x for x in rows if x["SCENARIO"] == "at_least_2_callers")["VALUE"],
-                "0.5",
             )
 
     def test_truth_file_is_checked_against_sample(self):
