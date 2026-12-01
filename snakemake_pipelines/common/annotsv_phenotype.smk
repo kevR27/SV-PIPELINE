@@ -8,7 +8,7 @@ rule annotsv_phenotype_validation:
         panel=GENE_LIST,
         script=SCRIPTS + "/annotsv_hpo.py"
     output:
-        tsv=PATH + "{sample}/sv/annotsv/phenotype_test.tsv"
+        tsv=temp(PATH + "{sample}/sv/annotsv/phenotype_test.tsv")
     params:
         annotations=config["annotsv_annotations_dir"],
         benign_af=config.get("annotsv_benign_af", 0.01)
@@ -44,7 +44,7 @@ rule sv_review_validation:
         edges=MONARCH_EDGES,
         hon_seeds=hon_hpo_seed_path(config, REPO_ROOT)
     output:
-        tsv=PATH + "{sample}/interpretation/sv_rank_test.tsv.gz"
+        tsv=temp(PATH + "{sample}/interpretation/sv_rank_test.tsv.gz")
     log:
         PATH + "{sample}/logs/annotsv/sv_rank_test.log"
     conda:

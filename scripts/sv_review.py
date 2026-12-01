@@ -314,6 +314,8 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
         for field in ("DOWNSTREAM_EXCLUSION_REASONS", "DOWNSTREAM_REVIEW_REASONS"):
             if check[field] != ".":
                 reasons.extend(check[field].split(";"))
+        # Do not mark Y or mitochondrial variants as excluded in a genome-wide report.
+        reasons = [reason for reason in reasons if reason not in {"EXCLUDE_Y", "EXCLUDE_MITOGENOME"}]
         if len(events[check["DOWNSTREAM_SV_ID"]]) > 1:
             reasons.append("EVENT_WIDE_EVIDENCE_CONFLICT")
         row.update(
