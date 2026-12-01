@@ -96,80 +96,9 @@ snakemake -s Snakefile_LRS_postprocess --configfile config_lrs.yaml --use-conda 
 The postprocessing Snakefile normally selects samples with the required upstream files. Use the **postprocess_samples** configuration setting when you need to select specific ready samples. Snakemake can still schedule missing dependencies when a result is requested; always inspect a dry run before rebuilding earlier analyses.
 
 
-### Additional filtering is now included in LRS postprocessing
+### Review variants in one table
 
-The existing filtering script reads the final ranked SV-gene table. It keeps
-that original table and its ranks, and writes separate review views. These
-are additional review filters, separate from caller-quality filtering.
-
-| LRS postprocessing target | Additional filtering requested |
-| --- | --- |
-| `all` | Filtering tables, alongside the integrated results |
-| `further_filtering` | Filtering tables only |
-| `further_filtering_plots` | Filtering tables and their figures |
-| `all_thesis_plots` | Filtering tables/figures plus the other overview figures |
-| `final_thesis_analysis` | Filtering tables/figures plus final thesis analyses |
-
-The calling Snakefile, `Snakefile_LRS_update`, still runs first and does not
-run these extra filters. From the LRS folder, after calling has finished:
-
-~~~bash
-conda activate snakemake
-
-# Preview the complete downstream analysis and figures.
-snakemake -s Snakefile_LRS_postprocess --configfile config_lrs.yaml \
-  --use-conda --conda-prefix /home/casadei7/snakemake_envs/envs/ \
-  --cores 32 --rerun-incomplete -n -p all final_thesis_analysis all_thesis_plots
-
-# Run, or resume after fixing an error.
-set -o pipefail
-snakemake -s Snakefile_LRS_postprocess --configfile config_lrs.yaml \
-  --use-conda --conda-prefix /home/casadei7/snakemake_envs/envs/ \
-  --cores 32 --rerun-incomplete -p all final_thesis_analysis all_thesis_plots \
-  2>&1 | tee "lrs_postprocess_$(date +%Y%m%d_%H%M%S).log"
-~~~
-
-For just the additional filtering and its figures, use:
-
-~~~bash
-snakemake -s Snakefile_LRS_postprocess --configfile config_lrs.yaml \
-  --use-conda --conda-prefix /home/casadei7/snakemake_envs/envs/ \
-  --cores 32 --rerun-incomplete -p further_filtering_plots
-~~~
-
-Add `-n` first to inspect missing dependencies. Replace the target with
-`further_filtering` for tables alone. Shared steps run once; there is no need
-to run these smaller targets after the complete command. Check the printed
-ready-sample list: no ready samples means no per-sample filtering jobs. Set
-`postprocess_samples` explicitly only for samples whose upstream results are ready.
-
-The settings in `config_lrs.yaml` are:
-
-~~~yaml
-downstream_size_cutoff_bp: 1000
-downstream_max_population_af: 0.01
-downstream_inv_min_reads: 3
-downstream_inv_strong_reads: 5
-~~~
-
-These are also the defaults for older configs. Keep your server sample paths;
-do not replace your config just to add these four settings. Main size view:
-strictly >1 kb, with smaller and exactly 1 kb events kept separately. Measured
-AF <=1% and missing AF share the review group, with distinct AF status. Missing
-AF does not prove novelty. Inversions need at least 3 reported supporting reads;
-5 defines a higher-support group, not validation. Y/MT events are excluded from
-these views; nuclear mitochondrial genes remain. Uncertain annotations and
-support are flagged for review. See [the filtering guide](docs/DOWNSTREAM_SV_FILTERING.md).
-
-LRS tables: `<results>/<sample>/gene_discovery/further_filtering/`.
-LRS figures: `<results>/<sample>/plots/15_downstream_filtering/`.
-These preserve the previous manual-run paths. Snakemake reuses up-to-date
-outputs and recreates outdated ones; do not run manual filtering into the same
-folder while its Snakemake job is running. The existing `envs/plots.yaml` is
-used automatically with `--use-conda`; no new environment or script is needed.
-
-SRS keeps its existing behavior: `all all_thesis_plots` requests its complete
-analysis and additional filtering. See [the SRS run guide](snakemake_pipelines/srs_wgs_pipeline/README.md#3-run-the-pipeline).
+Run `snakemake results` after calling, with the usual configuration and conda options. The new `results.tsv.gz` includes review flags for size, frequency, gene context and read support. No separate filtering folders are produced. See [the review guide](docs/DOWNSTREAM_SV_FILTERING.md). The new table is a migration target until tested on real patient data.
 
 ## 4. What each LRS tool does
 
@@ -292,7 +221,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | **scripts/build_large_sv_gene_context.py** | Lists genes intersecting large SVs for depth and locus review.. |
 | **scripts/integrate_depth_into_candidates.py** | Adds depth observations to SV–gene candidate tables.. |
 | **scripts/build_cohort_sv_recurrence.py** | Finds conservatively similar SVs across study samples.. |
-| **scripts/filter_sv_candidates_for_review.py** | Creates separate size, frequency and supporting-evidence review views.. |
 
 ### X-chromosome inactivation
 
@@ -333,7 +261,6 @@ The **plots/run_thesis_plots.py** launcher uses the existing pipeline results to
 | **plots/plot_candidate_genes.py** | Prioritized gene plots. |
 | **plots/plot_candidate_locus.py** | Per-candidate locus plots. |
 | **plots/plot_cohort_sv_comparison.py** | Cross-sample SV comparison. |
-| **plots/plot_downstream_sv_filtering.py** | Downstream review-filter plots. |
 | **plots/plot_event_review_summary.py** | Event review summary. |
 | **plots/plot_gene_hpo_heatmap.py** | Gene–HPO and phenotype-rank heatmaps. |
 | **plots/plot_gene_multimodal_summary.py** | Combined gene-evidence figures. |

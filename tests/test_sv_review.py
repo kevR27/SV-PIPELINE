@@ -1,22 +1,14 @@
 """Boundary and evidence-semantics tests; all variants are synthetic."""
-import contextlib
-import io
 import json
 from pathlib import Path
 import sys
-import tempfile
 import unittest
-from unittest.mock import patch
-import xml.etree.ElementTree as ET
 
-import pandas as pd
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plots"))
-import filter_sv_candidates_for_review as filtering
-import plot_downstream_sv_filtering as plotting
+import sv_review as filtering
 
 
 def base_row():
@@ -33,11 +25,6 @@ class DownstreamFilteringTests(unittest.TestCase):
     def annotate(self, **updates):
         row = {**base_row(), **updates}
         return filtering.annotate_row(row, "SYNTHETIC", 1, 1000, 0.01, 3, 5)
-
-    def run_filter(self, source, out, *extra):
-        with patch.object(sys, "argv", ["filter", "--input", str(source), "--out-dir", str(out), "--sample", "SYNTHETIC", *extra]), contextlib.redirect_stdout(io.StringIO()):
-            filtering.main()
-        return pd.read_csv(out / "all_records.annotated.tsv", sep="\t", dtype=str, keep_default_na=False)
 
     def test_size_cutoff_and_signed_lengths(self):
         for size, expected in [(999, "LT_CUTOFF"), (1000, "AT_CUTOFF"), (1001, "GT_CUTOFF"), (10_000_000, "GT_CUTOFF")]:
@@ -114,85 +101,12 @@ class DownstreamFilteringTests(unittest.TestCase):
         self.assertEqual(row["DOWNSTREAM_REVIEW_REASONS"], ".")
         self.assertEqual(row["DOWNSTREAM_EXCLUSION_REASONS"], ".")
 
-    def test_original_values_ranks_and_bytes_are_preserved(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            source = root / "input.tsv"
-            rows = [{**base_row(), "SV_ID": f"event{i}", "FINAL_EVENT_RANK_GLOBAL": str(i), "CALLER_COUNT": str(count), "CALLERS": ".", "CUSTOM_FIELD": "NA"} for i, count in [(1, 1), (2, 3), (3, 2), (4, 3)]]
-            pd.DataFrame(rows).to_csv(source, sep="\t", index=False)
-            original = source.read_bytes()
-            self.run_filter(source, root / "filtered")
-            self.assertEqual(source.read_bytes(), original)
-            kept = pd.read_csv(root / "filtered/gt_1kb/retained.tsv", sep="\t", dtype=str, keep_default_na=False)
-            self.assertEqual(kept[list(rows[0])].to_dict("records"), rows)
-            priority = pd.read_csv(root / "filtered/gt_1kb/caller_priority.tsv", sep="\t", dtype=str)
-            self.assertEqual(list(priority["FINAL_EVENT_RANK_GLOBAL"]), ["2", "4", "3", "1"])
-
-    def test_unknown_annotation_and_length_are_reviewed_not_discarded(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            rows = [base_row(), {**base_row(), "SV_ID": "unknown_context", "VEP_TRANSCRIPT_REGION_CLASS": "."},
-                    {**base_row(), "SV_ID": "bnd", "SVTYPE": "BND"}]
-            pd.DataFrame(rows).to_csv(root / "input.tsv", sep="\t", index=False)
-            audit = self.run_filter(root / "input.tsv", root / "filtered").set_index("SV_ID")
-            self.assertEqual(audit.loc["unknown_context", "DOWNSTREAM_DECISION"], "REVIEW_REQUIRED")
-            self.assertEqual(audit.loc["bnd", "DOWNSTREAM_DECISION"], "REVIEW_REQUIRED")
-            self.assertEqual(len(pd.read_csv(root / "filtered/length_unresolved/review_required.tsv", sep="\t")), 1)
-
-    def test_event_wide_conflict_is_not_resolved_by_gene_rank(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            pd.DataFrame([base_row(), {**base_row(), "GENE": "OTHER_GENE", "NEEDLR_AF": "0.005"}]).to_csv(root / "input.tsv", sep="\t", index=False)
-            audit = self.run_filter(root / "input.tsv", root / "filtered")
-            self.assertTrue(audit["DOWNSTREAM_DECISION"].eq("REVIEW_REQUIRED").all())
-            self.assertTrue(audit["DOWNSTREAM_REVIEW_REASONS"].str.contains("EVENT_WIDE_EVIDENCE_CONFLICT").all())
-
-    def test_rerun_removes_only_owned_exports_and_keeps_notes(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            source, out = root / "input.tsv", root / "filtered"
-            pd.DataFrame([base_row()]).to_csv(source, sep="\t", index=False)
-            self.run_filter(source, out)
-            notes = out / "my_review_notes.txt"
-            notes.write_text("Keep these notes")
-            self.assertTrue((out / "gt_1kb/by_sv_type/DEL/all.tsv").exists())
-            pd.DataFrame([{**base_row(), "SVTYPE": "DUP", "SVLEN": "2000"}]).to_csv(source, sep="\t", index=False)
-            self.run_filter(source, out)
-            self.assertFalse((out / "gt_1kb/by_sv_type/DEL/all.tsv").exists())
-            self.assertEqual(notes.read_text(), "Keep these notes")
-
-    def test_actual_compact_table_and_separate_small_context_files(self):
-        from build_candidate_tables import build_sv_table
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            rows = [{**base_row(), "GENES": "TEST_GENE", "SVLEN": "-999", "SV_ID": "small_exon"},
-                    {**base_row(), "GENES": "OTHER_GENE", "GENE": "OTHER_GENE", "SVLEN": "-999", "SV_ID": "small_intron", "VEP_TRANSCRIPT_REGION_CLASS": "INTRONIC"}]
-            compact = build_sv_table(pd.DataFrame(rows), 10000)
-            compact.to_csv(root / "input.tsv", sep="\t", index=False)
-            self.run_filter(root / "input.tsv", root / "filtered")
-            self.assertTrue((root / "filtered/lt_1kb/by_sv_type/DEL/exonic_or_splice.tsv").exists())
-            self.assertTrue((root / "filtered/lt_1kb/by_sv_type/DEL/intronic.tsv").exists())
-
     def test_af_group_combines_measured_and_missing_without_inventing_frequency(self):
         measured = self.annotate(NEEDLR_AF="0.01")
         missing = self.annotate(NEEDLR_AF=".")
         self.assertEqual(measured["DOWNSTREAM_AF_REVIEW_GROUP"], missing["DOWNSTREAM_AF_REVIEW_GROUP"])
         self.assertEqual(missing["DOWNSTREAM_MAX_AF"], ".")
         self.assertNotEqual(measured["DOWNSTREAM_AF_STATUS"], missing["DOWNSTREAM_AF_STATUS"])
-
-    def test_combined_af_export_contains_measured_and_missing_events(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source, out = Path(tmp) / "input.tsv", Path(tmp) / "filtered"
-            rows = [{**base_row(), "SV_ID": "measured", "NEEDLR_AF": "0.01"},
-                    {**base_row(), "SV_ID": "sv_missing_af", "NEEDLR_AF": "."}]
-            pd.DataFrame(rows).to_csv(source, sep="\t", index=False)
-            self.run_filter(source, out)
-            files = list((out / "gt_1kb" / "by_af").glob("*.tsv"))
-            self.assertEqual(len(files), 1)
-            combined = pd.read_csv(files[0], sep="\t")
-            self.assertEqual(set(combined["SV_ID"]), {"measured", "sv_missing_af"})
-            self.assertEqual(set(combined["DOWNSTREAM_AF_STATUS"]),
-                             {"MEASURED_AT_OR_BELOW_CUTOFF", "AF_UNKNOWN"})
 
     def test_rejected_resource_states_cannot_supply_af(self):
         for state in ["RESOURCE_NOT_CONFIGURED", "NOT_EVALUABLE"]:
@@ -208,27 +122,14 @@ class DownstreamFilteringTests(unittest.TestCase):
         self.assertIn("INV_READ_SUPPORT_UNKNOWN", row["DOWNSTREAM_REVIEW_REASONS"])
         self.assertEqual(filtering.caller_count({"CALLER_COUNT": "0"})[0], 0)
 
-    def test_empty_and_populated_runs_produce_valid_separate_figures(self):
-        for empty in [True, False]:
-            with self.subTest(empty=empty), tempfile.TemporaryDirectory() as folder:
-                root = Path(folder)
-                data = pd.DataFrame([base_row()])
-                if empty:
-                    data = data.iloc[:0]
-                else:
-                    data = pd.concat([data, pd.DataFrame([{**base_row(), "SV_ID": "small", "SVLEN": "-999", "NEEDLR_AF": "."}])], ignore_index=True)
-                data.to_csv(root / "input.tsv", sep="\t", index=False)
-                self.run_filter(root / "input.tsv", root / "filtered")
-                save = plotting.save_figure
-                with patch.object(sys, "argv", ["plot", "--filter-dir", str(root / "filtered"), "--out-dir", str(root / "plots")]), patch.object(plotting, "save_figure", side_effect=lambda fig, path, **kw: save(fig, path, dpi=60)), contextlib.redirect_stdout(io.StringIO()):
-                    plotting.main()
-                self.assertEqual(len(list((root / "plots").rglob("*.png"))), 5)
-                for png in (root / "plots").rglob("*.png"):
-                    with Image.open(png) as image:
-                        image.verify()
-                    ET.parse(png.with_suffix(".svg"))
-                    self.assertTrue(png.with_suffix(".pdf").read_bytes().rstrip().endswith(b"%%EOF"))
-
+    def test_keep_all_events_and_flag_conflicts(self):
+        rows = [base_row(), {**base_row(), "GENE": "B", "NEEDLR_AF": "0.5"},
+                {**base_row(), "SV_ID": "noncoding", "VEP_MATCH_STATUS": "NO_GENE_MATCH"}]
+        result = filtering.add_review_flags(rows)
+        self.assertEqual(len(result), 3)
+        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["REVIEW_FLAGS"])
+        self.assertIn("AF_ABOVE_CUTOFF", result[1]["REVIEW_FLAGS"])
+        self.assertEqual(result[0]["FINAL_EVENT_RANK_GLOBAL"], "7")
 
 if __name__ == "__main__":
     unittest.main()

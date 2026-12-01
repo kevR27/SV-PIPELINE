@@ -15,6 +15,7 @@ import tempfile
 
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
+from sv_review import add_review_flags
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -265,6 +266,10 @@ def main():
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--genomiser", required=True)
     parser.add_argument("--genes", required=True)
+    parser.add_argument("--size-cutoff", type=int, default=1000)
+    parser.add_argument("--max-af", type=float, default=0.01)
+    parser.add_argument("--inv-min-reads", type=int, default=3)
+    parser.add_argument("--inv-strong-reads", type=int, default=5)
     parser.add_argument("--source", nargs=2, action="append", default=[], metavar=("NAME", "TSV"))
     parser.add_argument("--vcf", nargs=2, action="append", default=[], metavar=("NAME", "VCF"))
     parser.add_argument("--output", required=True)
@@ -272,7 +277,9 @@ def main():
     variants = read_tsv(args.genomiser)
     if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
         raise ValueError("Unexpected Genomiser variant table columns")
-    rows = add_genomiser(merge_sv(read_tsv(args.rank), read_tsv(args.evidence)), variants, read_tsv(args.genes))
+    svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
+    add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
+    rows = add_genomiser(svs, variants, read_tsv(args.genes))
     for name, path in args.source:
         add_source(rows, name, path)
     for name, path in args.vcf:

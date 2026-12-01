@@ -401,8 +401,7 @@ dorado_summary_bams:
 # short-read tail from the long-read QC subset.
 n50_min_length: 1000
 
-# Additional review filtering after final SV-gene ranking.
-# Postprocess all makes tables; all_thesis_plots also makes their figures.
+# Review flags in results.tsv.gz; no variants are removed.
 downstream_size_cutoff_bp: 1000      # Main view is strictly >1 kb; keep smaller events separately.
 downstream_max_population_af: 0.01  # Keep AF <=1% or missing; the AF status remains visible.
 downstream_inv_min_reads: 3         # Minimum reported caller support for inversions.

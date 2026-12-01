@@ -24,7 +24,6 @@ snakemake -s Snakefile \
     all all_saved_thesis_plots \
     --forcerun \
       archived_thesis_plots_sample \
-      downstream_filtering_plots \
       r_population_gene_effect \
       r_candidate_evidence_heatmap \
       r_hpo_heatmap \

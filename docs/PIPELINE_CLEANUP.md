@@ -13,7 +13,7 @@
 
 Duplicate ranking comparisons, extra panel-only files, ranking stability,
 the second Genomiser+CADD run, the optional AlphaGenome analysis, and extra
-SV network, panel and mitochondrial ranking figures.
+SV network, panel and mitochondrial ranking figures. Separate filtering folders, figures and filter JSON reports have also been removed; review flags are now in `results.tsv.gz`.
 
 ## What is not finished
 

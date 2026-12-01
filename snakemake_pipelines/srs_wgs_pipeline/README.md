@@ -135,24 +135,9 @@ up-to-date results and schedules missing, incomplete or outdated steps.
 Do not delete the results folder to resume. GitHub updates do not update
 your server copy automatically.
 
-### Which target includes the additional filtering?
+### Main targets
 
-| Target | Requested results |
-| --- | --- |
-| `all` | Main analysis, annotation, candidate rankings and downstream interpretation; does not request the additional review filtering |
-| `further_filtering` | Additional filtering tables only |
-| `all_thesis_plots` | All available thesis figures, including detailed loci, phenotype, mitochondrial context, filtering views and optional Atlas figures when enabled |
-| `all all_thesis_plots` | Complete analysis plus the filtering and figures above |
-
-**You do not need a separate `further_filtering` command after requesting
-`all all_thesis_plots`.** The filtering plots depend on the filtering tables,
-so Snakemake creates those tables first. Initial caller-quality filters are a
-different step and are already part of the main analysis.
-
-To request only one part of an existing analysis, use the same command with
-the desired target: `quality_control`, `further_filtering`, or
-`all_thesis_plots`. A target can still schedule missing upstream analyses;
-preview it with `-n -p` first. Optional modules run only when configured.
+`all` runs the existing analysis; `all_thesis_plots` makes the figures. `results` makes the new integrated `results.tsv.gz` for review and validation. No separate filtering tables are made.
 
 ### Optional: prepare environments before the run
 
@@ -170,8 +155,7 @@ annotation databases, VEP caches, Exomiser data or licensed MELT resources.
 
 After completion, read each sample's `qc/<sample>.wgs_qc_summary.tsv`,
 then `gene_discovery/final/<sample>_clinical_candidates.ranked.tsv`.
-The additional filtering results are in `downstream_filtering/`; their plots
-are in `downstream_filtering/plots/`, alongside the main `plots/` folder.
+The new results table contains review flags instead of additional filtering files.
 Check plot manifests for failed or skipped figures.
 
 LRS now also includes additional filtering in its postprocessing workflow.
@@ -323,9 +307,9 @@ Every sample gets its own directory inside the **path** configured in the YAML f
 | **diagnostic_review/SAMPLE_ID.clinical_candidates.tsv** | Separate clinical candidate review order. |
 | **gene_discovery/final/** | Later SV–gene events, large-SV depth, SNV–SV comparisons and final rankings. |
 | **str/expansionhunter/**, **mei/melt/**, **mtDNA/** | Separate repeat, mobile-element and mitochondrial analysis results, when enabled. |
-| **downstream_filtering/** and **plots/** | Additional review views and generated figures. |
+| **plots/** | Generated figures. |
 
-You can request **all_thesis_plots** to make figures after the analysis. The plotting launcher is **../../plots/run_thesis_plots.py**, with individual plotting scripts described in the [main README](../../README.md#7-plotting-scripts) and [plotting guide](../../plots/README.md). SRS review/filter plots use **../../plots/plot_downstream_sv_filtering.py** and **../../scripts/filter_sv_candidates_for_review.py**.
+You can request **all_thesis_plots** to make figures after the analysis. The plotting launcher is **../../plots/run_thesis_plots.py**, with individual plotting scripts described in the [main README](../../README.md#7-plotting-scripts) and [plotting guide](../../plots/README.md).
 
 ## 7. Interpreting the findings
 
@@ -352,9 +336,7 @@ concordance, not independent validation.
 
 Snakemake normally reuses completed figures. To redraw all Python thesis
 figures on each subsequent run, include `--forcerun thesis_plots_sample`
-in the usual `snakemake ... all all_thesis_plots` command. To regenerate
-filtering plots as well, add `downstream_filtering_plots` to that force
-list. This does not force upstream variant calling.
+in the usual `snakemake ... all all_thesis_plots` command. This does not force upstream variant calling.
 
 Confirmed-truth benchmarking is performed only for samples with independently curated truth records. No storage cleanup is invoked by the pipeline.
 

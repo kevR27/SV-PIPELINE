@@ -83,10 +83,6 @@ include: "../lrs/Snakefile_LRS_postprocess"
 rule saved_evidence_plots:
     input:
         expand(
-            PATH + "{sample}/plots/15_downstream_filtering/.filter_plots.done",
-            sample=POSTPROCESS_SAMPLES
-        ),
-        expand(
             PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
             sample=POSTPROCESS_SAMPLES
         ),
@@ -205,10 +201,6 @@ ARCHIVED_QC_SAMPLES = [
 # included only when the original QC summaries are present.
 rule all_saved_thesis_plots:
     input:
-        expand(
-            PATH + "{sample}/plots/15_downstream_filtering/.filter_plots.done",
-            sample=POSTPROCESS_SAMPLES,
-        ),
         expand(
             PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
             sample=POSTPROCESS_SAMPLES,

@@ -209,7 +209,7 @@ candidate_assembly_manifest: null # Optional TSV with SV_ID and PAF_PATH.
 # Separate review views; the complete candidate table is preserved.
 # One combined group retains measured AF <=1% OR missing AF. The plots use
 # different colours within that group to show which frequency is known.
-downstream_size_cutoff: 1000        # Main view >1 kb; <1 kb and =1 kb separate.
+downstream_size_cutoff: 1000        # Size flag in results.tsv.gz.
 downstream_max_af: 0.01
 downstream_inv_min_reads: 3
 downstream_inv_strong_reads: 5       # Higher support tier, not validation.

@@ -269,10 +269,6 @@ rule all:
             PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
             sample=POSTPROCESS_SAMPLES,
         ),
-        expand(
-            PATH + "{sample}/gene_discovery/further_filtering/filter_run.json",
-            sample=POSTPROCESS_SAMPLES,
-        ),
 
 
 ############################################################
@@ -725,10 +721,6 @@ THESIS_PLOT_QC_SAMPLES = [
 rule all_thesis_plots:
     input:
         GENOMISER_TARGETS,
-        expand(
-            PATH + "{sample}/plots/15_downstream_filtering/.filter_plots.done",
-            sample=POSTPROCESS_SAMPLES,
-        ),
         expand(
             PATH + "{sample}/plots/.thesis_plots.done",
             sample=POSTPROCESS_SAMPLES,

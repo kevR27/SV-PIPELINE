@@ -10,7 +10,7 @@ Genomiser is included and mandatory.
 **This is the supported BAM-free downstream reanalysis:** it rebuilds interpretation with retained BAM-derived evidence
  the full saved-data SV gene/event prioritization, multimodal integration,
 mitochondrial ranking, cohort recurrence, clinical candidate TSVs, downstream
-filtering and selected R/summary plots. It therefore needs more of the
+selected R/summary plots. It therefore needs more of the
 previous run's BAM-derived TSV/VCF/BED output files.
 
 ## Selected patients (current study)
@@ -142,7 +142,7 @@ snakemake -s Snakefile saved_evidence_plots \
 ```
 
 The normal target writes the existing final clinical/SV/gene/mitochondrial
-tables and filtering outputs beneath each sample folder, and adds
+tables beneath each sample folder, and adds
 `<sample>/genomiser/` results. To force re-analysis of specific complete
 downstream stages, use explicit targets and `--forcerun <rule>`;
 do not use `--forceall` indiscriminately. Preserve backup copies of
@@ -212,7 +212,7 @@ The `all_saved_thesis_plots` target requests **all available** saved-evidence
 plots for every selected patient: Python candidate loci (including detailed
 candidate cards), MitoCarta/mitochondrial context, SV and gene overviews,
 R phenotype/evidence/population/large-SV figures, optional saved-QC figures,
-filtering plots, and cohort comparison only when that module is enabled.
+cohort comparison only when that module is enabled.
 The runner is intentionally **not** called with `--focused`. It cannot
 rebuild missing BAM-derived evidence, read-level alignments or XCI.
 
@@ -235,8 +235,7 @@ bash run_all_plots.sh
 ```
 
 This wrapper runs `all all_saved_thesis_plots` with `--forcerun` for the
-saved-evidence plotting rules only (Python launcher, downstream filtering,
-R phenotype/evidence/population/depth and available R QC). It does **not**
+saved-evidence plotting rules only (Python launcher, R phenotype/evidence/population/depth and available R QC). It does **not**
 force Genomiser, variant calling, reference generation, or candidate
 ranking. Snakemake still recomputes missing/outdated downstream inputs.
 The repository is on a `noexec` filesystem on this server, so call the
@@ -286,7 +285,7 @@ supported saved-evidence figures, including:
 - MitoCarta / nuclear mitochondrial gene and mtDNA context figures when annotated
 - Measured coverage, gene/exon and matched caller breakpoint tracks
 - R phenotype, evidence, population, saved large-SV depth, QC (when available),
-  and filtering plots
+  and other plots
 
 Each plot has its own input requirements. Optional figures may be skipped,
 and empty folders may still be created; inspect the manifest and log. The

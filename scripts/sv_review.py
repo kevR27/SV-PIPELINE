@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
-"""Make separate downstream SV review tables without changing the input.
+"""Read SV quality, population frequency and gene context. Never discard an SV."""
 
-Use the final ranked SV-gene table, not an AnnotSV transcript report or a
-gene-level ranking. The added DOWNSTREAM_* columns explain every decision.
-Thresholds organise research review; they do not classify pathogenicity.
-"""
-
-import argparse
 import json
 import math
 import re
-from pathlib import Path
+from collections import defaultdict
 
-import pandas as pd
 
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL", "UNKNOWN", "MISSING", "NOT_AVAILABLE"}
@@ -303,151 +296,38 @@ def annotate_row(row, sample, source_row, cutoff, af_cutoff, inv_min, inv_strong
     }
 
 
-# 6. Save organised views. Original columns, ranks and source order are kept.
-def save_views(work, out, size_cutoff):
-    manifest = []
-    def save(frame, relative_path):
-        path = out / relative_path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        frame.to_csv(path, sep="\t", index=False)
-        manifest.append({"FILE": relative_path, "SV_GENE_ASSOCIATIONS": len(frame), "UNIQUE_SVS": frame["DOWNSTREAM_SV_ID"].nunique()})
 
-    label = f"{size_cutoff // 1000}kb" if size_cutoff % 1000 == 0 else f"{size_cutoff}bp"
-    save(work, "all_records.annotated.tsv")
-    save(work[work["DOWNSTREAM_DECISION"].eq("EXCLUDED")], "excluded/all_excluded.tsv")
-    for group, folder in [("GT_CUTOFF", f"gt_{label}"), ("LT_CUTOFF", f"lt_{label}"), ("AT_CUTOFF", f"eq_{label}"), ("LENGTH_UNRESOLVED", "length_unresolved")]:
-        scoped = work[work["DOWNSTREAM_SIZE_GROUP"].eq(group) & ~work["DOWNSTREAM_DECISION"].eq("EXCLUDED")]
-        kept = scoped[scoped["DOWNSTREAM_DECISION"].eq("RETAINED")]
-        save(kept, folder + "/retained.tsv")
-        save(scoped[scoped["DOWNSTREAM_DECISION"].eq("REVIEW_REQUIRED")], folder + "/review_required.tsv")
-        unresolved = scoped[scoped["DOWNSTREAM_DECISION"].eq("REVIEW_REQUIRED")]
-        for kind, types in unresolved.groupby("DOWNSTREAM_SVTYPE", sort=True):
-            safe_kind = re.sub(r"[^A-Z0-9_-]", "_", kind) or "UNKNOWN"
-            save(types, folder + f"/review_by_sv_type/{safe_kind}.tsv")
-        ordered = kept.assign(_caller=pd.to_numeric(kept["DOWNSTREAM_CALLER_COUNT"], errors="coerce"))
-        ordered = ordered.sort_values("_caller", ascending=False, na_position="last", kind="stable").drop(columns="_caller")
-        save(ordered, folder + "/caller_priority.tsv")
-        for kind, types in kept.groupby("DOWNSTREAM_SVTYPE", sort=True):
-            safe_kind = re.sub(r"[^A-Z0-9_-]", "_", kind) or "UNKNOWN"
-            save(types, folder + f"/by_sv_type/{safe_kind}/all.tsv")
-            for context, subset in types.groupby("DOWNSTREAM_CONTEXT", sort=True):
-                save(subset, folder + f"/by_sv_type/{safe_kind}/{context.lower()}.tsv")
-        for af_group, subset in kept.groupby("DOWNSTREAM_AF_REVIEW_GROUP", sort=True):
-            save(subset, folder + f"/by_af/{af_group.lower()}.tsv")
-        inversions = kept[kept["DOWNSTREAM_SVTYPE"].eq("INV")]
-        for read_group, subset in inversions.groupby("DOWNSTREAM_INV_READ_GROUP", sort=True):
-            save(subset, folder + f"/by_inv_reads/{read_group.lower()}.tsv")
-        for count, subset in ordered.groupby("DOWNSTREAM_CALLER_COUNT", sort=False):
-            label_count = "unknown" if count == "." else str(count)
-            save(subset, folder + f"/by_caller_count/{label_count}_callers.tsv")
-    pd.DataFrame(manifest).to_csv(out / "output_files.tsv", sep="\t", index=False)
-    return [x["FILE"] for x in manifest] + ["output_files.tsv"]
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, help="Final ranked SV-gene TSV/TSV.GZ")
-    parser.add_argument("--sample", required=True)
-    parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--size-cutoff", type=int, default=1000, help="Main size view is strictly greater than this many bp")
-    parser.add_argument("--max-af", type=float, default=0.01, help="Population AF in 0..1 units; unknown AF is retained separately")
-    parser.add_argument("--inv-min-reads", type=int, default=3)
-    parser.add_argument("--inv-strong-reads", type=int, default=5, help="Higher reported read-support tier, not validation")
-    args = parser.parse_args()
-    if args.size_cutoff < 1 or not 0 <= args.max_af <= 1 or not 1 <= args.inv_min_reads <= args.inv_strong_reads:
-        parser.error("Require size-cutoff >0, AF in 0..1, and 1 <= inv-min-reads <= inv-strong-reads")
-    source, out = Path(args.input).resolve(), Path(args.out_dir).resolve()
-    if source.is_relative_to(out):
-        parser.error("Keep the source table outside the dedicated generated output directory")
-    data = pd.read_csv(source, sep="\t", dtype=str, keep_default_na=False)
-    if any(column.startswith("DOWNSTREAM_") for column in data):
-        parser.error("Use the original ranked table rather than re-filtering an already annotated export")
-    if "SVTYPE" not in data or not any(c in data for c in ["SV_ID", "ID"]) or not any(c in data for c in ["GENE", "GENES", "Gene", "ANNotsv_Gene"]):
-        parser.error("Expected an SV-gene table containing SVTYPE, SV_ID/ID and GENE/GENES")
-    annotations = []
-    for i, row in data.iterrows():
-        annotations.append(annotate_row(
-            row, args.sample, i+1, args.size_cutoff,
-            args.max_af, args.inv_min_reads, args.inv_strong_reads,
-        ))
-    columns = list(annotate_row({}, args.sample, 0, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads))
-    work = pd.concat([data, pd.DataFrame(annotations, columns=columns)], axis=1)
-    if work.duplicated(["DOWNSTREAM_SV_ID", "DOWNSTREAM_GENE"]).any():
-        parser.error("Repeated SV-gene keys: use the final compact ranked table, not repeated transcript annotations")
-    if work["DOWNSTREAM_SV_ID"].eq(".").any():
-        parser.error("Every input event must have an SV ID")
-    if work["DOWNSTREAM_GENE"].str.contains(r"[;,|]", regex=True).any():
-        parser.error("Expected one gene per row: use the final ranked SV-gene table rather than a multi-gene interval report")
-    # Population/read evidence belongs to the SV and should agree across genes.
-    shared = ["DOWNSTREAM_SVTYPE", "DOWNSTREAM_SIZE_BP", "DOWNSTREAM_CHROMOSOME_SCOPE", "DOWNSTREAM_MAX_AF", "DOWNSTREAM_AF_STATUS", "DOWNSTREAM_CALLER_COUNT", "DOWNSTREAM_MAX_READ_SUPPORT"]
-    conflicts = work.groupby("DOWNSTREAM_SV_ID")[shared].nunique().gt(1).any(axis=1)
-    for idx in work.index[work["DOWNSTREAM_SV_ID"].isin(conflicts.index[conflicts])]:
-        previous = work.at[idx, "DOWNSTREAM_REVIEW_REASONS"]
-        work.at[idx, "DOWNSTREAM_REVIEW_REASONS"] = (previous + ";" if previous != "." else "") + "EVENT_WIDE_EVIDENCE_CONFLICT"
-    work["DOWNSTREAM_DECISION"] = "RETAINED"
-    work.loc[work["DOWNSTREAM_REVIEW_REASONS"].ne("."), "DOWNSTREAM_DECISION"] = "REVIEW_REQUIRED"
-    work.loc[work["DOWNSTREAM_EXCLUSION_REASONS"].ne("."), "DOWNSTREAM_DECISION"] = "EXCLUDED"
-    out.mkdir(parents=True, exist_ok=True)
-    # Remove only files owned by a previous run of this script, never notes.
-    previous = out / "filter_run.json"
-    if previous.exists():
-        old = json.loads(previous.read_text())
-        if old.get("script") != Path(__file__).name:
-            parser.error("This output directory belongs to a different generator")
-        for filename in old.get("generated_files", []):
-            path = (out / filename).resolve()
-            if not path.is_relative_to(out) or path.suffix != ".tsv":
-                parser.error("Invalid generated-file path in the previous run manifest")
-        for filename in old.get("generated_files", []):
-            (out / filename).unlink(missing_ok=True)
-    files = save_views(work, out, args.size_cutoff)
-    settings = {
-        "script": Path(__file__).name,
-        "sample": args.sample,
-        "source": str(source),
-        "size_cutoff_bp": args.size_cutoff,
-        "main_size_comparison": ">",
-        "af_review_group": "measured AF at or below cutoff and missing AF combined in retained.tsv",
-        "max_population_af": args.max_af,
-        "inv_min_reads": args.inv_min_reads,
-        "inv_strong_reads": args.inv_strong_reads,
-        "read_support_scope": "maximum reported count from one caller; not a sum or unique-read recount",
-        "original_ranks": "preserved; retained.tsv keeps source order; caller_priority.tsv groups callers first",
-        "generated_files": files,
-    }
-    (out / "filter_run.json").write_text(json.dumps(settings, indent=2) + "\n")
-    (out / "START_HERE.txt").write_text(f"""DOWNSTREAM REVIEW: {args.sample}
-
-Read filter_run.json for the exact thresholds and output_files.tsv for files.
-Start with the gt_* / retained.tsv table: size strictly >{args.size_cutoff} bp,
-annotated exon/splice or intron context, AF <={args.max_af:g} or AF unknown,
-and INV maximum reported caller support >={args.inv_min_reads} reads.
-
-Measured AF <=cutoff and AF_UNKNOWN are COMBINED in retained.tsv and
-caller_priority.tsv. Original AF status stays visible for interpretation.
-AF_UNKNOWN may identify a possible novel SV, but it does not prove novelty:
-the resource may be unavailable or the event may lack a compatible match.
-lt_* contains small candidates passing the other filters; do not discard
-small exonic/splice events. eq_* holds events exactly at the size cutoff.
-review_required.tsv holds unresolved annotation/support/length or conflicts.
-length_unresolved/ includes BND/TRA, which have no single interval length.
-excluded/all_excluded.tsv records all failed criteria, including Y and MT.
-all_records.annotated.tsv preserves every input row and original rank column.
-
-retained.tsv follows original input order. caller_priority.tsv shows higher
-caller counts first, preserving input order within each caller group.
-Files by type, context, AF and callers are overlapping views, not counts to add.
-Exon/splice/intron labels describe annotation, not exact breakpoint positions.
-Genes spanned intact by an inversion are not automatically disrupted.
-Multiple callers and 3/5-read tiers do not constitute independent validation.
-Nuclear mitochondrial genes remain; only mitochondrial-chromosome events go.
-
-Input: {source}
-Full usage and scientific limits: docs/DOWNSTREAM_SV_FILTERING.md
-""", encoding="utf-8")
-    print(f"[OK] input associations={len(work)}; start at {out / 'START_HERE.txt'}")
-    print(work["DOWNSTREAM_DECISION"].value_counts().to_string())
-
-
-if __name__ == "__main__":
-    main()
+def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5):
+    """Add useful review columns to existing rows. No files or filters."""
+    if cutoff < 1 or not 0 <= af_cutoff <= 1 or not 1 <= inv_min <= inv_strong:
+        raise ValueError("Check SV review thresholds")
+    checks = [annotate_row(row, ".", i, cutoff, af_cutoff, inv_min, inv_strong)
+              for i, row in enumerate(rows)]
+    shared = ("DOWNSTREAM_SVTYPE", "DOWNSTREAM_SIZE_BP", "DOWNSTREAM_CHROMOSOME_SCOPE",
+              "DOWNSTREAM_MAX_AF", "DOWNSTREAM_AF_STATUS", "DOWNSTREAM_CALLER_COUNT",
+              "DOWNSTREAM_MAX_READ_SUPPORT")
+    events = defaultdict(set)
+    for check in checks:
+        events[check["DOWNSTREAM_SV_ID"]].add(tuple(check[k] for k in shared))
+    for row, check in zip(rows, checks):
+        reasons = []
+        for field in ("DOWNSTREAM_EXCLUSION_REASONS", "DOWNSTREAM_REVIEW_REASONS"):
+            if check[field] != ".":
+                reasons.extend(check[field].split(";"))
+        if len(events[check["DOWNSTREAM_SV_ID"]]) > 1:
+            reasons.append("EVENT_WIDE_EVIDENCE_CONFLICT")
+        row.update(
+            SIZE_BP=check["DOWNSTREAM_SIZE_BP"],
+            SIZE_GROUP=check["DOWNSTREAM_SIZE_GROUP"],
+            GENE_CONTEXT=check["DOWNSTREAM_CONTEXT"],
+            CONTEXT_SCOPE=check["DOWNSTREAM_CONTEXT_SCOPE"],
+            REVIEW_AF=check["DOWNSTREAM_MAX_AF"],
+            AF_STATUS=check["DOWNSTREAM_AF_STATUS"],
+            AF_SOURCES=check["DOWNSTREAM_AF_SOURCES"],
+            MAX_READ_SUPPORT=check["DOWNSTREAM_MAX_READ_SUPPORT"],
+            READ_SUPPORT_SOURCE=check["DOWNSTREAM_READ_SUPPORT_SOURCE"],
+            INV_READ_GROUP=check["DOWNSTREAM_INV_READ_GROUP"],
+            INV_EFFECT=check["DOWNSTREAM_INV_EFFECT_SCOPE"],
+            REVIEW_FLAGS=";".join(sorted(set(reasons))) or ".",
+        )
+    return rows

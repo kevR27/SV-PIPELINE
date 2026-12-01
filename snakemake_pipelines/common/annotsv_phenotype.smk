@@ -92,10 +92,15 @@ rule build_results:
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
-        script=SCRIPTS + "/build_results.py"
+        script=SCRIPTS + "/build_results.py",
+        review=SCRIPTS + "/sv_review.py"
     output:
         tsv=PATH + "{sample}/results.tsv.gz"
     params:
+        size=config.get("downstream_size_cutoff_bp", config.get("downstream_size_cutoff", 1000)),
+        af=config.get("downstream_max_population_af", config.get("downstream_max_af", 0.01)),
+        inv_min=config.get("downstream_inv_min_reads", 3),
+        inv_strong=config.get("downstream_inv_strong_reads", 5),
         extra=lambda wc: " ".join("--" + kind + " " + name + " " + shlex.quote(path)
                                   for name, path, kind in extra_result_files(wc))
     conda:
@@ -104,7 +109,9 @@ rule build_results:
         """
         set -euo pipefail
         python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
-            --genomiser {input.genomiser:q} --genes {input.genes:q} {params.extra} --output {output.tsv:q}
+            --genomiser {input.genomiser:q} --genes {input.genes:q} \
+            --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
+            --inv-strong-reads {params.inv_strong} {params.extra} --output {output.tsv:q}
         test -s {output.tsv:q}
         """
 

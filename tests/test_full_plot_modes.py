@@ -53,7 +53,6 @@ class FullPlotModeTests(unittest.TestCase):
             "plots_r/large_sv_depth",
             "plots_r/qc",
             "plots_reanalysis/.thesis_plots.done",
-            "plots/15_downstream_filtering/.filter_plots.done",
             "COHORT_PLOT_OUTPUTS",
         ):
             with self.subTest(folder=folder):
@@ -70,7 +69,6 @@ class FullPlotModeTests(unittest.TestCase):
         self.assertIn("--forcerun", script)
         for rule in (
             "archived_thesis_plots_sample",
-            "downstream_filtering_plots",
             "r_population_gene_effect",
             "r_candidate_evidence_heatmap",
             "r_hpo_heatmap",
