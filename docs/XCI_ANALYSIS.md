@@ -6,7 +6,7 @@ Adaptive sampling is not required for the skew calculation. The published method
 
 ## Biological scope
 
-Run the module only for appropriate XX samples with native-DNA methylation information. The BAM used by the LRS workflow must retain ONT modified-base MM/ML tags. XCI skew is tissue dependent, so blood/saliva/buccal results should not automatically be interpreted as the XCI state of another tissue.
+Run the module only for confirmed female patients with appropriate XX chromosome context and native-DNA methylation information. Both methylation and XCI are restricted by the private clinical `sex=FEMALE` field or the explicitly confirmed `female_samples` list. XCI additionally requires selection in `xci_samples` and adequate chrX quality. Unknown sex is not eligible. No patient sex is inferred from sample IDs. The BAM used by the LRS workflow must retain ONT modified-base MM/ML tags. XCI skew is tissue dependent, so blood/saliva/buccal results should not automatically be interpreted as the XCI state of another tissue.
 
 The output is a research measurement of XCI skew. It is not a pathogenicity classification and does not by itself establish whether an X-linked variant is causal.
 

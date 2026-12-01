@@ -161,6 +161,7 @@ rule archived_thesis_plots_sample:
             if PLOT_GENE_GTF and os.path.isfile(str(PLOT_GENE_GTF)) else ""
         ),
         methylation_units=config.get("methylation_units", "percent"),
+        female_flag=lambda wc: "--female" if wc.sample in FEMALE_SAMPLES else "",
         top_genes=THESIS_TOP_GENES,
         review_top_n=REVIEW_TOP_N,
         locus_top_n=LOCUS_TOP_N,
@@ -175,7 +176,7 @@ rule archived_thesis_plots_sample:
         python {input.runner:q} \\
             --root {PATH:q} \\
             --sample {wildcards.sample:q} \\
-            --platform lrs  \\
+            --platform lrs {params.female_flag} \\
             --candidate-table {input.events:q} \\
             --evidence-table {input.integrated:q} \\
             --out-dir {params.outdir:q} \\

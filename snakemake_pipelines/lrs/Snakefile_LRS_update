@@ -9,9 +9,11 @@ REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
+from female_samples import female_samples, sample_pattern
 CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 
 SAMPLES = list(config["samples"].keys())
+FEMALE_SAMPLES = female_samples(config, SAMPLES)
 BAMS = config["samples"]
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
@@ -206,8 +208,8 @@ rule all:
         # Methylation, SV-aware phasing, MEI confirmation
         # CpG bedMethyl is the main methylation output for regional/thesis plots.
         # Read-level extract calls remain available as an optional rule below.
-        expand(PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz", sample=SAMPLES),
-        expand(PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz.tbi", sample=SAMPLES),
+        expand(PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz", sample=FEMALE_SAMPLES),
+        expand(PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz.tbi", sample=FEMALE_SAMPLES),
         expand(PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz", sample=SAMPLES),
         expand(PATH + "{sample}/phasing_longphase/{sample}.longphase_SV.vcf.gz", sample=SAMPLES),
         expand(PATH + "{sample}/mei/tldr/{sample}.tldr.table.txt", sample=SAMPLES)
@@ -1164,6 +1166,8 @@ rule summarize_vep_sv_consequences:
 ################
 
 rule modkit_pileup:
+    wildcard_constraints:
+        sample=sample_pattern(FEMALE_SAMPLES)
     input:
         bam=lambda wc: BAMS[wc.sample],
         ref=REF
@@ -1209,6 +1213,8 @@ rule modkit_pileup:
 # Run this rule only when individual-read information is needed, for example
 # for haplotype-specific or read-level follow-up of an interesting locus.
 rule modkit_extract:
+    wildcard_constraints:
+        sample=sample_pattern(FEMALE_SAMPLES)
     input:
         bam=lambda wc: BAMS[wc.sample],
         ref=REF

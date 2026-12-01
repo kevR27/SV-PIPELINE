@@ -9,8 +9,9 @@
 # is opt-in because XCI skew is only interpretable for appropriate XX samples
 # with native-DNA modified-base calls and sufficient chrX coverage.
 
-XCI_SAMPLES = [str(x) for x in (config.get("xci_samples") or [])]
-XCI_UNKNOWN = sorted(set(XCI_SAMPLES) - set(str(x) for x in SAMPLES))
+XCI_REQUESTED = [str(x) for x in (config.get("xci_samples") or [])]
+XCI_SAMPLES = [sample for sample in XCI_REQUESTED if sample in FEMALE_SAMPLES]
+XCI_UNKNOWN = sorted(set(XCI_REQUESTED) - set(str(x) for x in SAMPLES))
 if XCI_UNKNOWN:
     raise ValueError(
         "xci_samples contains sample IDs not present in config samples: "
@@ -115,6 +116,8 @@ def xci_exclude_arg(wc):
 
 
 rule xci_extract_haplotags:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         bam=PATH + "{sample}/phasing/{sample}.phased.bam",
         bai=PATH + "{sample}/phasing/{sample}.phased.bam.bai"
@@ -140,6 +143,8 @@ rule xci_extract_haplotags:
 
 
 rule xci_compare_phasing:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         whatshap=PATH + "{sample}/phasing/{sample}.phased.vcf.gz",
         whatshap_index=PATH + "{sample}/phasing/{sample}.phased.vcf.gz.tbi",
@@ -169,6 +174,8 @@ rule xci_compare_phasing:
 
 
 rule xci_modkit_phased_chrX:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         bam=PATH + "{sample}/phasing/{sample}.phased.bam",
         bai=PATH + "{sample}/phasing/{sample}.phased.bam.bai",
@@ -321,6 +328,8 @@ rule xci_modkit_phased_chrX:
 
 
 rule xci_cluster_methylation:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         bam=PATH + "{sample}/phasing/{sample}.phased.bam",
         cpg=lambda wc: XCI_CPG_ISLANDS_BED,
@@ -361,6 +370,8 @@ rule xci_cluster_methylation:
 
 
 rule xci_calculate_skew:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         blocks=rules.xci_cluster_methylation.output.raw_blocks,
         coverage=PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt",
@@ -406,6 +417,8 @@ rule xci_calculate_skew:
 
 
 rule xci_plot_analysis:
+    wildcard_constraints:
+        sample=sample_pattern(XCI_SAMPLES)
     input:
         blocks=rules.xci_calculate_skew.output.blocks,
         summary=rules.xci_calculate_skew.output.summary,

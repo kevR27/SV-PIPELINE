@@ -29,6 +29,7 @@ def parse_args():
     p.add_argument("--evidence-table", help="Explicit complete SV-gene evidence table; avoids selecting an older optional result")
     p.add_argument("--top-genes", type=int, default=25, help="Number of top genes/candidate rows shown in thesis figures")
     p.add_argument("--out-dir", default=None, help="Default: <root>/<sample>/plots")
+    p.add_argument("--female", action="store_true", help="Allow methylation figures for a confirmed female sample")
     p.add_argument("--methylation-region", default=None, help="Optional chr:start-end for methylation plot")
     p.add_argument("--methylation-units", choices=["percent", "fraction"], default="percent")
     p.add_argument("--gene-bed", default=None, help="Optional gene BED for candidate-specific locus plots")
@@ -229,7 +230,7 @@ def _main():
             "**/*.bedmethyl.gz",
             "methylation/**/*.bed.gz",
         ],
-    )
+    ) if args.female and args.platform == "lrs" else None
 
     caller_order = "Manta,Delly" if args.platform == "srs" else "Sniffles2,cuteSV,Delly"
     shortlist = folders["review"] / f"{s}_candidate_shortlist.tsv"

@@ -271,7 +271,11 @@ methylation_units: "percent"  # modkit bedMethyl column 11
 # ============================================================
 #  X-CHROMOSOME INACTIVATION (XCI)
 # ============================================================
-# Run only on appropriate XX samples with native-DNA ONT MM/ML methylation
+# Both methylation and XCI are limited to confirmed female samples.
+# Use sex=FEMALE in the private patient table or list confirmed IDs here.
+# Do not infer sex from sample IDs. An empty list does not mean all patients.
+female_samples: []
+# Run XCI only on appropriate XX samples with native-DNA ONT MM/ML methylation
 # tags. Do not add an XY sample simply because chrX reads are present.
 #
 # Example:
@@ -293,11 +297,6 @@ xci_cpg_islands_bed: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/xci/hg3
 # the opposite Xa/Xi methylation relationship from the standard rule and is
 # therefore explicitly reversed when this BED is configured.
 xci_xist_promoter_bed: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/xci/hg38_XIST_P2_CpG_island.bed" #null
-
-xci_chrom: "chrX"
-xci_min_cluster_reads: 5
-xci_min_chrx_coverage: 15
-xci_min_block_reads: 5
 
 xci_chrom: "chrX"
 xci_min_cluster_reads: 5
