@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the native AnnotSV phenotype module on the same positive HPO query as Genomiser.
+"""Run AnnotSV with the same HPO terms as Genomiser.
 
 This is a migration validation step: existing AnnotSV and interpretation files
 are not replaced. It fails on a missing score column or a wholly unevaluable

@@ -18,7 +18,7 @@ From the normal SRS workflow directory or LRS postprocessing directory
 (including the archived downstream workflow), request the exact output path
 for a completed patient with a known phenotype-matched gene:
 
-    <results>/<sample>/sv/annotsv/phenotype_validation/<sample>.annotsv.tsv
+    <results>/<sample>/sv/annotsv/phenotype_test.tsv
 
 Use the usual Snakefile, configuration and conda options. Start with a
 Snakemake dry-run. This uses the existing merged SV VCF and the same
@@ -48,7 +48,7 @@ and their gene relationships and passes regression and known-case validation.
 
 The shared target output is:
 
-    <results>/<sample>/interpretation/<sample>.sv_review.validation.tsv.gz
+    <results>/<sample>/interpretation/sv_rank_test.tsv.gz
 
 Request this exact path in either workflow. It triggers the phenotype gate
 and makes a compact SV–gene review table from the **complete master VCF**.
@@ -66,7 +66,7 @@ a migration-only test, not yet the final integrated biological evidence table.
 - One SV rank per original VCF ID, shared by every affected gene. Rank is
   within each review group only. Ties share the same dense rank; an ID is
   used only for deterministic display. The rank-driving gene or tied genes
-  are shown in SV_PRIORITY_GENES.
+  are shown in PRIORITY_GENES.
 - A full-row maximum phenotype score is never copied to individual genes.
   Missing or conflicting values remain unknown; a genuine zero stays zero.
 - Exact original VCF ID is preferred; a coordinate fallback requires unique
@@ -96,3 +96,15 @@ symbols without losing rows. Explicitly negated edges are not treated as
 positive associations. Monarch annotations are attached after sorting and
 never affect the SV review rank. The legacy CLI remains callable until the
 complete interpretation migration is verified.
+
+## Read the test table
+
+Open `interpretation/sv_rank_test.tsv.gz`. `SV_RANK` is the order within
+`RANK_GROUP`. `SV_ID` identifies the original variant; `GENE` identifies the
+associated gene. `PRIORITY_GENES` explains which genes determine the event order.
+`ACMG_CLASS` is AnnotSV's CNV classification. `EXOMISER_HPO_SCORE` is the
+native gene phenotype score, not a pathogenicity probability. `MONARCH_HON_HPO`
+contains exact HON reference HPO matches. A dot means unavailable, not zero.
+
+This test is not the final integrated table. The current pipeline remains in
+place while the new ranking and evidence matching are checked on real data.

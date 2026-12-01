@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from annotsv_patient_phenotype import positive_hpo, phenotype_score, validate_annotation
+from annotsv_hpo import positive_hpo, phenotype_score, validate_annotation
 
 
 class AnnotSVPhenotypeTests(unittest.TestCase):

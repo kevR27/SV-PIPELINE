@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from annotsv_patient_phenotype import phenotype_score, positive_hpo, SCORE
+from annotsv_hpo import phenotype_score, positive_hpo, SCORE
 from monarch_human_gene_phenotypes import (
     annotate_ranked_rows, collect_associations, load_anchors,
     summarize_associations, SUMMARY_FIELDS,
@@ -164,19 +164,19 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
                 relationship, _ = classify_gene_relationship(
                     geometry, gene, "_split_rows", breakpoint_tolerance)
             output_rows.append({
-                "SV_REVIEW_GROUP": group,
+                "RANK_GROUP": group,
                 "SV_ID": sv["SV_ID"],
                 **{k: sv.get(k, MISSING) for k in
                    ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "FILTER", "QUAL")},
                 "GENE": gene,
                 "SV_GENE_RELATIONSHIP": relationship,
-                "ANNOTSV_CNV_CLASS": cnv_class,
-                "ANNOTSV_CNV_CLASS_STATUS": class_status,
-                "EXOMISER_GENE_PHENO_SCORE": score if score is not None else MISSING,
-                "EXOMISER_GENE_PHENO_STATUS": score_status,
+                "ACMG_CLASS": cnv_class,
+                "ACMG_STATUS": class_status,
+                "EXOMISER_HPO_SCORE": score if score is not None else MISSING,
+                "EXOMISER_HPO_STATUS": score_status,
                 "OMIM_MORBID": omim_morbid(split),
                 "LOEUF_BIN": unique_value(split, ["LOEUF_bin", "gnomAD_LOEUF_bin"]),
-                "ANNOTSV_MATCH_STATUS": match_status,
+                "ANNOTSV_MATCH": match_status,
                 "_score": score,
                 "_split": bool(split),
             })
@@ -185,7 +185,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
         best = min((gene_key(r, group) for r in eligible), default=fallback)
         priority = sorted(r["GENE"] for r in eligible if gene_key(r, group) == best)
         for row in output_rows:
-            row["SV_PRIORITY_GENES"] = ";".join(priority) if priority else MISSING
+            row["PRIORITY_GENES"] = ";".join(priority) if priority else MISSING
         key = (-CLASS_ORDER[cnv_class], *best) if group == CLASSIFIED else best
         events.append((group, key, sv["SV_ID"], output_rows))
 
@@ -200,7 +200,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
             ranks[group] += 1
             previous[group] = key
         for row in sorted(rows, key=lambda r: (gene_key(r, group), r["GENE"])):
-            row["SV_REVIEW_RANK"] = ranks[group]
+            row["SV_RANK"] = ranks[group]
             row.pop("_score")
             row.pop("_split")
             result.append(row)
@@ -208,11 +208,11 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
 
 
 FIELDS = [
-    "SV_REVIEW_GROUP", "SV_REVIEW_RANK", "SV_ID", "SVTYPE", "CHROM", "START",
-    "END", "CHR2", "POS2", "SVLEN", "GENE", "SV_PRIORITY_GENES",
-    "SV_GENE_RELATIONSHIP", "ANNOTSV_CNV_CLASS", "ANNOTSV_CNV_CLASS_STATUS",
-    "EXOMISER_GENE_PHENO_SCORE", "EXOMISER_GENE_PHENO_STATUS",
-    "OMIM_MORBID", "LOEUF_BIN", "ANNOTSV_MATCH_STATUS", "FILTER", "QUAL",
+    "RANK_GROUP", "SV_RANK", "SV_ID", "SVTYPE", "CHROM", "START",
+    "END", "CHR2", "POS2", "SVLEN", "GENE", "PRIORITY_GENES",
+    "SV_GENE_RELATIONSHIP", "ACMG_CLASS", "ACMG_STATUS",
+    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS",
+    "OMIM_MORBID", "LOEUF_BIN", "ANNOTSV_MATCH", "FILTER", "QUAL",
     *SUMMARY_FIELDS,
 ]
 
@@ -233,7 +233,7 @@ def main():
     result = rank_events(master, read_tsv(args.annotsv), args.breakpoint_tolerance)
     if {r["SV_ID"] for r in result} != {r["SV_ID"] for r in master}:
         raise ValueError("SV ranking lost master events")
-    if not any(r["EXOMISER_GENE_PHENO_STATUS"] == "EVALUATED" for r in result):
+    if not any(r["EXOMISER_HPO_STATUS"] == "EVALUATED" for r in result):
         raise ValueError("No master SV–gene pair has a valid native phenotype score; check annotation matching")
     patient_hpo = positive_hpo(args.phenopacket, args.sample)
     genes = {r["GENE"] for r in result if r["GENE"] != MISSING}
@@ -254,7 +254,7 @@ def main():
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    statuses = {r["SV_ID"]: r["ANNOTSV_MATCH_STATUS"] for r in result}
+    statuses = {r["SV_ID"]: r["ANNOTSV_MATCH"] for r in result}
     print(f"SV review: {len(master)} events, {len(result)} SV–gene rows; annotation matches: {dict(Counter(statuses.values()))}")
 
 

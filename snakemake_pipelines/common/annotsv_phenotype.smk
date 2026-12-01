@@ -6,14 +6,14 @@ rule annotsv_phenotype_validation:
         vcf=GENOMISER_SV_VCF,
         packet=rules.prepare_patient_profile.output.packet,
         panel=GENE_LIST,
-        script=SCRIPTS + "/annotsv_patient_phenotype.py"
+        script=SCRIPTS + "/annotsv_hpo.py"
     output:
-        tsv=PATH + "{sample}/sv/annotsv/phenotype_validation/{sample}.annotsv.tsv"
+        tsv=PATH + "{sample}/sv/annotsv/phenotype_test.tsv"
     params:
         annotations=config["annotsv_annotations_dir"],
         benign_af=config.get("annotsv_benign_af", 0.01)
     log:
-        PATH + "{sample}/logs/annotsv/{sample}.phenotype_validation.log"
+        PATH + "{sample}/logs/annotsv/annotsv_hpo_test.log"
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -34,19 +34,19 @@ rule sv_review_validation:
     input:
         vcf=GENOMISER_SV_VCF,
         annotsv=rules.annotsv_phenotype_validation.output.tsv,
-        script=SCRIPTS + "/prioritize_structural_variants.py",
+        script=SCRIPTS + "/rank_sv.py",
         geometry=SCRIPTS + "/sv_gene_relationship.py",
         integration=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
-        phenotype=SCRIPTS + "/annotsv_patient_phenotype.py",
+        phenotype=SCRIPTS + "/annotsv_hpo.py",
         packet=rules.prepare_patient_profile.output.packet,
         monarch=SCRIPTS + "/monarch_human_gene_phenotypes.py",
         nodes=MONARCH_NODES,
         edges=MONARCH_EDGES,
         hon_seeds=hon_hpo_seed_path(config, REPO_ROOT)
     output:
-        tsv=PATH + "{sample}/interpretation/{sample}.sv_review.validation.tsv.gz"
+        tsv=PATH + "{sample}/interpretation/sv_rank_test.tsv.gz"
     log:
-        PATH + "{sample}/logs/annotsv/{sample}.sv_review_validation.log"
+        PATH + "{sample}/logs/annotsv/sv_rank_test.log"
     conda:
         CONDAENV + "plots.yaml"
     shell:

@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from prioritize_structural_variants import rank_events, CLASSIFIED, UNCLASSIFIED
+from rank_sv import rank_events, CLASSIFIED, UNCLASSIFIED
 
 
 def sv(identifier, kind="DEL", start=100, end=200):
@@ -37,13 +37,13 @@ class SVReviewTests(unittest.TestCase):
         ]
         rows = rank_events(master, raw)
         by_pair = {(r["SV_ID"], r["GENE"]): r for r in rows}
-        self.assertEqual(by_pair["b", "X"]["SV_REVIEW_RANK"], 1)
-        self.assertEqual(by_pair["c", "Y"]["SV_REVIEW_RANK"], 2)
-        self.assertEqual(by_pair["a", "OPA1"]["SV_REVIEW_RANK"], 3)
-        self.assertEqual(by_pair["a", "OTHER"]["SV_REVIEW_RANK"], 3)
-        self.assertEqual(by_pair["a", "OTHER"]["EXOMISER_GENE_PHENO_SCORE"], ".")
-        self.assertEqual(by_pair["a", "OTHER"]["SV_PRIORITY_GENES"], "OPA1")
-        self.assertTrue(all(r["SV_REVIEW_GROUP"] == CLASSIFIED for r in rows))
+        self.assertEqual(by_pair["b", "X"]["SV_RANK"], 1)
+        self.assertEqual(by_pair["c", "Y"]["SV_RANK"], 2)
+        self.assertEqual(by_pair["a", "OPA1"]["SV_RANK"], 3)
+        self.assertEqual(by_pair["a", "OTHER"]["SV_RANK"], 3)
+        self.assertEqual(by_pair["a", "OTHER"]["EXOMISER_HPO_SCORE"], ".")
+        self.assertEqual(by_pair["a", "OTHER"]["PRIORITY_GENES"], "OPA1")
+        self.assertTrue(all(r["RANK_GROUP"] == CLASSIFIED for r in rows))
 
     def test_inversion_spanning_gene_is_not_direct_disruption(self):
         master = [sv("span", "INV"), sv("direct", "INV"), sv("missing", "INS")]
@@ -56,13 +56,13 @@ class SVReviewTests(unittest.TestCase):
                        tx_start=90, tx_end=150),
         ]
         rows = {r["SV_ID"]: r for r in rank_events(master, raw)}
-        self.assertEqual(rows["direct"]["SV_REVIEW_RANK"], 1)
-        self.assertEqual(rows["span"]["SV_REVIEW_RANK"], 2)
+        self.assertEqual(rows["direct"]["SV_RANK"], 1)
+        self.assertEqual(rows["span"]["SV_RANK"], 2)
         self.assertEqual(rows["span"]["SV_GENE_RELATIONSHIP"], "INVERSION_SPANS_INTACT_GENE")
-        self.assertEqual(rows["span"]["ANNOTSV_CNV_CLASS"], ".")
-        self.assertEqual(rows["span"]["SV_REVIEW_GROUP"], UNCLASSIFIED)
+        self.assertEqual(rows["span"]["ACMG_CLASS"], ".")
+        self.assertEqual(rows["span"]["RANK_GROUP"], UNCLASSIFIED)
         self.assertEqual(rows["missing"]["GENE"], ".")
-        self.assertEqual(rows["missing"]["ANNOTSV_MATCH_STATUS"], "NO_MATCH")
+        self.assertEqual(rows["missing"]["ANNOTSV_MATCH"], "NO_MATCH")
 
     def test_zero_is_valid_and_missing_does_not_inherit_full_score(self):
         raw = [
@@ -71,20 +71,20 @@ class SVReviewTests(unittest.TestCase):
             annotation("a", "split", "B", "-1.0"),
         ]
         rows = {r["GENE"]: r for r in rank_events([sv("a")], raw)}
-        self.assertEqual(rows["OPA1"]["EXOMISER_GENE_PHENO_SCORE"], 0)
-        self.assertEqual(rows["B"]["EXOMISER_GENE_PHENO_SCORE"], ".")
-        self.assertEqual(rows["B"]["SV_PRIORITY_GENES"], "OPA1")
+        self.assertEqual(rows["OPA1"]["EXOMISER_HPO_SCORE"], 0)
+        self.assertEqual(rows["B"]["EXOMISER_HPO_SCORE"], ".")
+        self.assertEqual(rows["B"]["PRIORITY_GENES"], "OPA1")
 
     def test_duplicate_coordinates_do_not_donate_scores(self):
         row = annotation("other", "split", "OPA1", "0.99")
         row["ID"] = "."
         rows = rank_events([sv("a"), sv("b")], [row])
         self.assertEqual(len(rows), 2)
-        self.assertTrue(all(r["ANNOTSV_MATCH_STATUS"] == "AMBIGUOUS_COORDINATE"
+        self.assertTrue(all(r["ANNOTSV_MATCH"] == "AMBIGUOUS_COORDINATE"
                             and r["GENE"] == "." for r in rows))
         row["ID"] = "other"
         rows = rank_events([sv("a")], [row])
-        self.assertEqual(rows[0]["ANNOTSV_MATCH_STATUS"], "NO_MATCH")
+        self.assertEqual(rows[0]["ANNOTSV_MATCH"], "NO_MATCH")
 
     def test_conflicting_full_class_and_gene_scores_remain_unknown(self):
         raw = [
@@ -94,9 +94,9 @@ class SVReviewTests(unittest.TestCase):
             annotation("a", "split", "A", "0.9"),
         ]
         row = rank_events([sv("a")], raw)[0]
-        self.assertEqual(row["ANNOTSV_CNV_CLASS_STATUS"], "CONFLICTING_FULL_CLASSES")
-        self.assertEqual(row["EXOMISER_GENE_PHENO_STATUS"], "CONFLICTING_GENE_SCORES")
-        self.assertEqual(row["SV_REVIEW_GROUP"], UNCLASSIFIED)
+        self.assertEqual(row["ACMG_STATUS"], "CONFLICTING_FULL_CLASSES")
+        self.assertEqual(row["EXOMISER_HPO_STATUS"], "CONFLICTING_GENE_SCORES")
+        self.assertEqual(row["RANK_GROUP"], UNCLASSIFIED)
 
     def test_tied_events_share_rank(self):
         raw = [annotation("a", "full", "A", "0.8", "3"),
@@ -104,7 +104,7 @@ class SVReviewTests(unittest.TestCase):
                annotation("b", "full", "B", "0.8", "3"),
                annotation("b", "split", "B", "0.8")]
         rows = rank_events([sv("a"), sv("b")], raw)
-        self.assertEqual([r["SV_REVIEW_RANK"] for r in rows], [1, 1])
+        self.assertEqual([r["SV_RANK"] for r in rows], [1, 1])
 
 
 if __name__ == "__main__":

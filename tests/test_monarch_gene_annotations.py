@@ -31,19 +31,19 @@ class MonarchAnnotationTests(unittest.TestCase):
                 {"HP:0000648": {"role": "CORE_OCULAR_HON"}}, nodes, edges)
             summary = summarize_associations(rows, ["HP:0000648"])
             self.assertEqual(summary["OPA1"]["MONARCH_HGNC_ID"], "HGNC:1")
-            self.assertEqual(summary["OPA1"]["MONARCH_GENE_MAPPING_METHOD"], "EXACT_SYMBOL")
-            self.assertEqual(summary["OLD"]["MONARCH_GENE_MAPPING_METHOD"], "UNIQUE_SYNONYM")
+            self.assertEqual(summary["OPA1"]["MONARCH_GENE_MATCH"], "EXACT_SYMBOL")
+            self.assertEqual(summary["OLD"]["MONARCH_GENE_MATCH"], "UNIQUE_SYNONYM")
             self.assertEqual(summary["OPA1"]["MONARCH_HPO_IDS"], "HP:0000648")
-            self.assertEqual(summary["OLD"]["MONARCH_CORE_HON_HPO_IDS"], "HP:0000648")
-            self.assertEqual(summary["AMB"]["MONARCH_HUMAN_HPO_STATUS"], "AMBIGUOUS_HGNC_MAPPING")
-            self.assertEqual(summary["NOEDGE"]["MONARCH_HUMAN_HPO_STATUS"], "NO_HPO_ASSOCIATION")
-            self.assertEqual(summary["UNKNOWN"]["MONARCH_OPTIC_ATROPHY_ASSOCIATION"], "NOT_EVALUABLE")
-            ranked = [{"GENE": "NOEDGE", "SV_REVIEW_RANK": 1},
-                      {"GENE": "OPA1", "SV_REVIEW_RANK": 2},
-                      {"GENE": ".", "SV_REVIEW_RANK": 3}]
+            self.assertEqual(summary["OLD"]["MONARCH_HON_HPO"], "HP:0000648")
+            self.assertEqual(summary["AMB"]["MONARCH_STATUS"], "AMBIGUOUS_HGNC_MAPPING")
+            self.assertEqual(summary["NOEDGE"]["MONARCH_STATUS"], "NO_HPO_ASSOCIATION")
+            self.assertEqual(summary["UNKNOWN"]["MONARCH_OPTIC_ATROPHY"], "NOT_EVALUABLE")
+            ranked = [{"GENE": "NOEDGE", "SV_RANK": 1},
+                      {"GENE": "OPA1", "SV_RANK": 2},
+                      {"GENE": ".", "SV_RANK": 3}]
             annotate_ranked_rows(ranked, summary)
-            self.assertEqual([r["SV_REVIEW_RANK"] for r in ranked], [1, 2, 3])
-            self.assertEqual(ranked[2]["MONARCH_HUMAN_HPO_STATUS"], "NO_GENE")
+            self.assertEqual([r["SV_RANK"] for r in ranked], [1, 2, 3])
+            self.assertEqual(ranked[2]["MONARCH_STATUS"], "NO_GENE")
 
 
 if __name__ == "__main__":

@@ -20,10 +20,10 @@ FIELDS = [
     "gene_mapping_method",
 ]
 SUMMARY_FIELDS = [
-    "MONARCH_HUMAN_HPO_STATUS", "MONARCH_HGNC_ID",
-    "MONARCH_GENE_MAPPING_METHOD", "MONARCH_HPO_IDS",
-    "MONARCH_CORE_HON_HPO_IDS", "MONARCH_PATIENT_HPO_IDS",
-    "MONARCH_OPTIC_ATROPHY_ASSOCIATION", "MONARCH_MATCHED_HPO_EVIDENCE",
+    "MONARCH_STATUS", "MONARCH_HGNC_ID",
+    "MONARCH_GENE_MATCH", "MONARCH_HPO_IDS",
+    "MONARCH_HON_HPO", "MONARCH_PATIENT_HPO",
+    "MONARCH_OPTIC_ATROPHY", "MONARCH_HPO_SOURCES",
 ]
 
 
@@ -150,17 +150,17 @@ def summarize_associations(rows, patient_hpo):
             return ";".join(sorted(values)) or "."
         evaluated = bool(evidence[0]["hgnc_id"])
         summary[gene] = {
-            "MONARCH_HUMAN_HPO_STATUS": ("DIRECT_ASSOCIATIONS_REPORTED" if associations
+            "MONARCH_STATUS": ("DIRECT_ASSOCIATIONS_REPORTED" if associations
                                          else evidence[0]["human_association"]),
             "MONARCH_HGNC_ID": evidence[0]["hgnc_id"] or ".",
-            "MONARCH_GENE_MAPPING_METHOD": evidence[0]["gene_mapping_method"],
+            "MONARCH_GENE_MATCH": evidence[0]["gene_mapping_method"],
             "MONARCH_HPO_IDS": joined(identifiers),
-            "MONARCH_CORE_HON_HPO_IDS": joined(core),
-            "MONARCH_PATIENT_HPO_IDS": joined(observed),
-            "MONARCH_OPTIC_ATROPHY_ASSOCIATION": (
+            "MONARCH_HON_HPO": joined(core),
+            "MONARCH_PATIENT_HPO": joined(observed),
+            "MONARCH_OPTIC_ATROPHY": (
                 "EXACT_HP_0000648_REPORTED" if "HP:0000648" in identifiers
                 else "NOT_REPORTED" if evaluated else "NOT_EVALUABLE"),
-            "MONARCH_MATCHED_HPO_EVIDENCE": joined({
+            "MONARCH_HPO_SOURCES": joined({
                 "|".join([r["hpo_id"], r["hpo_label"] or ".",
                           r["source"] or ".", r["association_predicate"] or "."])
                 for r in associations if r["hpo_id"] in matched}),
@@ -173,9 +173,9 @@ def annotate_ranked_rows(rows, summary):
     for row in rows:
         gene = row["GENE"]
         fallback = dict.fromkeys(SUMMARY_FIELDS, ".")
-        fallback["MONARCH_HUMAN_HPO_STATUS"] = (
+        fallback["MONARCH_STATUS"] = (
             "NO_GENE" if gene == "." else "NOT_IN_MONARCH_QUERY")
-        fallback["MONARCH_OPTIC_ATROPHY_ASSOCIATION"] = "NOT_EVALUABLE"
+        fallback["MONARCH_OPTIC_ATROPHY"] = "NOT_EVALUABLE"
         row.update(summary.get(gene, fallback))
     return rows
 
