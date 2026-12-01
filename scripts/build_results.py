@@ -15,7 +15,6 @@ import tempfile
 
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
-from sv_evidence_common import gene_symbols
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -28,6 +27,7 @@ OLD_COLUMNS = {
     "GENE_DISEASE_EVIDENCE_SCORE", "GENE_DISEASE_EVIDENCE_RAW_SCORE",
     "GENE_DISEASE_HON_CONTEXT_FACTOR", "GENE_DISEASE_CONTEXT_SCOPE",
     "ALLELE_RESEARCH_SCORE", "ALLELE_RESEARCH_RANK", "ALLELE_SCORE_MAXIMUM",
+    "GENE_RELEVANCE_SCORE", "HON_CONTEXT_SCORE", "INHERITANCE_MECHANISM_PRIORITY",
 }
 OLD_PREFIXES = (
     "GENE_RELEVANCE_", "FINAL_GENE_RELEVANCE_", "HON_SEMANTIC_",
@@ -36,7 +36,8 @@ OLD_PREFIXES = (
     "EVENT_RANK", "FINAL_EVENT_RANK", "BEST_EVENT_FINAL_RANK",
     "GENE_RANK", "FINAL_GENE_RANK", "MITO_RANK", "MITO_FINAL_RANK",
     "CLINICAL_REVIEW_RANK", "DIAGNOSTIC_REVIEW_RANK", "EVENT_RANKING_",
-    "GENOMISER_", "CUSTOM_",
+    "GENOMISER_", "CUSTOM_", "HPO_BMA_", "FINAL_PHENOTYPE_RANKING_",
+    "CLINICAL_HON_", "GENE_DISEASE_SCORE", "PHENOTYPE_RELEVANCE_SCORE",
 )
 FIRST = [
     "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
@@ -79,6 +80,7 @@ def merge_sv(ranks, evidence):
     rank_index = index_pairs(ranks)
     evidence_index = index_pairs(evidence)
     event_rank = {}
+    event_rows = {}
     for row in ranks:
         event = value(row, "SV_ID")
         current = tuple(value(row, name) for name in
@@ -86,6 +88,7 @@ def merge_sv(ranks, evidence):
         if event in event_rank and event_rank[event] != current:
             raise ValueError("Different ranks for the same SV: " + event)
         event_rank[event] = current
+        event_rows[event] = row
     if {key[0] for key in evidence_index} - set(event_rank):
         raise ValueError("Existing evidence contains SV IDs absent from the master callset")
     result = []
@@ -93,7 +96,7 @@ def merge_sv(ranks, evidence):
         old = evidence_index.get(key, {})
         new = rank_index.get(key, {})
         row = clean_evidence(old)
-        for column in ("CHROM", "START", "END", "SVTYPE"):
+        for column in ("CHROM", "START", "END", "SVTYPE", "REF", "ALT"):
             a, b = value(old, column), value(new, column)
             if a != "." and b != ".":
                 equal = chromosome(a) == chromosome(b) if column == "CHROM" else a == b
@@ -107,12 +110,18 @@ def merge_sv(ranks, evidence):
         if not new:
             row["RANK_GROUP"], row["SV_RANK"], row["PRIORITY_GENES"] = event_rank[key[0]]
             row["EXOMISER_HPO_STATUS"] = "NO_MATCHING_GENE"
+            event = event_rows[key[0]]
+            for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS"):
+                if value(row, field) == ".":
+                    row[field] = value(event, field)
         # Preserve evidence from the original annotation if the new value is
         # missing. Never replace a missing native phenotype score with another score.
         for column in ("SV_GENE_RELATIONSHIP", "OMIM_MORBID", "FILTER", "QUAL"):
             if value(row, column) == "." and value(old, column) != ".":
                 row[column] = old[column]
         result.append(row)
+    result.sort(key=lambda row: (row["RANK_GROUP"] != "CLASSIFIED_CNV",
+                                 int(row["SV_RANK"]), row["SV_ID"], row["GENE"]))
     return result
 
 
@@ -131,14 +140,22 @@ def model_fields(row):
             for key, val in row.items()}
 
 
-def add_genomiser(svs, variants):
-    """Only attach a symbolic SV result with original ID, gene and position.
+def model_key(row):
+    return (value(row, "#RANK"), value(row, "GENE_SYMBOL").upper(), value(row, "MOI"))
+
+
+def add_genomiser(svs, variants, genes=()):
+    """Only attach an SV result with matching ID, gene, coordinates and alleles.
 
     Do not copy gene scores to all SVs in that gene. Representations that do
     not match remain separate Genomiser records for manual review.
     """
     lookup = {pair(row): row for row in svs}
     matches = defaultdict(list)
+    models = defaultdict(list)
+    for gene_row in genes:
+        models[model_key(gene_row)].append(gene_row)
+    used_models = set()
     other = []
     for variant in variants:
         kind = variant_type(variant, "genomiser")
@@ -148,10 +165,17 @@ def add_genomiser(svs, variants):
                 and value(sv, "SVTYPE") == kind
                 and chromosome(value(sv, "CHROM")) == chromosome(value(variant, "CONTIG"))
                 and value(sv, "START") == value(variant, "START")
-                and value(sv, "END") == value(variant, "END"))
-        fields = model_fields(variant)
+                and value(sv, "END") == value(variant, "END")
+                and all(value(sv, field) != "." and value(sv, field) == value(variant, field)
+                        for field in ("START", "END", "REF", "ALT")))
+        model = model_key(variant)
+        fields = {}
+        if "." not in model and len(models[model]) == 1:
+            fields.update(model_fields(models[model][0]))
+            used_models.add(model)
+        fields.update(model_fields(variant))
         if same:
-            fields["GENOMISER_MATCH"] = "ID_GENE_COORDINATES"
+            fields["GENOMISER_MATCH"] = "ID_GENE_ALLELE"
             matches[key].append(fields)
         else:
             source = "GENOMISER_SMALL" if kind == "SMALL" else "GENOMISER_UNMATCHED_SV"
@@ -172,6 +196,11 @@ def add_genomiser(svs, variants):
     for row in svs:
         for fields in matches.get(pair(row), [{"GENOMISER_MATCH": "NOT_MATCHED"}]):
             result.append({**row, **fields})
+    for key, items in models.items():
+        if key not in used_models:
+            for gene_row in items:
+                other.append({"SOURCE": "GENOMISER_GENE", "GENE": value(gene_row, "GENE_SYMBOL"),
+                              **model_fields(gene_row)})
     return result + other
 
 
@@ -187,7 +216,9 @@ def add_source(rows, name, path):
                   "END": value(original, "END")}
         if record["START"] == ".":
             record["START"] = value(original, "POS")
-        record.update({name + "_" + key: val for key, val in original.items()})
+        record.update({name + "_" + key: val for key, val in clean_evidence(original).items()})
+        if value(original, "SV_ID") != ".":
+            record["SV_ID"] = value(original, "SV_ID")
         rows.append(record)
 
 
@@ -233,6 +264,7 @@ def main():
     parser.add_argument("--rank", required=True)
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--genomiser", required=True)
+    parser.add_argument("--genes", required=True)
     parser.add_argument("--source", nargs=2, action="append", default=[], metavar=("NAME", "TSV"))
     parser.add_argument("--vcf", nargs=2, action="append", default=[], metavar=("NAME", "VCF"))
     parser.add_argument("--output", required=True)
@@ -240,7 +272,7 @@ def main():
     variants = read_tsv(args.genomiser)
     if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
         raise ValueError("Unexpected Genomiser variant table columns")
-    rows = add_genomiser(merge_sv(read_tsv(args.rank), read_tsv(args.evidence)), variants)
+    rows = add_genomiser(merge_sv(read_tsv(args.rank), read_tsv(args.evidence)), variants, read_tsv(args.genes))
     for name, path in args.source:
         add_source(rows, name, path)
     for name, path in args.vcf:

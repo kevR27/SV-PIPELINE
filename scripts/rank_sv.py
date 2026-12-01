@@ -167,7 +167,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
                 "RANK_GROUP": group,
                 "SV_ID": sv["SV_ID"],
                 **{k: sv.get(k, MISSING) for k in
-                   ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "FILTER", "QUAL")},
+                   ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "FILTER", "QUAL")},
                 "GENE": gene,
                 "SV_GENE_RELATIONSHIP": relationship,
                 "ACMG_CLASS": cnv_class,
@@ -209,7 +209,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
 
 FIELDS = [
     "RANK_GROUP", "SV_RANK", "SV_ID", "SVTYPE", "CHROM", "START",
-    "END", "CHR2", "POS2", "SVLEN", "GENE", "PRIORITY_GENES",
+    "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "GENE", "PRIORITY_GENES",
     "SV_GENE_RELATIONSHIP", "ACMG_CLASS", "ACMG_STATUS",
     "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS",
     "OMIM_MORBID", "LOEUF_BIN", "ANNOTSV_MATCH", "FILTER", "QUAL",

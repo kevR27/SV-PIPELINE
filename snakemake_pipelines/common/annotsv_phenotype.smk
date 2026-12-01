@@ -66,7 +66,11 @@ rule sv_review_validation:
 def extra_result_files(wc):
     sample = wc.sample
     root = PATH + sample + "/"
-    files = []
+    files = [
+        ("SV_PAIR", root + f"gene_discovery/final/{sample}_snv_sv_candidates.tsv", "source"),
+        ("SV_DISEASE", root + f"gene_discovery/{sample}_allele_disease_hypotheses.tsv", "source"),
+        ("LARGE_SV_GENE", root + f"gene_discovery/final/{sample}_large_sv_genes.tsv", "source"),
+    ]
     if MASTER_REVIEW_PLATFORM == "lrs":
         files.append(("STR_MEI", root + f"gene_discovery/{sample}_independent_complementary_findings.tsv", "source"))
         mt = root + f"mtDNA/{sample}.clair3.secondary.tsv"
@@ -86,6 +90,7 @@ rule build_results:
         rank=rules.sv_review_validation.output.tsv,
         evidence=PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
+        genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py"
     output:
@@ -99,6 +104,11 @@ rule build_results:
         """
         set -euo pipefail
         python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
-            --genomiser {input.genomiser:q} {params.extra} --output {output.tsv:q}
+            --genomiser {input.genomiser:q} --genes {input.genes:q} {params.extra} --output {output.tsv:q}
         test -s {output.tsv:q}
         """
+
+
+rule results:
+    input:
+        expand(PATH + "{sample}/results.tsv.gz", sample=MASTER_REVIEW_SAMPLES)

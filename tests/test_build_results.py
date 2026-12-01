@@ -29,16 +29,19 @@ class ResultsTests(unittest.TestCase):
 
     def test_no_gene_only_genomiser_transfer(self):
         sv = {"SV_ID": "s1", "GENE": "A", "SV_RANK": "1", "SVTYPE": "DEL",
-              "CHROM": "chr1", "START": "100", "END": "200"}
+              "CHROM": "chr1", "START": "100", "END": "200", "REF": "N", "ALT": "<DEL>"}
         reported = {"VCF_ID": "s1", "GENE_SYMBOL": "A", "CONTIG": "1",
-                    "START": "100", "END": "200", "ALT": "<DEL>",
+                    "START": "100", "END": "200", "REF": "N", "ALT": "<DEL>",
                     "#RANK": "5", "MOI": "AD", "CONTRIBUTING_VARIANT": "1"}
         different = {**reported, "VCF_ID": "s2"}
-        rows = add_genomiser([sv], [reported, different])
+        wrong_allele = {**reported, "REF": "A"}
+        rows = add_genomiser([sv], [reported, different, wrong_allele])
         self.assertEqual(rows[0]["GENOMISER_MODEL_RANK"], "5")
         self.assertEqual(rows[0]["SV_RANK"], "1")
         self.assertEqual(rows[1]["SOURCE"], "GENOMISER_UNMATCHED_SV")
         self.assertNotIn("SV_RANK", rows[1])
+        self.assertEqual(rows[2]["SOURCE"], "GENOMISER_UNMATCHED_SV")
+        self.assertNotIn("SV_RANK", rows[2])
 
     def test_unknown_sv_id_fails(self):
         with self.assertRaises(ValueError):
