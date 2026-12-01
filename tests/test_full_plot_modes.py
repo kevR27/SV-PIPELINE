@@ -28,7 +28,9 @@ class FullPlotModeTests(unittest.TestCase):
         )
         self.assertIn("plot_candidate_locus.py", runner)
         self.assertIn("plot_mitocarta_sv_genes.py", runner)
-        self.assertIn("plot_mitochondrial_gene_ranking.py", runner)
+        self.assertNotIn("plot_mitochondrial_gene_ranking.py", runner)
+        self.assertNotIn("plot_sv_gene_network.py", runner)
+        self.assertNotIn("plot_panel_nonpanel_discovery.py", runner)
         self.assertIn("plot_breakpoint_gene_tracks.py", runner)
         self.assertIn("SKIPPED_MISSING_INPUT", runner)
 

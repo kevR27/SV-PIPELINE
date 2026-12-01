@@ -25,11 +25,6 @@ def parse_args():
     p.add_argument("--input", required=True, help="MitoCarta-annotated integrated TSV")
     p.add_argument("--out-prefix", required=True)
     p.add_argument("--top-n", type=int, default=25)
-    p.add_argument(
-        "--ranking-table",
-        default=None,
-        help="Optional *_mitochondrial_gene_ranking.tsv for stable gene ordering.",
-    )
     return p.parse_args()
 
 
@@ -98,7 +93,7 @@ def main():
 
     # This pathway figure focuses on nuclear-encoded mitochondrial genes because
     # MitoCarta pathways describe the mitochondrial proteome. mtDNA-encoded genes
-    # are ranked separately by plot_mitochondrial_gene_ranking.py.
+    # are reported in the mitochondrial variant evidence.
     nuclear = work[
         work["MITOCARTA_ENCODING"]
         .fillna("")
@@ -335,58 +330,11 @@ def main():
 
     gene_summary = pd.DataFrame(gene_rows)
 
-    if args.ranking_table and Path(args.ranking_table).exists():
-        ranking = read_tsv(args.ranking_table)
-        ranking_gene = first_existing(ranking, ["GENE", "gene"])
-        ranking_rank = first_existing(
-            ranking, ["MITO_RANK_WITHIN_ENCODING"]
-        )
-        ranking_encoding = first_existing(
-            ranking, ["ENCODING_GENOME"]
-        )
-        if ranking_gene and ranking_rank:
-            nuclear_ranking = ranking.copy()
-            if ranking_encoding:
-                nuclear_ranking = nuclear_ranking[
-                    nuclear_ranking[ranking_encoding]
-                    .fillna("")
-                    .astype(str)
-                    .str.upper()
-                    .eq("NUCLEAR")
-                ]
-            rank_map = dict(
-                zip(
-                    nuclear_ranking[ranking_gene].astype(str),
-                    pd.to_numeric(
-                        nuclear_ranking[ranking_rank], errors="coerce"
-                    ),
-                )
-            )
-            gene_summary["mitochondrial_rank"] = (
-                gene_summary["gene"].map(rank_map)
-            )
-            gene_summary = gene_summary.sort_values(
-                [
-                    "mitochondrial_rank",
-                    "ON_context",
-                    "direct_SVs",
-                    "gene_relevance",
-                    "unique_SVs",
-                    "gene",
-                ],
-                ascending=[True, False, False, False, False, True],
-                na_position="last",
-            )
-        else:
-            gene_summary = gene_summary.sort_values(
-                ["ON_context", "direct_SVs", "gene_relevance", "unique_SVs", "gene"],
-                ascending=[False, False, False, False, True],
-            )
-    else:
-        gene_summary = gene_summary.sort_values(
-            ["ON_context", "direct_SVs", "gene_relevance", "unique_SVs", "gene"],
-            ascending=[False, False, False, False, True],
-        )
+    # Display genes by the number of direct SV overlaps, not a custom rank.
+    gene_summary = gene_summary.sort_values(
+        ["direct_SVs", "unique_SVs", "gene"],
+        ascending=[False, False, True],
+    )
 
     gene_summary = gene_summary.head(args.top_n)
 

@@ -348,13 +348,10 @@ The **plots/run_thesis_plots.py** launcher uses the existing pipeline results to
 | **plots/plot_mei.py** | Mobile-element insertion plots. |
 | **plots/plot_methylation.py** | CpG methylation plots. |
 | **plots/plot_mitocarta_sv_genes.py** | SVs affecting MitoCarta genes. |
-| **plots/plot_mitochondrial_gene_ranking.py** | Mitochondrial gene rankings. |
 | **plots/plot_needlr_population.py** | ONT population-frequency plots. |
-| **plots/plot_panel_nonpanel_discovery.py** | Panel versus non-panel discovery plots. |
 | **plots/plot_phasing_qc.py** | Phasing quality plots. |
 | **plots/plot_straglr.py** | Tandem-repeat plots. |
 | **plots/plot_sv_gene_associations.py** | SV–gene association plots. |
-| **plots/plot_sv_gene_network.py** | SV-to-gene networks. |
 | **plots/plot_sv_landscape.py** | SV distributions by class, size and location. |
 | **plots/plot_utils.py** | Shared plotting helpers. |
 | **plots/run_thesis_plots.py** | Launcher for the per-sample figure collection. |

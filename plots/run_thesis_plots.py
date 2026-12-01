@@ -202,24 +202,6 @@ def _main():
         / f"{s}_gene_candidates.ranked.tsv"
     )
     ranked = ranked_final if ranked_final.exists() else ranked_legacy
-    mito_ranking_final = (
-        sample_root
-        / "gene_discovery"
-        / "final"
-        / f"{s}_mitochondrial_gene_ranking.ranked.tsv"
-    )
-    mito_ranking_generic = (
-        sample_root
-        / "gene_discovery"
-        / f"{s}_mitochondrial_gene_ranking.tsv"
-    )
-    mito_ranking = (
-        mito_ranking_final
-        if mito_ranking_final.exists()
-        else mito_ranking_generic
-    )
-    if args.platform == "srs":
-        mito_ranking = sample_root / "diagnostic_review" / f"{s}.mitochondrial_gene_ranking.tsv"
     phenotypes = sample_root / "gene_discovery" / f"{s}_human_gene_phenotypes.tsv"
     gene_summary = sample_root / "gene_discovery" / f"{s}_gene_multimodal_evidence_summary.tsv"
     straglr = sample_root / "sv" / "straglr" / f"{s}_straglr.annotated.tsv"
@@ -392,25 +374,9 @@ def _main():
             ),
             (
                 [
-                    py, str(HERE / "plot_panel_nonpanel_discovery.py"),
-                    "--input", str(candidate_source),
-                    "--out-prefix", str(folders["candidates"] / f"{s}_panel_nonpanel_discovery"),
-                ],
-                [candidate_source],
-            ),
-            (
-                [
                     py, str(HERE / "plot_sv_gene_associations.py"),
                     "--input", str(candidate_source),
                     "--out-prefix", str(folders["associations"] / f"{s}_sv_gene_associations"),
-                ],
-                [candidate_source],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_sv_gene_network.py"),
-                    "--input", str(candidate_source),
-                    "--out-prefix", str(folders["associations"] / f"{s}_sv_gene_network"),
                 ],
                 [candidate_source],
             ),
@@ -486,12 +452,8 @@ def _main():
     if {"MITOCARTA_STATUS", "MITOCARTA_ENCODING"}.issubset(mito_columns):
         jobs.extend([
             ([py, str(HERE / "plot_mitocarta_sv_genes.py"), "--input", str(integrated),
-              "--ranking-table", str(mito_ranking),
               "--out-prefix", str(folders["mitochondrial"] / f"{s}_mitocarta_sv_genes"),
-              "--top-n", str(args.top_genes)], [integrated, mito_ranking]),
-            ([py, str(HERE / "plot_mitochondrial_gene_ranking.py"), "--input", str(mito_ranking),
-              "--out-prefix", str(folders["mitochondrial"] / f"{s}_mitochondrial_gene_ranking"),
-              "--top-n", str(args.top_genes)], [mito_ranking]),
+              "--top-n", str(args.top_genes)], [integrated]),
         ])
     else:
         print("[SKIP] current evidence table has no MitoCarta annotation")
@@ -570,7 +532,6 @@ def _main():
         lrs_event_plots = {
             "plot_large_complex_candidates.py", "plot_gene_sv_spectrum.py",
             "plot_gene_multimodal_summary.py", "plot_sv_gene_associations.py",
-            "plot_sv_gene_network.py",
         }
         jobs = [(command, required) for command, required in jobs if Path(command[1]).name not in lrs_event_plots]
 

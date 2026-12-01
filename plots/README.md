@@ -22,14 +22,11 @@ This directory contains downstream visualization and conservative intersection s
   rainfall spacing, optional measured depth and repeat comparisons.
 - `plot_needlr_population.py`: overall and ancestry-specific needLR population-frequency plots.
 - `plot_candidate_genes.py`: final gene-prioritization figures written separately for panel and non-panel genes; inheritance class and best SV mechanism are shown explicitly when available.
-- `plot_gene_hpo_heatmap.py`: human gene-HPO association heatmap, plus a separate teal/purple custom-versus-Exomiser phenotype-rank comparison. The comparison uses the same HPO query and comparable gene set; it does not replace the integrated ranking. Its source TSV retains unavailable genes and marks which genes are displayed.
+- `plot_gene_hpo_heatmap.py`: reported human gene–phenotype associations.
 - `plot_candidate_evidence_matrix.py`: integrated SV/gene evidence matrix from the compact final SV-gene table, selected by final panel-specific rank and displaying AD/AR/mechanism evidence.
-- `plot_panel_nonpanel_discovery.py`: explicit panel versus non-panel SV-gene categories, separating HPO and curated disease evidence.
 - `plot_sv_gene_associations.py`: quantitative relationship between technical SV support, phenotype relevance, gene-disease evidence and each explicit SV-gene pair.
-- `plot_sv_gene_network.py`: bipartite map showing which master SV overlaps which gene, including multi-gene SVs and genes affected by multiple prioritized SVs.
 - `plot_candidate_locus.py`: one detailed locus figure per prioritized SV-gene pair, including nearby genes, principal evidence fields and optional indexed modkit methylation.
 - `plot_mitocarta_sv_genes.py`: MitoCarta3.0 view of nuclear-encoded mitochondrial genes intersected by SVs, including pathway context separated by direct/proximal/interval SV-gene relationship.
-- `plot_mitochondrial_gene_ranking.py`: separate ranked figures for nuclear-encoded mitochondrial genes and mtDNA-encoded genes.
 - `plot_cohort_sv_comparison.py`: deduplicated comparison of completed samples by SV type and evidence-defined subsets.
 - `plot_straglr.py`: tandem-repeat locus size/copy-number/support overview.
 - `plot_mei.py`: TLDR mobile-element insertion summary.
@@ -363,10 +360,7 @@ possible to see, for example, whether a highly phenotype-relevant non-panel gene
 is carried by a single-caller or multi-caller SV rather than losing the SV-gene
 relationship in a gene-only ranking.
 
-`plot_panel_nonpanel_discovery.py` separates panel genes from non-panel genes
-with both phenotype and curated disease evidence, phenotype evidence only,
-disease evidence only, and other non-panel overlaps. These are discovery
-categories, not pathogenicity classes.
+Panel membership remains available in the evidence table.
 
 `plot_candidate_locus.py` generates separate candidate figures for the top
 SV-gene pairs. Each figure shows the master SV coordinates, nearby gene spans,
