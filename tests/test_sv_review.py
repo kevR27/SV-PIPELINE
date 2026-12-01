@@ -132,19 +132,19 @@ class DownstreamFilteringTests(unittest.TestCase):
         self.assertIn("GENE_REGION", result[0])
         self.assertIn("INVERSION_SUPPORT", result[0])
         self.assertIn("MAX_CALLER_READS", result[0])
-        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["EVIDENCE_WARNINGS"])
-        self.assertIn("AF_ABOVE_CUTOFF", result[1]["EVIDENCE_WARNINGS"])
+        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["QUALITY_CHECK"])
+        self.assertIn("AF_ABOVE_CUTOFF", result[1]["POPULATION_CHECK"])
         self.assertEqual(result[0]["FINAL_EVENT_RANK_GLOBAL"], "7")
 
-    def test_one_warning_column(self):
+    def test_separate_check_columns(self):
         row = {**base_row(), "CLINICAL_REVIEW_FLAGS": "CLASS_CONFLICT",
                "CLINICAL_MISSING_OR_CONTEXT_NOTES": "UNKNOWN_INHERITANCE",
                "EVIDENCE_WARNINGS": "EVENT_EVIDENCE_CONFLICT"}
         filtering.add_review_flags([row])
-        warnings = row["EVIDENCE_WARNINGS"].split(";")
-        self.assertIn("CLASS_CONFLICT", warnings)
-        self.assertIn("UNKNOWN_INHERITANCE", warnings)
-        self.assertIn("EVENT_EVIDENCE_CONFLICT", warnings)
+        self.assertIn("CLASS_CONFLICT", row["CLASSIFICATION_CHECK"].split(";"))
+        self.assertIn("UNKNOWN_INHERITANCE", row["GENE_DISEASE_CHECK"].split(";"))
+        self.assertIn("EVENT_EVIDENCE_CONFLICT", row["QUALITY_CHECK"].split(";"))
+        self.assertNotIn("EVIDENCE_WARNINGS", row)
         self.assertNotIn("CLINICAL_REVIEW_FLAGS", row)
         self.assertNotIn("CLINICAL_MISSING_OR_CONTEXT_NOTES", row)
 

@@ -17,7 +17,7 @@ from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
 from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
-from build_diagnostic_candidates import clinical_row
+from check_sv_evidence import clinical_row
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -50,7 +50,8 @@ FIRST = [
     "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
     "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
     "SV_SIZE_BP", "POPULATION_AF", "GENE_REGION", "INVERSION_SUPPORT",
-    "MAX_CALLER_READS", "EVIDENCE_WARNINGS",
+    "MAX_CALLER_READS", "QUALITY_CHECK", "CLASSIFICATION_CHECK",
+    "POPULATION_CHECK", "GENE_DISEASE_CHECK",
 ]
 
 

@@ -47,7 +47,7 @@ The results table also includes the disease hypotheses, second-hit pairs and lar
 `POPULATION_AF`: largest usable matched population allele frequency (a fraction);
 `GENE_REGION`: exon, intron or other annotated region; `INVERSION_SUPPORT`:
 reported inversion support group; `MAX_CALLER_READS`: highest read count reported
-by one caller, not the sum; `EVIDENCE_WARNINGS`: warnings to check, not exclusions.
+by one caller, not the sum; four check columns describe possible problems, not exclusions.
 Genomiser produces its HTML report as well as both native TSVs.
 
 ## Results without the old final rank
@@ -59,7 +59,7 @@ not the custom patient-HPO/depth ranking. The old default and plot targets
 still depend on the older gene/event annotations and ranks; these are not yet
 removed. Confirm the new table on real patient data before switching defaults.
 
-The sample ID is in the results filename, not a repeated column. The Genomiser gene and variant TSVs are joined in the patient results by gene, rank and inheritance model. Keep the native files for now because existing benchmark and plot rules still consume them. EVIDENCE_WARNINGS lists missing or conflicting evidence and threshold warnings, not pathogenicity conclusions.
+The sample ID is in the results filename, not a repeated column. The Genomiser gene and variant TSVs are joined in the patient results by gene, rank and inheritance model. Keep the native files for now because existing benchmark and plot rules still consume them. The check columns do not assign pathogenicity.
 
 The separate custom patient-HPO similarity script and its SRS/LRS rules are removed. Native AnnotSV phenotype scoring is the new SV phenotype method. The older generic gene ranking and its supporting functions remain until the old plots and default targets are migrated. The Monarch disease reference is retained for its source and disease-level annotations.
 
@@ -72,4 +72,4 @@ breakpoint chromosome separately. Added gene rows keep the event rank, not
 another gene's phenotype score. This is linear-coordinate context only, not a
 validated circular-mtDNA SV or heteroplasmy analysis. Native mtDNA calls remain.
 
-The results use a single `EVIDENCE_WARNINGS` column for the previous clinical warnings and technical/population cautions. Newly added mtDNA gene rows inherit only agreed event-level evidence, not transcript effects, inheritance or gene phenotype scores. A measured numeric zero is kept. The shared depth support check now lives in `sv_review.py`, so the new results no longer import the old depth ranking module.
+The results separate `QUALITY_CHECK`, `CLASSIFICATION_CHECK`, `POPULATION_CHECK` and `GENE_DISEASE_CHECK`. A dot means no issue was recorded, not that a variant was validated. Technical quality, classification consistency, population frequency and disease relevance are different questions. A missing single length for a breakend is normal and is not a quality warning. Newly added mtDNA gene rows inherit only agreed event-level evidence, not transcript effects, inheritance or gene phenotype scores. A measured numeric zero is kept. The shared depth support check now lives in `sv_review.py`, so the new results no longer import the old depth ranking module.

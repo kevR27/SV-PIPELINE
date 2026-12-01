@@ -275,7 +275,7 @@ def annotate_row(row, sample, source_row, cutoff, af_cutoff, inv_min, inv_strong
             inv_scope = "BREAKPOINT_TRANSCRIPT_CONTEXT"
         else:
             inv_scope = "INV_MECHANISM_UNRESOLVED"
-    if size is None:
+    if size is None and kind not in {"BND", "TRA"}:
         review.append("NO_SINGLE_USABLE_EVENT_LENGTH")
     return {
         "DOWNSTREAM_SAMPLE": sample, "DOWNSTREAM_SOURCE_ROW": source_row,
@@ -310,6 +310,25 @@ def support_class(pattern):
     return "REVIEW"
 
 
+def check_column(reason):
+    """Keep distinct types of evidence checks in distinct columns."""
+    if reason.startswith(("CNV_", "EVENT_CLASSIFICATION", "CONFLICTING_ANNOTSV",
+                          "INVALID_ANNOTSV", "ANNOTSV_CLASS", "CLASS_CONFLICT",
+                          "DATABASE_REGION", "MIXED_DATABASE")):
+        return "CLASSIFICATION_CHECK"
+    if reason.startswith(("AF_", "INVALID_POPULATION", "POPULATION_AF",
+                          "REVIEWED_POPULATION", "EXTERNAL_AF", "MISSING_AF",
+                          "COMMON_OR_PROVISIONAL")):
+        return "POPULATION_CHECK"
+    if reason.startswith(("CALLER_", "INVALID_CALLER", "INV_READ",
+                          "INV_CALLER", "INV_AMBIGUOUS", "EVENT_WIDE",
+                          "EVENT_EVIDENCE", "TECHNICAL_", "COPY_CHANGE",
+                          "READ_DEPTH", "CNVPYTOR", "QC_GENOTYPE",
+                          "CHROMOSOME_", "NO_SINGLE")):
+        return "QUALITY_CHECK"
+    return "GENE_DISEASE_CHECK"
+
+
 def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5):
     """Add useful review columns to existing rows. No files or filters."""
     if cutoff < 1 or not 0 <= af_cutoff <= 1 or not 1 <= inv_min <= inv_strong:
@@ -324,8 +343,7 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
         events[check["DOWNSTREAM_SV_ID"]].add(tuple(check[k] for k in shared))
     for row, check in zip(rows, checks):
         reasons = []
-        # One warning column: retain classification, inheritance and technical
-        # cautions from the earlier evidence checks as well as size/AF checks.
+        # Retain all checks but separate them by their biological meaning.
         for name in ("EVIDENCE_WARNINGS", "CLINICAL_REVIEW_FLAGS", "CLINICAL_MISSING_OR_CONTEXT_NOTES"):
             warning = row.pop(name, ".")
             if str(warning).strip().upper() not in MISSING:
@@ -337,6 +355,11 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
         reasons = [reason for reason in reasons if reason not in {"EXCLUDE_Y", "EXCLUDE_MITOGENOME"}]
         if len(events[check["DOWNSTREAM_SV_ID"]]) > 1:
             reasons.append("EVENT_WIDE_EVIDENCE_CONFLICT")
+        groups = {name: set() for name in (
+            "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK")}
+        for reason in reasons:
+            groups[check_column(reason)].add(reason)
+        row.update({name: ";".join(sorted(items)) or "." for name, items in groups.items()})
         row.update(
             SV_SIZE_BP=check["DOWNSTREAM_SIZE_BP"],
             SV_SIZE_GROUP=check["DOWNSTREAM_SIZE_GROUP"],
@@ -349,6 +372,5 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
             READ_SOURCE=check["DOWNSTREAM_READ_SUPPORT_SOURCE"],
             INVERSION_SUPPORT=check["DOWNSTREAM_INV_READ_GROUP"],
             INVERSION_EFFECT=check["DOWNSTREAM_INV_EFFECT_SCOPE"],
-            EVIDENCE_WARNINGS=";".join(sorted(set(reasons))) or ".",
         )
     return rows
