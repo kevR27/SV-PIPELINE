@@ -81,3 +81,7 @@ The results separate `QUALITY_CHECK`, `CLASSIFICATION_CHECK`, `POPULATION_CHECK`
 ## MitoCarta without a ranking table
 
 MitoCarta now reads the human Monarch phenotype associations directly. It counts distinct core HON HPO IDs for each gene, rather than reading a custom gene ranking. Duplicate source records do not increase that count. MitoCarta membership and known phenotype associations remain evidence, not proof of variant pathogenicity.
+
+## Separate annotation from the old event ranking
+
+The LRS merged evidence and new results now use `annotate_sv_genes.py`. Gene relationships, ClinGen/GenCC/OMIM fields, inheritance, caller support, and population frequency are preserved without calculating the old HON similarity or event rank. Archived candidate tables and plots still invoke the legacy event rank separately. The temporary gnomAD delta must have exactly one unique row index per input row.

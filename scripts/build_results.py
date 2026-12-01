@@ -18,30 +18,10 @@ from benchmark_genomiser import chromosome, variant_type
 from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
+from sv_evidence_common import clean_evidence
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
-# Remove custom scores, not native database scores or biological evidence.
-OLD_COLUMNS = {
-    "CANDIDATE_CLASS", "DIAGNOSTIC_FOCUS", "CLINICAL_REVIEW_GROUP",
-    "CLINICAL_HON_RELEVANCE", "CLINICAL_HON_QUERY_SCOPE",
-    "CLINICAL_HON_QUERY_SIMILARITY", "CLINICAL_RANKING_METHOD",
-    "PHENOTYPE_SCORE", "SV_EVIDENCE_SCORE", "INTEGRATED_DISCOVERY_SCORE",
-    "GENE_DISEASE_EVIDENCE_SCORE", "GENE_DISEASE_EVIDENCE_RAW_SCORE",
-    "GENE_DISEASE_HON_CONTEXT_FACTOR", "GENE_DISEASE_CONTEXT_SCOPE",
-    "ALLELE_RESEARCH_SCORE", "ALLELE_RESEARCH_RANK", "ALLELE_SCORE_MAXIMUM",
-    "GENE_RELEVANCE_SCORE", "HON_CONTEXT_SCORE", "INHERITANCE_MECHANISM_PRIORITY",
-}
-OLD_PREFIXES = (
-    "GENE_RELEVANCE_", "FINAL_GENE_RELEVANCE_", "HON_SEMANTIC_",
-    "HON_CORE_SEMANTIC_", "HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_",
-    "HPO_QUERY_", "HPO_SEMANTIC_", "EVENT_GENE_RELEVANCE_",
-    "EVENT_RANK", "FINAL_EVENT_RANK", "BEST_EVENT_FINAL_RANK",
-    "GENE_RANK", "FINAL_GENE_RANK", "MITO_RANK", "MITO_FINAL_RANK",
-    "CLINICAL_REVIEW_RANK", "DIAGNOSTIC_REVIEW_RANK", "EVENT_RANKING_",
-    "GENOMISER_", "CUSTOM_", "HPO_BMA_", "FINAL_PHENOTYPE_RANKING_",
-    "CLINICAL_HON_", "GENE_DISEASE_SCORE", "PHENOTYPE_RELEVANCE_SCORE",
-)
 FIRST = [
     "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
     "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
@@ -76,13 +56,6 @@ def index_pairs(rows):
             raise ValueError("Missing or repeated SV–gene key: " + str(key))
         index[key] = row
     return index
-
-
-def clean_evidence(row):
-    return {key: val for key, val in row.items()
-            if key not in OLD_COLUMNS and not key.startswith(OLD_PREFIXES)
-            and not key.endswith("_JSON")
-            and not (key.startswith("ALLELE_") and key.endswith("_POINTS"))}
 
 
 def merge_sv(ranks, evidence):

@@ -271,17 +271,15 @@ rule all:
 # Complementary evidence integration                          #
 ############################################################
 
-rule rank_sv_gene_events:
+rule annotate_sv_genes:
     input:
         integrated=PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv",
         gnomad=PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.gnomad.delta.tsv.gz",
-        phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
-        hpo_seeds=HON_HPO_SEEDS,
-        edges=MONARCH_EDGES,
-        script=SCRIPTS + "/rank_sv_gene_events.py",
+        script=SCRIPTS + "/annotate_sv_genes.py",
+        annotation_common=SCRIPTS + "/sv_evidence_common.py",
         ranking_common=SCRIPTS + "/ranking_common.py"
     output:
-        tsv=temp(PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.ranked.compact.tsv.gz")
+        tsv=temp(PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.sv_evidence.tsv.gz")
     params:
         breakpoint_tolerance=SV_GENE_BREAKPOINT_TOLERANCE,
         rare_af=config.get("ranking_rare_af", 0.001),
@@ -295,9 +293,6 @@ rule rank_sv_gene_events:
         python {input.script:q} \
             --input {input.integrated:q} \
             --gnomad-delta {input.gnomad:q} \
-            --phenotypes {input.phenotypes:q} \
-            --hpo-seeds {input.hpo_seeds:q} \
-            --edges {input.edges:q} \
             --output {output.tsv:q} \
             --breakpoint-gene-tolerance {params.breakpoint_tolerance} \
             --rare-af {params.rare_af} \
@@ -310,7 +305,7 @@ rule rank_sv_gene_events:
 
 rule integrate_complementary_sv_evidence:
     input:
-        integrated=rules.rank_sv_gene_events.output.tsv,
+        integrated=rules.annotate_sv_genes.output.tsv,
         longphase=lambda wc: [longphase_path(wc.sample)] if longphase_path(wc.sample) else [],
         common=SCRIPTS + "/sv_evidence_common.py",
         straglr=PATH + "{sample}/sv/straglr/{sample}_straglr.annotated.tsv",
@@ -350,7 +345,7 @@ rule integrate_complementary_sv_evidence:
 
 rule integrate_candidate_context:
     input:
-        integrated=rules.rank_sv_gene_events.output.tsv,
+        integrated=rules.annotate_sv_genes.output.tsv,
         script=PLOTS + "/integrate_candidate_context.py",
         methylation=lambda wc: [methylation_path(wc.sample)] if methylation_path(wc.sample) else [],
         whatshap=lambda wc: [whatshap_path(wc.sample)] if whatshap_path(wc.sample) else [],
@@ -389,7 +384,7 @@ rule integrate_candidate_context:
 
 rule annotate_mitocarta_context:
     input:
-        integrated=rules.rank_sv_gene_events.output.tsv,
+        integrated=rules.annotate_sv_genes.output.tsv,
         mitocarta=MITOCARTA_FILE,
         pathways=MITOCARTA_PATHWAYS_FILE,
         phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
@@ -442,7 +437,7 @@ rule annotate_gnomad_sv_exact:
 
 rule merge_integrated_annotations:
     input:
-        base=rules.rank_sv_gene_events.output.tsv,
+        base=rules.annotate_sv_genes.output.tsv,
         complementary=rules.integrate_complementary_sv_evidence.output.delta,
         multimodal=rules.integrate_candidate_context.output.delta,
         mitocarta=rules.annotate_mitocarta_context.output.delta,
@@ -466,9 +461,45 @@ rule merge_integrated_annotations:
         """
 
 
-rule build_gene_multimodal_summary:
+rule rank_sv_gene_events:
     input:
         integrated=rules.merge_integrated_annotations.output.tsv,
+        phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
+        hpo_seeds=HON_HPO_SEEDS,
+        edges=MONARCH_EDGES,
+        script=SCRIPTS + "/rank_sv_gene_events.py",
+        annotation=SCRIPTS + "/annotate_sv_genes.py",
+        ranking_common=SCRIPTS + "/ranking_common.py"
+    output:
+        tsv=temp(PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.legacy_rank.tsv.gz")
+    params:
+        breakpoint_tolerance=SV_GENE_BREAKPOINT_TOLERANCE,
+        rare_af=config.get("ranking_rare_af", 0.001),
+        max_af=config.get("ranking_max_af", 0.01)
+    conda:
+        CONDAENV + "plots.yaml"
+    shell:
+        """
+        set -euo pipefail
+
+        python {input.script:q} \
+            --input {input.integrated:q} \
+            --phenotypes {input.phenotypes:q} \
+            --hpo-seeds {input.hpo_seeds:q} \
+            --edges {input.edges:q} \
+            --output {output.tsv:q} \
+            --breakpoint-gene-tolerance {params.breakpoint_tolerance} \
+            --rare-af {params.rare_af} \
+            --max-af {params.max_af} \
+            --compact-output
+
+        test -s {output.tsv:q}
+        """
+
+
+rule build_gene_multimodal_summary:
+    input:
+        integrated=rules.rank_sv_gene_events.output.tsv,
         ranking=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv",
         phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
         script=PLOTS + "/build_gene_evidence_summary.py"

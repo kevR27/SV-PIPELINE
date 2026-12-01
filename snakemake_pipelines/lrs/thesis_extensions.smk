@@ -74,7 +74,7 @@ def gnomad_optional_input(wc):
 rule build_final_candidate_tables:
     input:
         genes=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv",
-        events=rules.merge_integrated_annotations.output.tsv,
+        events=rules.rank_sv_gene_events.output.tsv,
         script=SCRIPTS + "/build_candidate_tables.py",
         ranking_common=SCRIPTS + "/ranking_common.py",
         effects=SCRIPTS + "/sv_gene_effects.py"
