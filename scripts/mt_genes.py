@@ -1,6 +1,4 @@
 """Annotate mtDNA genes without a separate rank."""
-import csv
-
 MISSING = {"", ".", "NA", "N/A", "NONE", "NAN", "NULL"}
 
 MTDNA_PROTEIN_GENES = {
@@ -17,10 +15,6 @@ def normalize_chrom(value) -> str:
     if text in {"MT", "M", "chrMT"}:
         return "chrM"
     return text if text.startswith("chr") else "chr" + text
-
-
-def is_yes(value) -> bool:
-    return str(value or "").strip().upper() in {"YES", "TRUE", "1", "PANEL_GENE"}
 
 
 def mt_gene_class(gene: str) -> str:
@@ -118,7 +112,7 @@ def add_mt_genes(rows, gene_bed, panel):
     existing = {(row["SV_ID"], row["GENE"]) for row in rows}
     events = {}
     for row in rows:
-        events.setdefault(row["SV_ID"], row)
+        events.setdefault(row["SV_ID"], []).append(row)
         gene = row["GENE"]
         if gene.startswith("MT-") and (
                 normalize_chrom(row.get("CHROM")) == "chrM"
@@ -126,7 +120,32 @@ def add_mt_genes(rows, gene_bed, panel):
             row["MTDNA_GENE_CLASS"] = mt_gene_class(gene)
             row["MTDNA_FUNCTION"] = mt_gene_function(gene)
             row["MITOCARTA_ENCODING"] = "MTDNA_ENCODED_GENE"
-    for sv_id, event in events.items():
+    for sv_id, event_rows in events.items():
+        event = event_rows[0]
+        # Only copy agreed variant-level evidence. A gene-specific field must
+        # never be inherited from a different gene in the same event.
+        event_fields = (
+            "SOURCE", "SV_ID", "SVTYPE", "CHROM", "START", "END", "CHR2",
+            "POS2", "SVLEN", "REF", "ALT", "FILTER", "QUAL", "CALLERS",
+            "CALLER_COUNT", "SUPP", "SUPP_VEC", "CALLER_SUPPORT_CLASS",
+            "CALLER_READ_SUPPORT", "CALLER_EVIDENCE_FLAGS", "CALLER_EVIDENCE_MATCH",
+            "EVENT_MAX_CALLER_READ_SUPPORT", "EVENT_TECHNICAL_REVIEW",
+            "NEEDLR_AF", "NEEDLR_STATUS", "NEEDLR_AF_VALUE_STATUS",
+            "NEEDLR_AF_SOURCE_FIELD", "NEEDLR_MATCH_SCOPE", "NEEDLR_SOURCE_ID",
+            "NEEDLR_MATCH_DISTANCE", "GNOMAD_SV_AF", "GNOMAD_SV_EXACT_MATCH",
+            "GNOMAD_SV_FILTER", "RANK_GROUP", "SV_RANK", "PRIORITY_GENES",
+            "ACMG_CLASS", "ACMG_STATUS", "ACMG_CNV_CLASS", "ACMG_CNV_SCORE",
+            "ANNOTSV_ACMG_CLASS_RAW", "ANNOTSV_RANKING_SCORE", "ANNOTSV_RANKING_CRITERIA",
+            "ANNOTSV_CLASSIFICATION_SOURCE", "ANNOTSV_CLASSIFICATION_CONFLICT",
+        )
+        shared, conflicts = {}, []
+        for key in event_fields:
+            values = {str(r[key]).strip() for r in event_rows if key in r
+                      and str(r[key]).strip().upper() not in MISSING}
+            if len(values) == 1:
+                shared[key] = next(iter(values))
+            elif len(values) > 1:
+                conflicts.append(key)
         for start, end, gene in genes:
             if (sv_id, gene) in existing:
                 continue
@@ -135,11 +154,9 @@ def add_mt_genes(rows, gene_bed, panel):
                 continue
             # Copy event identity and rank, never another gene's phenotype,
             # disease association, mechanism or gene-level evidence.
-            row = {key: event[key] for key in (
-                "SOURCE", "SV_ID", "SVTYPE", "CHROM", "START", "END", "CHR2",
-                "POS2", "SVLEN", "REF", "ALT", "FILTER", "QUAL", "CALLERS",
-                "CALLER_COUNT", "RANK_GROUP", "SV_RANK", "PRIORITY_GENES",
-                "ACMG_CLASS", "ACMG_STATUS") if key in event}
+            row = dict(shared)
+            if conflicts:
+                row["EVIDENCE_WARNINGS"] = "EVENT_EVIDENCE_CONFLICT:" + ",".join(conflicts)
             row.update(GENE=gene, SV_GENE_RELATIONSHIP=relationship,
                        MTDNA_GENE_CLASS=mt_gene_class(gene),
                        MTDNA_FUNCTION=mt_gene_function(gene),

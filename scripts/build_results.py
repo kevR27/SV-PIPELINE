@@ -15,10 +15,9 @@ import tempfile
 
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
-from sv_review import add_review_flags
+from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
 from build_diagnostic_candidates import clinical_row
-from integrate_depth_into_candidates import support_class
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -56,7 +55,8 @@ FIRST = [
 
 
 def value(row, key):
-    text = str(row.get(key) or "").strip()
+    raw = row.get(key)
+    text = str(raw if raw is not None else "").strip()
     return "." if text.upper() in MISSING else text
 
 

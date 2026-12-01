@@ -107,8 +107,7 @@ rule build_results:
         mt_genes=SCRIPTS + "/mt_genes.py",
         gene_bed=GENE_BED,
         panel=GENE_LIST,
-        clinical_checks=SCRIPTS + "/build_diagnostic_candidates.py",
-        depth_checks=SCRIPTS + "/integrate_depth_into_candidates.py"
+        clinical_checks=SCRIPTS + "/build_diagnostic_candidates.py"
     output:
         tsv=PATH + "{sample}/{sample}_results.tsv.gz"
     params:

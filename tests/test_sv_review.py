@@ -136,5 +136,18 @@ class DownstreamFilteringTests(unittest.TestCase):
         self.assertIn("AF_ABOVE_CUTOFF", result[1]["EVIDENCE_WARNINGS"])
         self.assertEqual(result[0]["FINAL_EVENT_RANK_GLOBAL"], "7")
 
+    def test_one_warning_column(self):
+        row = {**base_row(), "CLINICAL_REVIEW_FLAGS": "CLASS_CONFLICT",
+               "CLINICAL_MISSING_OR_CONTEXT_NOTES": "UNKNOWN_INHERITANCE",
+               "EVIDENCE_WARNINGS": "EVENT_EVIDENCE_CONFLICT"}
+        filtering.add_review_flags([row])
+        warnings = row["EVIDENCE_WARNINGS"].split(";")
+        self.assertIn("CLASS_CONFLICT", warnings)
+        self.assertIn("UNKNOWN_INHERITANCE", warnings)
+        self.assertIn("EVENT_EVIDENCE_CONFLICT", warnings)
+        self.assertNotIn("CLINICAL_REVIEW_FLAGS", row)
+        self.assertNotIn("CLINICAL_MISSING_OR_CONTEXT_NOTES", row)
+
+
 if __name__ == "__main__":
     unittest.main()

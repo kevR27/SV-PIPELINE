@@ -71,3 +71,5 @@ from the gene BED, distinguishes protein/rRNA/tRNA functions, and checks each
 breakpoint chromosome separately. Added gene rows keep the event rank, not
 another gene's phenotype score. This is linear-coordinate context only, not a
 validated circular-mtDNA SV or heteroplasmy analysis. Native mtDNA calls remain.
+
+The results use a single `EVIDENCE_WARNINGS` column for the previous clinical warnings and technical/population cautions. Newly added mtDNA gene rows inherit only agreed event-level evidence, not transcript effects, inheritance or gene phenotype scores. A measured numeric zero is kept. The shared depth support check now lives in `sv_review.py`, so the new results no longer import the old depth ranking module.

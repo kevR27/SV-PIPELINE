@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from ranking_common import event_sort_tuple, gene_relevance
+from sv_review import support_class
 
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
@@ -18,17 +19,6 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
 def num(series):
     return pd.to_numeric(series, errors="coerce")
-
-
-def support_class(pattern):
-    value = str(pattern or "").strip().upper()
-    if value in {"CONSISTENT_WITH_LOSS", "CONSISTENT_WITH_GAIN"}:
-        return "SUPPORTS_CALLED_COPY_CHANGE"
-    if value == "NOT_CLEAR":
-        return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
-    if value in MISSING:
-        return "NO_DEPTH_RESULT"
-    return "REVIEW"
 
 
 def main():

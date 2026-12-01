@@ -4,10 +4,14 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_results import merge_sv, add_genomiser, add_evidence
+from build_results import merge_sv, add_genomiser, add_evidence, value
 
 
 class ResultsTests(unittest.TestCase):
+    def test_numeric_zero_is_not_missing(self):
+        self.assertEqual(value({"AF": 0}, "AF"), "0")
+        self.assertEqual(value({"AF": None}, "AF"), ".")
+
     def test_merge_and_keep_unmatched_gene(self):
         ranks = [{"SV_ID": "s1", "GENE": "A", "SV_RANK": "1",
                   "RANK_GROUP": "CLASSIFIED_CNV", "PRIORITY_GENES": "A",

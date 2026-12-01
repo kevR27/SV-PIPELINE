@@ -297,6 +297,19 @@ def annotate_row(row, sample, source_row, cutoff, af_cutoff, inv_min, inv_strong
 
 
 
+
+def support_class(pattern):
+    """Describe depth support without assigning any score."""
+    value = str(pattern or "").strip().upper()
+    if value in {"CONSISTENT_WITH_LOSS", "CONSISTENT_WITH_GAIN"}:
+        return "SUPPORTS_CALLED_COPY_CHANGE"
+    if value == "NOT_CLEAR":
+        return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+    if value in MISSING:
+        return "NO_DEPTH_RESULT"
+    return "REVIEW"
+
+
 def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5):
     """Add useful review columns to existing rows. No files or filters."""
     if cutoff < 1 or not 0 <= af_cutoff <= 1 or not 1 <= inv_min <= inv_strong:
@@ -311,6 +324,12 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
         events[check["DOWNSTREAM_SV_ID"]].add(tuple(check[k] for k in shared))
     for row, check in zip(rows, checks):
         reasons = []
+        # One warning column: retain classification, inheritance and technical
+        # cautions from the earlier evidence checks as well as size/AF checks.
+        for name in ("EVIDENCE_WARNINGS", "CLINICAL_REVIEW_FLAGS", "CLINICAL_MISSING_OR_CONTEXT_NOTES"):
+            warning = row.pop(name, ".")
+            if str(warning).strip().upper() not in MISSING:
+                reasons.extend(str(warning).split(";"))
         for field in ("DOWNSTREAM_EXCLUSION_REASONS", "DOWNSTREAM_REVIEW_REASONS"):
             if check[field] != ".":
                 reasons.extend(check[field].split(";"))
