@@ -236,3 +236,131 @@ def get_analysis_group(svtype: str, sv_size: float | None, gene_effect: str) -> 
         return "BREAKPOINT_SV"
 
     return "OTHER_SV"
+
+def relationship_to_effect(relationship: str, svtype: str) -> str:
+    """Translate a measured SV–gene relationship into a readable effect."""
+    relationship = str(relationship or "").upper()
+    svtype = str(svtype or "").upper()
+
+    if relationship == "WHOLE_GENE_DOSAGE_CONTEXT":
+        if svtype == "DEL":
+            return "WHOLE_GENE_DELETION"
+        if svtype == "DUP":
+            return "WHOLE_GENE_DUPLICATION"
+        return "WHOLE_GENE_DOSAGE_CONTEXT"
+
+    if relationship == "PARTIAL_GENE_OVERLAP":
+        if svtype == "DEL":
+            return "PARTIAL_GENE_DELETION"
+        if svtype == "DUP":
+            return "PARTIAL_GENE_DUPLICATION"
+        return "PARTIAL_GENE_OVERLAP"
+
+    if relationship == "INSERTION_WITHIN_TRANSCRIPT":
+        return "INSERTION_IN_TRANSCRIPT"
+    if relationship == "INSERTION_PROXIMAL_TO_GENE":
+        return "INSERTION_NEAR_GENE"
+
+    if relationship == "BREAKPOINT_WITHIN_TRANSCRIPT":
+        prefix = "INVERSION" if svtype == "INV" else "BREAKEND"
+        return f"{prefix}_BREAKPOINT_IN_TRANSCRIPT"
+
+    if relationship == "BREAKPOINT_PROXIMAL_TO_GENE":
+        prefix = "INVERSION" if svtype == "INV" else "BREAKEND"
+        return f"{prefix}_BREAKPOINT_NEAR_GENE"
+
+    if relationship == "INVERSION_SPANS_INTACT_GENE":
+        return "GENE_FULLY_SPANNED_BY_INVERSION"
+
+    if relationship == "INTERVAL_CONTEXT_ONLY":
+        return (
+            "INVERSION_INTERVAL_CONTEXT_ONLY"
+            if svtype == "INV"
+            else "BREAKEND_INTERVAL_CONTEXT_ONLY"
+        )
+
+    if relationship == "GENE_PROXIMAL_INTERVAL":
+        if svtype == "DEL":
+            return "DELETION_NEAR_GENE"
+        if svtype == "DUP":
+            return "DUPLICATION_NEAR_GENE"
+        return f"{svtype or 'SV'}_NEAR_GENE"
+
+    return relationship if relationship not in MISSING else "GENE_EFFECT_UNRESOLVED"
+
+
+def evidence_rows(rows, tolerance=10000):
+    """Prepare gene effects for depth and second-hit checks, without ranking."""
+    from sv_gene_relationship import classify_gene_relationship
+    from ranking_common import mechanism_inheritance_summary
+    from sv_review import event_size, caller_count, population_af
+
+    result = []
+    for row in rows:
+        row = dict(row)
+        gene = str(row.get("GENE") or row.get("GENES") or ".").strip()
+        if gene.upper() in MISSING:
+            gene = "."
+        row["GENE"] = gene
+        kind = str(row.get("SVTYPE", ".")).upper()
+        relationship = str(row.get("SV_GENE_RELATIONSHIP", "."))
+        if relationship.upper() in MISSING:
+            if gene == ".":
+                relationship, distance = "NO_RESOLVED_GENE", None
+            else:
+                relationship, distance = classify_gene_relationship(
+                    row, gene, "ANNOTSV_GENE_ROWS_JSON", tolerance)
+            row["BREAKPOINT_DISTANCE_TO_GENE_BP"] = distance if distance is not None else "."
+        row["SV_GENE_RELATIONSHIP"] = relationship
+        row["SV_GENE_EFFECT"] = relationship_to_effect(relationship, kind)
+        row["SV_FUNCTIONAL_CONTEXT"] = get_functional_context(kind, row["SV_GENE_EFFECT"])
+        size, _ = event_size(row)
+        row["SV_SPAN_BP"] = size if size is not None else "."
+        row["MITOCARTA"] = row.get("MITOCARTA_ENCODING", row.get("MITOCARTA_STATUS", "."))
+        mechanism = mechanism_inheritance_summary(row)
+        row.update(GENE_MOI_SET=mechanism["moi_set"],
+                   GENE_INHERITANCE_CLASS=mechanism["inheritance_class"],
+                   INHERITANCE_MECHANISM_CLASS=mechanism["category"],
+                   INHERITANCE_MECHANISM_DETAIL=mechanism["detail"])
+        count, _ = caller_count(row)
+        row["CALL_SUPPORT"] = ("UNKNOWN" if count is None or count == 0 else
+                               "MULTI_CALLER" if count >= 2 else "SINGLE_CALLER")
+        _, status, _, _ = population_af(row, 0.01)
+        row["POPULATION_STATUS"] = status
+        # These are evidence fields only; remove any upstream custom rank.
+        keep = ("SV_ID", "GENE", "CHROM", "START", "END", "CHR2", "POS2", "SVTYPE",
+                "SVLEN", "SV_SPAN_BP", "SV_GENE_RELATIONSHIP", "SV_GENE_EFFECT",
+                "SV_FUNCTIONAL_CONTEXT", "BREAKPOINT_DISTANCE_TO_GENE_BP",
+                "PANEL_STATUS", "MITOCARTA", "CALL_SUPPORT", "POPULATION_STATUS",
+                "GENE_MOI_SET", "GENE_INHERITANCE_CLASS",
+                "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL",
+                "LONGPHASE_GT", "LONGPHASE_PS", "LONGPHASE_PHASED")
+        result.append({name: row.get(name, ".") for name in keep})
+    return result
+
+
+def main():
+    import argparse
+    import csv
+    import gzip
+    from pathlib import Path
+    from build_integrated_sv_gene_tsv import read_tsv
+
+    parser = argparse.ArgumentParser(description="Describe SV gene effects without ranking.")
+    parser.add_argument("--input", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--tolerance", type=int, default=10000)
+    args = parser.parse_args()
+    rows = evidence_rows(read_tsv(args.input), args.tolerance)
+    fields = list(rows[0]) if rows else list(evidence_rows([{}], args.tolerance)[0])
+    path = Path(args.output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "wt", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fields, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()

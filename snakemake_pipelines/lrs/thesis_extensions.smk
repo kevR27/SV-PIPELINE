@@ -135,7 +135,7 @@ if not BAM_FREE_DOWNSTREAM:
 
 rule summarize_large_sv_depth:
     input:
-        candidates=rules.build_final_candidate_tables.output.sv,
+        candidates=rules.sv_gene_effects.output.tsv,
         coverage=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
         script=SCRIPTS + "/summarize_large_sv_depth.py"
     output:
@@ -161,7 +161,7 @@ rule summarize_large_sv_depth:
 
 rule build_large_sv_gene_context:
     input:
-        candidates=rules.build_final_candidate_tables.output.sv,
+        candidates=rules.sv_gene_effects.output.tsv,
         depth=rules.summarize_large_sv_depth.output.summary,
         gene_bed=GENE_BED_EXT,
         script=SCRIPTS + "/build_large_sv_gene_context.py"
@@ -251,7 +251,7 @@ rule build_snv_sv_candidates:
     input:
         vep=rules.vep_small_variants.output.txt,
         phased=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
-        sv=rules.build_final_candidate_tables.output.sv,
+        sv=rules.sv_gene_effects.output.tsv,
         script=SCRIPTS + "/build_snv_sv_candidates.py"
     output:
         tsv=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv"

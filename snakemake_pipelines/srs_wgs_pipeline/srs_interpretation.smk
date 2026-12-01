@@ -79,7 +79,7 @@ rule srs_build_final_candidate_tables:
 # It complements CNVpytor and never changes the integrated discovery VCF.
 rule srs_large_sv_depth:
     input:
-        sv=rules.srs_build_final_candidate_tables.output.sv,
+        sv=rules.sv_gene_effects.output.tsv,
         bins=rules.mosdepth_coverage.output.regions,
         script=SCRIPTS + "/summarize_large_sv_depth.py"
     output:
@@ -102,7 +102,7 @@ rule srs_large_sv_depth:
 
 rule srs_large_sv_gene_context:
     input:
-        sv=rules.srs_build_final_candidate_tables.output.sv,
+        sv=rules.sv_gene_effects.output.tsv,
         depth=rules.srs_large_sv_depth.output.summary,
         gene_bed=GENE_BED,
         script=SCRIPTS + "/build_large_sv_gene_context.py"
@@ -180,7 +180,7 @@ rule srs_snv_sv_candidates:
     input:
         vep=rules.vep_small_variants.output.tsv,
         phased=rules.whatshap_phasing.output.phased,
-        sv=rules.srs_build_final_candidate_tables.output.sv,
+        sv=rules.sv_gene_effects.output.tsv,
         script=SCRIPTS + "/build_snv_sv_candidates.py"
     output:
         tsv=SRS_FINAL_DIR + "{sample}_snv_sv_candidates.tsv"

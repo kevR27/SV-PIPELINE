@@ -91,11 +91,31 @@ def results_evidence(wc):
     return PATH + f"{wc.sample}/gene_discovery/{wc.sample}_integrated_SV_gene_analysis.final.tsv.gz"
 
 
+rule sv_gene_effects:
+    input:
+        evidence=results_evidence,
+        script=SCRIPTS + "/sv_gene_effects.py",
+        geometry=SCRIPTS + "/sv_gene_relationship.py",
+        checks=SCRIPTS + "/sv_review.py",
+        disease=SCRIPTS + "/ranking_common.py"
+    output:
+        tsv=temp(PATH + "{sample}/gene_discovery/final/{sample}_gene_effects.tsv.gz")
+    params:
+        tolerance=config.get("srs_event_breakpoint_gene_tolerance", 10000) if MASTER_REVIEW_PLATFORM == "srs" else config.get("sv_gene_breakpoint_tolerance", 10000)
+    conda:
+        CONDAENV + "plots.yaml"
+    shell:
+        """
+        python {input.script:q} --input {input.evidence:q} --tolerance {params.tolerance} --output {output.tsv:q}
+        test -s {output.tsv:q}
+        """
+
+
 rule build_results:
     input:
         rank=rules.sv_review_validation.output.tsv,
         evidence=results_evidence,
-        gene_effects=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.pre_depth.tsv",
+        gene_effects=rules.sv_gene_effects.output.tsv,
         depth=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
         pairs=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv",
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",

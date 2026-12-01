@@ -73,3 +73,7 @@ another gene's phenotype score. This is linear-coordinate context only, not a
 validated circular-mtDNA SV or heteroplasmy analysis. Native mtDNA calls remain.
 
 The results separate `QUALITY_CHECK`, `CLASSIFICATION_CHECK`, `POPULATION_CHECK` and `GENE_DISEASE_CHECK`. A dot means no issue was recorded, not that a variant was validated. Technical quality, classification consistency, population frequency and disease relevance are different questions. A missing single length for a breakend is normal and is not a quality warning. Newly added mtDNA gene rows inherit only agreed event-level evidence, not transcript effects, inheritance or gene phenotype scores. A measured numeric zero is kept. The shared depth support check now lives in `sv_review.py`, so the new results no longer import the old depth ranking module.
+
+## Gene effects without ranking
+
+`sv_gene_effects.py` describes the affected gene, the SV's geometry, inheritance and phase context. The same function now serves depth, large-SV gene context and SNV–SV pair analysis in both workflows. The temporary `<sample>_gene_effects.tsv.gz` replaces the dependency on old ranked candidate tables in these rules. The old candidate-table and ranking rules still exist for older plots and reports; their removal is not complete.

@@ -18,6 +18,7 @@ from sv_gene_effects import (
     get_analysis_group,
     get_functional_context,
     get_sv_gene_effect,
+    relationship_to_effect,
     number,
 )
 
@@ -86,64 +87,6 @@ def size_group(size: float | None, svtype: str) -> str:
         return "1MB_TO_10MB"
     return "GE_10MB"
 
-
-def relationship_to_effect(relationship: str, svtype: str) -> str:
-    """Convert compact event relationship to the legacy readable effect label.
-
-    The compact postprocess table intentionally no longer retains
-    ANNOTSV_GENE_ROWS_JSON. rank_sv_gene_events.py has already converted that
-    geometry into SV_GENE_RELATIONSHIP, which is the authoritative downstream
-    field. These labels preserve compatibility with the existing thesis tables
-    and R plots without reconstructing gene geometry from deleted JSON.
-    """
-    relationship = str(relationship or "").upper()
-    svtype = str(svtype or "").upper()
-
-    if relationship == "WHOLE_GENE_DOSAGE_CONTEXT":
-        if svtype == "DEL":
-            return "WHOLE_GENE_DELETION"
-        if svtype == "DUP":
-            return "WHOLE_GENE_DUPLICATION"
-        return "WHOLE_GENE_DOSAGE_CONTEXT"
-
-    if relationship == "PARTIAL_GENE_OVERLAP":
-        if svtype == "DEL":
-            return "PARTIAL_GENE_DELETION"
-        if svtype == "DUP":
-            return "PARTIAL_GENE_DUPLICATION"
-        return "PARTIAL_GENE_OVERLAP"
-
-    if relationship == "INSERTION_WITHIN_TRANSCRIPT":
-        return "INSERTION_IN_TRANSCRIPT"
-    if relationship == "INSERTION_PROXIMAL_TO_GENE":
-        return "INSERTION_NEAR_GENE"
-
-    if relationship == "BREAKPOINT_WITHIN_TRANSCRIPT":
-        prefix = "INVERSION" if svtype == "INV" else "BREAKEND"
-        return f"{prefix}_BREAKPOINT_IN_TRANSCRIPT"
-
-    if relationship == "BREAKPOINT_PROXIMAL_TO_GENE":
-        prefix = "INVERSION" if svtype == "INV" else "BREAKEND"
-        return f"{prefix}_BREAKPOINT_NEAR_GENE"
-
-    if relationship == "INVERSION_SPANS_INTACT_GENE":
-        return "GENE_FULLY_SPANNED_BY_INVERSION"
-
-    if relationship == "INTERVAL_CONTEXT_ONLY":
-        return (
-            "INVERSION_INTERVAL_CONTEXT_ONLY"
-            if svtype == "INV"
-            else "BREAKEND_INTERVAL_CONTEXT_ONLY"
-        )
-
-    if relationship == "GENE_PROXIMAL_INTERVAL":
-        if svtype == "DEL":
-            return "DELETION_NEAR_GENE"
-        if svtype == "DUP":
-            return "DUPLICATION_NEAR_GENE"
-        return f"{svtype or 'SV'}_NEAR_GENE"
-
-    return relationship if relationship not in MISSING else "GENE_EFFECT_UNRESOLVED"
 
 
 def compact_gene_category(row: pd.Series) -> str:
