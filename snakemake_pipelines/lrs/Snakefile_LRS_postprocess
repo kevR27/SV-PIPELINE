@@ -229,10 +229,6 @@ GENOMISER_BENCHMARK_TARGETS = expand(
 )
 GENOMISER_COMPARISON_TARGETS = expand(PATH + "{sample}/benchmark/{sample}.ranking_comparison.json", sample=POSTPROCESS_SAMPLES)
 BENCHMARK_REVIEW_TARGETS = expand(PATH + "{sample}/benchmark/{sample}.benchmark_review.tsv", sample=POSTPROCESS_SAMPLES)
-STABILITY_TARGETS = (
-    expand(PATH + "{sample}/ranking_stability/stability_manifest.json", sample=POSTPROCESS_SAMPLES)
-    if config.get("ranking_stability_enabled", True) else []
-)
 
 MASTER_REVIEW_SAMPLES = POSTPROCESS_SAMPLES
 MASTER_REVIEW_PLATFORM = "lrs"
@@ -247,7 +243,6 @@ rule all:
         GENOMISER_TARGETS,
         GENOMISER_BENCHMARK_TARGETS,
         GENOMISER_COMPARISON_TARGETS,
-        STABILITY_TARGETS,
         BENCHMARK_REVIEW_TARGETS,
         MASTER_INTERPRETATION_TARGETS,
         expand(
@@ -734,7 +729,6 @@ THESIS_PLOT_QC_SAMPLES = [
 rule all_thesis_plots:
     input:
         GENOMISER_TARGETS,
-        STABILITY_TARGETS,
         BENCHMARK_REVIEW_TARGETS,
         expand(
             PATH + "{sample}/plots/15_downstream_filtering/.filter_plots.done",
@@ -791,7 +785,5 @@ GENOMISER_CUSTOM_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_can
 include: "../common/benchmark_genomiser.smk"
 
 include: "../common/compare_genomiser_rankings.smk"
-RANKING_STABILITY_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv"
-include: "../common/ranking_stability.smk"
 BENCHMARK_REVIEW_SAMPLES = POSTPROCESS_SAMPLES
 include: "../common/benchmark_review.smk"

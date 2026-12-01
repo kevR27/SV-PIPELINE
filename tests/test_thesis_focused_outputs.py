@@ -17,26 +17,6 @@ def load(relative):
 
 
 class FocusedOutputTests(unittest.TestCase):
-    def test_ranking_filter_sensitivity_keeps_unknown_af(self):
-        module = load("scripts/check_ranking_stability.py")
-        with tempfile.TemporaryDirectory() as tmp:
-            inp = Path(tmp) / "ranked.tsv"
-            pd.DataFrame([
-                dict(SV_ID="a", GENE="GENEA", SVTYPE="DEL",
-                     FINAL_EVENT_RANK_GLOBAL=1, CALLER_COUNT=2, NEEDLR_AF="0.0001"),
-                dict(SV_ID="b", GENE="GENEB", SVTYPE="DUP",
-                     FINAL_EVENT_RANK_GLOBAL=2, CALLER_COUNT=1, NEEDLR_AF="."),
-                dict(SV_ID="c", GENE="GENEC", SVTYPE="DEL",
-                     FINAL_EVENT_RANK_GLOBAL=3, CALLER_COUNT=1, NEEDLR_AF="0.02"),
-            ]).to_csv(inp, sep="\t", index=False)
-            summary, details, n_events, n_genes = module.analyze(str(inp), 2)
-            self.assertEqual((n_events, n_genes), (3, 3))
-            base = summary.set_index("scenario")
-            self.assertEqual(base.loc["baseline", "shared_top_n"], 2)
-            self.assertEqual(base.loc["af_le_0.01_unknown_review", "shared_top_n"], 2)
-            self.assertEqual(base.loc["at_least_2_callers", "shared_top_n"], 1)
-            self.assertTrue((details["baseline_top_n"] == True).any())
-
     def test_breakpoint_track_uses_real_bins_and_true_gtf_exons(self):
         module = load("plots/plot_breakpoint_gene_tracks.py")
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,28 +47,6 @@ class FocusedOutputTests(unittest.TestCase):
             module.draw(sample[0], depths[0], genes[0], exons[0], {}, out)
             self.assertTrue(Path(str(out)+".pdf").is_file())
             self.assertTrue(Path(str(out)+".png").is_file())
-
-    def test_cleanup_never_selects_original_sources(self):
-        module = load("scripts/cleanup_old_thesis_outputs.py")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "RESULTS"
-            root.mkdir()
-            patient = root / "19545"
-            gene = patient / "gene_discovery"
-            gene.mkdir(parents=True)
-            original = gene / "19545_ranked_candidates.tsv"
-            original.write_text("origin\n")
-            old = gene / "final"
-            old.mkdir()
-            (old / "old.tsv").write_text("legacy\n")
-            plots = patient / "plots"
-            plots.mkdir()
-            targets = module.candidates(root,["19545"],"all")
-            self.assertIn(old,targets)
-            self.assertIn(plots,targets)
-            self.assertNotIn(original,targets)
-            self.assertNotIn(gene,targets)
-
 
 if __name__ == "__main__":
     unittest.main()

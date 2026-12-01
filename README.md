@@ -322,7 +322,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | **scripts/run_melt_single.py** | Runs one MELT transposon family with a predictable output path.. |
 | **scripts/benchmark_candidates.py** | Checks whether expected positive-control candidates were recovered.. |
 | **scripts/benchmark_candidate_ranking.py** | Measures the rank of known variants or genes in a predefined truth set.. |
-| **scripts/parse_vcf_to_tsv.py** | Standalone optional VCF-to-TSV inspection tool, not a Snakemake rule.. |
 
 ## 7. Plotting scripts
 
@@ -376,16 +375,13 @@ The **r_plots/** folder contains complementary R figures:
 | **r_plots/plot_xci.R** | XCI methylation and skew figures. |
 | **r_plots/theme_thesis.R** | Shared figure styling. |
 
-## Benchmark review and ranking stability
+## Benchmark review
 
 LRS and SRS analysis create a per-sample `benchmark/<sample>.benchmark_review.tsv`
-and JSON provenance file. These index **three distinct evaluations**:
-(1) descriptive custom-versus-Genomiser rank agreement, (2) fixed-rank
-AF/caller eligibility sensitivity in `ranking_stability/`, and
-(3) a confirmed-truth benchmark only if independently curated truth records
-were supplied. Missing truth is marked `NOT_CONFIGURED`; it is not a
-negative diagnostic result. Ranking stability does not recompute clinical
-scores and is not itself diagnostic accuracy.
+and JSON provenance file. These distinguish descriptive custom-versus-Genomiser
+rank agreement from confirmed-truth benchmarking, which is performed only when
+independently curated truth records are supplied. Missing truth is marked
+`NOT_CONFIGURED`; rank agreement is not diagnostic accuracy.
 
 Transcript-specific SV consequences rely on VEP/AnnotSV and a matching GRCh38
 transcript reference; expression disruption is not claimed without RNA data.
