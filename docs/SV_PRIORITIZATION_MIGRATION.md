@@ -72,7 +72,7 @@ a migration-only test, not yet the final integrated biological evidence table.
 - Exact original VCF ID is preferred; a coordinate fallback requires unique
   master and native identities and is not used for breakends.
 - FILTER/QUAL and gene geometry are displayed. Population AF, read/caller
-  support, inheritance, VEP, Monarch and MitoCarta must be incorporated in the
+  support, inheritance, VEP and MitoCarta must be incorporated in the
   final evidence integration and technical review; do not use this compact
   validation output for clinical conclusions or discard other source evidence.
 
@@ -82,3 +82,17 @@ Then the new order replaces existing custom rankings in one authoritative
 integrated table, obsolete rules are removed, and independently confirmed
 SVs are benchmarked. Do not equate annotation coverage or sort order with
 diagnostic accuracy.
+
+## Stage 3: Monarch as annotation only
+
+The same validation table now contains direct human gene–HPO associations
+from the configured local Monarch KG, including exact patient HPO matches,
+core HON HPO matches and the explicitly reported HP:0000648 optic atrophy
+association. Sources and predicates accompany matched HPO terms. These are
+reported associations, not proof of causation. An absent edge is not proof
+that a gene is unrelated to HON. Ambiguous HGNC synonyms remain unresolved;
+exact symbols take precedence and one HGNC ID may map to multiple queried
+symbols without losing rows. Explicitly negated edges are not treated as
+positive associations. Monarch annotations are attached after sorting and
+never affect the SV review rank. The legacy CLI remains callable until the
+complete interpretation migration is verified.

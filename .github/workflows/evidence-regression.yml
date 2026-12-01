@@ -1,6 +1,8 @@
 name: SV evidence regression
 # Optional development checks; patient analysis does not run this workflow.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -43,6 +45,8 @@ jobs:
           snakemake -s Snakefile --list-rules --config input_root=/tmp sample_ids=11446 > /tmp/saved_lrs_rules.txt
           grep -qx 'finalize_candidate_ranking' /tmp/saved_lrs_rules.txt
           grep -qx 'genomiser_genome' /tmp/saved_lrs_rules.txt
+          grep -qx 'annotsv_phenotype_validation' /tmp/saved_lrs_rules.txt
+          grep -qx 'sv_review_validation' /tmp/saved_lrs_rules.txt
           grep -qx 'all_saved_thesis_plots' /tmp/saved_lrs_rules.txt
           if grep -Eq '^(binned_read_depth|samplot_candidate_breakpoints)$' /tmp/saved_lrs_rules.txt; then
             echo "Unexpected BAM-dependent rule registered"

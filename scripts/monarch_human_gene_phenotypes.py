@@ -1,205 +1,202 @@
 #!/usr/bin/env python3
+"""Retrieve reported human gene–phenotype associations from a local Monarch KG.
+
+This module supplies annotations only. Exact HGNC symbols take precedence
+over synonyms; ambiguous mappings are never resolved by arbitrary ordering.
+Only direct HGNC-to-HPO gene/phenotype edges are used; no model-organism
+traversal or semantic similarity calculation is performed.
 """
-Retrieve human gene -> phenotype associations from a local Monarch KG
-(KGX TSV) dump instead of the live API.
-
-Manual download/setup steps are in README.md: Manual Monarch KG setup.
-This analysis only reads the configured local nodes and edges TSV files.
-
-Design mirrors the API version:
-- input is a list of human gene symbols;
-- resolve each symbol to an HGNC id via the nodes file (id or symbol match);
-- keep only biolink:GeneToPhenotypicFeatureAssociation edges whose
-  subject is HGNC:... and whose object is HP:...;
-- do NOT traverse orthologs/model organisms;
-- record whether an association matches a core optic-neuropathy HPO seed or a
-  lower-weight mitochondrial/syndromic context seed supplied in the input file.
-"""
-
 import argparse
+from collections import defaultdict
 import csv
+import re
 import sys
 
 csv.field_size_limit(sys.maxsize)
-
-parser = argparse.ArgumentParser()
-parser.add_argument("--genes", required=True)
-parser.add_argument("--hpo-anchors", required=True)
-parser.add_argument("--nodes", required=True, help="monarch-kg_nodes.tsv")
-parser.add_argument("--edges", required=True, help="monarch-kg_edges.tsv")
-parser.add_argument("--output", required=True)
-args = parser.parse_args()
+FIELDS = [
+    "gene_symbol", "hgnc_id", "hpo_id", "hpo_label", "association_category",
+    "association_predicate", "source", "human_association", "hon_seed_role",
+    "optic_neuropathy_anchor", "mitochondrial_syndromic_context",
+    "gene_mapping_method",
+]
+SUMMARY_FIELDS = [
+    "MONARCH_HUMAN_HPO_STATUS", "MONARCH_HGNC_ID",
+    "MONARCH_GENE_MAPPING_METHOD", "MONARCH_HPO_IDS",
+    "MONARCH_CORE_HON_HPO_IDS", "MONARCH_PATIENT_HPO_IDS",
+    "MONARCH_OPTIC_ATROPHY_ASSOCIATION", "MONARCH_MATCHED_HPO_EVIDENCE",
+]
 
 
 def load_genes(path):
-    genes = []
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            x = line.strip()
-            if x and not x.startswith("#"):
-                genes.append(x)
-    return sorted(set(genes))
+    with open(path, encoding="utf-8") as handle:
+        return sorted({line.strip().upper() for line in handle
+                       if line.strip() and not line.startswith("#")})
 
 
 def load_anchors(path):
     anchors = {}
-    with open(path, encoding="utf-8") as fh:
-        for row in csv.DictReader(fh, delimiter="\t"):
-            hpo_id = str(row.get("hpo_id", "")).strip()
-            if not hpo_id.startswith("HP:"):
+    with open(path, encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle, delimiter="\t"):
+            hpo = str(row.get("hpo_id", "")).strip()
+            if not re.fullmatch(r"HP:\d{7}", hpo):
                 continue
-            role = str(row.get("hon_seed_role", "") or "").upper()
-            anchors[hpo_id] = {
-                "label": row.get("hpo_label", ""),
-                "role": (
-                    "MITO_SYNDROMIC_CONTEXT"
-                    if "MITO_SYNDROMIC_CONTEXT" in role
-                    else "CORE_OCULAR_HON"
-                ),
-            }
+            role = str(row.get("hon_seed_role") or "").strip().upper()
+            # Preserve the historical unlabelled-seed convention, but do
+            # not convert an explicitly non-core role into a core HON term.
+            anchors[hpo] = {"role": role or "CORE_OCULAR_HON",
+                            "label": row.get("hpo_label", "")}
     return anchors
 
 
-def build_hgnc_lookup(nodes_path):
-    """Map gene symbol (upper) -> HGNC id, and HGNC id -> label."""
-    symbol_to_hgnc = {}
-    hgnc_label = {}
-    with open(nodes_path, encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
+def collect_associations(genes, anchors, nodes_path, edges_path):
+    genes = sorted({str(g).strip().upper() for g in genes
+                    if str(g).strip() not in {"", "."}})
+    query = set(genes)
+    exact, aliases = defaultdict(set), defaultdict(set)
+    hpo_labels = {}
+    with open(nodes_path, encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if not {"id", "name"}.issubset(reader.fieldnames or []):
+            raise ValueError("Monarch node file requires id and name columns")
         for row in reader:
             ident = row.get("id", "")
-            if not ident.startswith("HGNC:"):
+            if ident.startswith("HGNC:"):
+                names = {str(row.get(k) or "").strip().upper()
+                         for k in ("symbol", "name")}
+                for name in names & query:
+                    exact[name].add(ident)
+                for alias in str(row.get("synonym") or "").split("|"):
+                    alias = alias.strip().upper()
+                    if alias in query:
+                        aliases[alias].add(ident)
+            elif ident.startswith("HP:"):
+                hpo_labels[ident] = row.get("name", "")
+
+    mapping, methods, by_hgnc = {}, {}, defaultdict(set)
+    for gene in genes:
+        ids = exact[gene] or aliases[gene]
+        if len(ids) == 1:
+            ident = next(iter(ids))
+            mapping[gene] = ident
+            methods[gene] = "EXACT_SYMBOL" if exact[gene] else "UNIQUE_SYNONYM"
+            by_hgnc[ident].add(gene)
+        elif ids:
+            methods[gene] = "AMBIGUOUS_HGNC_MAPPING"
+        else:
+            methods[gene] = "NO_HGNC_MAPPING"
+
+    rows, seen, found = [], set(), set()
+    with open(edges_path, encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if not {"subject", "object", "category", "predicate"}.issubset(reader.fieldnames or []):
+            raise ValueError("Monarch edge file lacks required association columns")
+        for edge in reader:
+            category = edge.get("category") or ""
+            subject, obj = edge.get("subject", ""), edge.get("object", "")
+            predicate = edge.get("predicate") or ""
+            if ("GeneToPhenotypicFeatureAssociation" not in category
+                    or subject not in by_hgnc or not re.fullmatch(r"HP:\d{7}", obj)):
                 continue
-            label = row.get("name") or row.get("symbol") or ""
-            hgnc_label[ident] = label
-            if label:
-                symbol_to_hgnc.setdefault(label.upper(), ident)
-            # Also index any pipe-separated synonyms, if present.
-            synonym_field = row.get("synonym", "")
-            if synonym_field:
-                for syn in synonym_field.split("|"):
-                    syn = syn.strip()
-                    if syn:
-                        symbol_to_hgnc.setdefault(syn.upper(), ident)
-    return symbol_to_hgnc, hgnc_label
+            if (str(edge.get("negated") or "").strip().lower() in {"true", "1", "yes"}
+                    or predicate.lower().split(":")[-1] in {"has_no_phenotype", "lacks_phenotype"}):
+                continue
+            role = anchors.get(obj, {}).get("role", ".")
+            for gene in sorted(by_hgnc[subject]):
+                row = {
+                    "gene_symbol": gene, "hgnc_id": subject,
+                    "hpo_id": obj, "hpo_label": hpo_labels.get(obj, ""),
+                    "association_category": category,
+                    "association_predicate": predicate,
+                    "source": edge.get("primary_knowledge_source", ""),
+                    "human_association": "YES", "hon_seed_role": role,
+                    "optic_neuropathy_anchor": "1" if role == "CORE_OCULAR_HON" else "0",
+                    "mitochondrial_syndromic_context": "1" if role == "MITO_SYNDROMIC_CONTEXT" else "0",
+                    "gene_mapping_method": methods[gene],
+                }
+                key = tuple(row[k] for k in FIELDS)
+                if key not in seen:
+                    seen.add(key)
+                    rows.append(row)
+                    found.add(gene)
 
-
-def build_hpo_label_lookup(nodes_path):
-    hpo_label = {}
-    with open(nodes_path, encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        for row in reader:
-            ident = row.get("id", "")
-            if ident.startswith("HP:"):
-                hpo_label[ident] = row.get("name", "")
-    return hpo_label
-
-
-print("Loading nodes...", file=sys.stderr)
-symbol_to_hgnc, hgnc_label = build_hgnc_lookup(args.nodes)
-hpo_label_lookup = build_hpo_label_lookup(args.nodes)
-
-anchors = load_anchors(args.hpo_anchors)
-genes = load_genes(args.genes)
-
-hgnc_to_symbol = {}
-unmapped = set(genes)
-for symbol in genes:
-    hgnc = symbol_to_hgnc.get(symbol.upper())
-    if hgnc:
-        hgnc_to_symbol[hgnc] = symbol
-        unmapped.discard(symbol)
-
-print(f"Resolved {len(hgnc_to_symbol)}/{len(genes)} genes to HGNC ids.", file=sys.stderr)
-
-rows = []
-found_for_hgnc = set()
-
-print("Scanning edges...", file=sys.stderr)
-with open(args.edges, encoding="utf-8") as fh:
-    reader = csv.DictReader(fh, delimiter="\t")
-    for edge in reader:
-        category = edge.get("category", "")
-        if "GeneToPhenotypicFeatureAssociation" not in category:
+    for gene in genes:
+        if gene in found:
             continue
+        row = dict.fromkeys(FIELDS, "")
+        row.update(gene_symbol=gene, hgnc_id=mapping.get(gene, ""),
+                   human_association=("NO_HPO_ASSOCIATION" if gene in mapping
+                                      else methods[gene]),
+                   hon_seed_role=".", optic_neuropathy_anchor="0",
+                   mitochondrial_syndromic_context="0",
+                   gene_mapping_method=methods[gene])
+        rows.append(row)
+    return rows
 
-        subject = edge.get("subject", "")
-        if subject not in hgnc_to_symbol:
-            continue
 
-        obj = edge.get("object", "")
-        if not obj.startswith("HP:"):
-            continue
+def summarize_associations(rows, patient_hpo):
+    """Report exact annotations without creating another phenotype score."""
+    by_gene = defaultdict(list)
+    for row in rows:
+        by_gene[row["gene_symbol"]].append(row)
+    patient_hpo = set(patient_hpo)
+    summary = {}
+    for gene, evidence in by_gene.items():
+        associations = [r for r in evidence if r["human_association"] == "YES"]
+        identifiers = {r["hpo_id"] for r in associations}
+        core = {r["hpo_id"] for r in associations if r["hon_seed_role"] == "CORE_OCULAR_HON"}
+        observed = identifiers & patient_hpo
+        matched = core | observed
+        def joined(values):
+            return ";".join(sorted(values)) or "."
+        evaluated = bool(evidence[0]["hgnc_id"])
+        summary[gene] = {
+            "MONARCH_HUMAN_HPO_STATUS": ("DIRECT_ASSOCIATIONS_REPORTED" if associations
+                                         else evidence[0]["human_association"]),
+            "MONARCH_HGNC_ID": evidence[0]["hgnc_id"] or ".",
+            "MONARCH_GENE_MAPPING_METHOD": evidence[0]["gene_mapping_method"],
+            "MONARCH_HPO_IDS": joined(identifiers),
+            "MONARCH_CORE_HON_HPO_IDS": joined(core),
+            "MONARCH_PATIENT_HPO_IDS": joined(observed),
+            "MONARCH_OPTIC_ATROPHY_ASSOCIATION": (
+                "EXACT_HP_0000648_REPORTED" if "HP:0000648" in identifiers
+                else "NOT_REPORTED" if evaluated else "NOT_EVALUABLE"),
+            "MONARCH_MATCHED_HPO_EVIDENCE": joined({
+                "|".join([r["hpo_id"], r["hpo_label"] or ".",
+                          r["source"] or ".", r["association_predicate"] or "."])
+                for r in associations if r["hpo_id"] in matched}),
+        }
+    return summary
 
-        symbol = hgnc_to_symbol[subject]
-        found_for_hgnc.add(subject)
-        rows.append({
-            "gene_symbol": symbol,
-            "hgnc_id": subject,
-            "hpo_id": obj,
-            "hpo_label": hpo_label_lookup.get(obj, ""),
-            "association_category": category,
-            "association_predicate": edge.get("predicate", ""),
-            "source": edge.get("primary_knowledge_source", ""),
-            "human_association": "YES",
-            "hon_seed_role": anchors[obj]["role"] if obj in anchors else ".",
-            "optic_neuropathy_anchor": (
-                "1"
-                if obj in anchors
-                and anchors[obj]["role"] == "CORE_OCULAR_HON"
-                else "0"
-            ),
-            "mitochondrial_syndromic_context": (
-                "1"
-                if obj in anchors
-                and anchors[obj]["role"] == "MITO_SYNDROMIC_CONTEXT"
-                else "0"
-            ),
-        })
 
-# Genes with no HGNC mapping at all.
-for symbol in sorted(unmapped):
-    rows.append({
-        "gene_symbol": symbol,
-        "hgnc_id": "",
-        "hpo_id": "",
-        "hpo_label": "",
-        "association_category": "",
-        "association_predicate": "",
-        "source": "",
-        "human_association": "NO_HGNC_MAPPING",
-        "hon_seed_role": ".",
-        "optic_neuropathy_anchor": "0",
-        "mitochondrial_syndromic_context": "0",
-    })
+def annotate_ranked_rows(rows, summary):
+    """Attach annotations after ranking; never sort or alter a rank."""
+    for row in rows:
+        gene = row["GENE"]
+        fallback = dict.fromkeys(SUMMARY_FIELDS, ".")
+        fallback["MONARCH_HUMAN_HPO_STATUS"] = (
+            "NO_GENE" if gene == "." else "NOT_IN_MONARCH_QUERY")
+        fallback["MONARCH_OPTIC_ATROPHY_ASSOCIATION"] = "NOT_EVALUABLE"
+        row.update(summary.get(gene, fallback))
+    return rows
 
-# Genes that mapped to HGNC but had zero HPO edges.
-for hgnc, symbol in hgnc_to_symbol.items():
-    if hgnc not in found_for_hgnc:
-        rows.append({
-            "gene_symbol": symbol,
-            "hgnc_id": hgnc,
-            "hpo_id": "",
-            "hpo_label": "",
-            "association_category": "",
-            "association_predicate": "",
-            "source": "",
-            "human_association": "NO_HPO_ASSOCIATION",
-            "hon_seed_role": ".",
-            "optic_neuropathy_anchor": "0",
-            "mitochondrial_syndromic_context": "0",
-        })
 
-fields = [
-    "gene_symbol", "hgnc_id", "hpo_id", "hpo_label",
-    "association_category", "association_predicate", "source",
-    "human_association", "hon_seed_role", "optic_neuropathy_anchor",
-    "mitochondrial_syndromic_context"
-]
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--genes", required=True)
+    parser.add_argument("--hpo-anchors", required=True)
+    parser.add_argument("--nodes", required=True)
+    parser.add_argument("--edges", required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    genes = load_genes(args.genes)
+    rows = collect_associations(genes, load_anchors(args.hpo_anchors),
+                                args.nodes, args.edges)
+    with open(args.output, "w", newline="", encoding="utf-8") as out:
+        writer = csv.DictWriter(out, fieldnames=FIELDS, delimiter="\t")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Monarch: {len(genes)} queried genes; {len(rows)} annotation rows", file=sys.stderr)
 
-with open(args.output, "w", newline="", encoding="utf-8") as out:
-    writer = csv.DictWriter(out, fieldnames=fields, delimiter="\t")
-    writer.writeheader()
-    writer.writerows(rows)
 
-print(f"Wrote {len(rows)} rows to {args.output}", file=sys.stderr)
+if __name__ == "__main__":
+    main()

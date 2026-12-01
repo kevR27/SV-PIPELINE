@@ -18,7 +18,11 @@ import os
 from pathlib import Path
 import tempfile
 
-from annotsv_patient_phenotype import phenotype_score, SCORE
+from annotsv_patient_phenotype import phenotype_score, positive_hpo, SCORE
+from monarch_human_gene_phenotypes import (
+    annotate_ranked_rows, collect_associations, load_anchors,
+    summarize_associations, SUMMARY_FIELDS,
+)
 from build_integrated_sv_gene_tsv import (
     acmg_class_label, as_int, coord_tuple_from_annotsv, first,
     genes_from_annot, normalize_svtype, read_tsv, read_vcf,
@@ -209,6 +213,7 @@ FIELDS = [
     "SV_GENE_RELATIONSHIP", "ANNOTSV_CNV_CLASS", "ANNOTSV_CNV_CLASS_STATUS",
     "EXOMISER_GENE_PHENO_SCORE", "EXOMISER_GENE_PHENO_STATUS",
     "OMIM_MORBID", "LOEUF_BIN", "ANNOTSV_MATCH_STATUS", "FILTER", "QUAL",
+    *SUMMARY_FIELDS,
 ]
 
 
@@ -217,6 +222,11 @@ def main():
     parser.add_argument("--vcf", required=True)
     parser.add_argument("--annotsv", required=True)
     parser.add_argument("--breakpoint-tolerance", type=int, default=0)
+    parser.add_argument("--sample", required=True)
+    parser.add_argument("--phenopacket", required=True)
+    parser.add_argument("--monarch-nodes", required=True)
+    parser.add_argument("--monarch-edges", required=True)
+    parser.add_argument("--hon-hpo-seeds", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     master, _ = read_vcf(args.vcf)
@@ -225,6 +235,11 @@ def main():
         raise ValueError("SV ranking lost master events")
     if not any(r["EXOMISER_GENE_PHENO_STATUS"] == "EVALUATED" for r in result):
         raise ValueError("No master SV–gene pair has a valid native phenotype score; check annotation matching")
+    patient_hpo = positive_hpo(args.phenopacket, args.sample)
+    genes = {r["GENE"] for r in result if r["GENE"] != MISSING}
+    associations = collect_associations(genes, load_anchors(args.hon_hpo_seeds),
+                                        args.monarch_nodes, args.monarch_edges)
+    annotate_ranked_rows(result, summarize_associations(associations, patient_hpo))
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".sv-review-", dir=output.parent)
