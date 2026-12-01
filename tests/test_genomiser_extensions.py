@@ -19,6 +19,25 @@ from benchmark_genomiser import (chromosome, sequential_gene_ranks,
                                  sv_matches)
 
 
+class GenomiserCaddResourceTests(unittest.TestCase):
+    def test_cadd_java_properties_are_explicit(self):
+        args = SimpleNamespace(
+            java="java", memory_gb=32, jar="/software/exomiser-cli.jar",
+            data_dir="/data/exomiser", remm="/data/remm.tsv.gz",
+            genome_version="2512", phenotype_version="2512",
+            phenopacket="/data/phenopacket.json",
+            analysis="/config/genome_analysis_cadd.yml",
+            cadd_snv="/data/cadd/snvs.tsv.gz",
+            cadd_indel="/data/cadd/indels.tsv.gz",
+        )
+        cmd = build_java_command(
+            args, Path("/tmp/combined.vcf.gz"), Path("/tmp/options.yml")
+        )
+        self.assertIn("-Dexomiser.hg38.cadd-snv-path=/data/cadd/snvs.tsv.gz", cmd)
+        self.assertIn("-Dexomiser.hg38.cadd-in-del-path=/data/cadd/indels.tsv.gz", cmd)
+
+
+
 class PatientProfileTests(unittest.TestCase):
     def base(self):
         return {

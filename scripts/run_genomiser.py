@@ -121,7 +121,7 @@ def build_java_command(args, combined, options_file):
     java_command = [args.java, f"-Xmx{args.memory_gb}g"]
     if install_properties.is_file():
         java_command.append(f"-Dspring.config.location={install_properties}")
-    # Only the optional CADD comparison supplies these absolute GRCh38 paths.
+    # Supply explicit absolute GRCh38 paths when CADD is used.
     # Command-line system properties override commented application.properties
     # examples without editing the laboratory's baseline installation.
     if getattr(args, "cadd_snv", None):
