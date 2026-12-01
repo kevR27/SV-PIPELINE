@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_run_cache as cache
 import build_snv_sv_candidates as pairs
-import annotate_alphagenome_atlas as atlas
 
 
 class PipelineIOAuditTests(unittest.TestCase):
@@ -94,15 +93,6 @@ class PipelineIOAuditTests(unittest.TestCase):
             self.assertEqual(len(pairs.read_vep(str(path))), 3)
             focused = pairs.read_vep(str(path), {"OPA1"})
             self.assertEqual(focused["Uploaded_variation"].tolist(), ["1_102_A/G"])
-
-    def test_atlas_matches_single_base_vep_range(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "context.tsv"
-            path.write_text("#Uploaded_variation\tLocation\tAllele\tConsequence\tExtra\n"
-                            "v\t1:100-100\tG\tintron_variant\tUPLOADED_ALLELE=A/G;SYMBOL=OPA1\n")
-            row = {"CHROM": "chr1", "POS": 100, "REF": "A", "ALT": "G"}
-            atlas.add_vep_context([row], path)
-            self.assertEqual(row["VEP_CONTEXT_STATUS"], "EXACT_SNV_ALLELE_MATCH")
 
     def test_runner_and_source_output_contracts(self):
         lrs = (ROOT / "snakemake_pipelines/lrs/Snakefile_LRS_update").read_text()

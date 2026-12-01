@@ -64,10 +64,6 @@ config["postprocess_samples"] = selected
 config["path"] = str(result_root) + "/"
 config["bam_free_downstream"] = True
 config["xci_samples"] = []
-# AlphaGenome may be switched on separately in the full workflow, but this
-# archived-data reanalysis does not assume its cache or native model data.
-config["alphagenome_atlas_enabled"] = False
-config["alphagenome_native_plots_enabled"] = False
 
 print("[LRS archived downstream] input_root:", result_root)
 print("[LRS archived downstream] selected sample IDs:", ", ".join(selected))

@@ -294,7 +294,6 @@ include: "../common/master_interpretation.smk"
 
 rule all:
     input:
-        atlas=lambda wc: ATLAS_ANNOTATION_TARGETS,
         master_interpretation=MASTER_INTERPRETATION_TARGETS,
         preflight=[
             PATH + "reference_checks/srs_preflight.tsv",
@@ -1417,7 +1416,6 @@ rule all_thesis_plots:
         GENOMISER_TARGETS,
         expand(PATH + "{sample}/plots/.thesis_plots.done", sample=SAMPLES),
         expand(PATH + "{sample}/downstream_filtering/plots/.filter_plots.done", sample=SAMPLES),
-        atlas=lambda wc: ATLAS_OVERVIEW_TARGETS + ATLAS_NATIVE_TARGETS
 
 
 # Overview figures use the complete candidate table, not the filtered subset.
@@ -1553,12 +1551,6 @@ rule benchmark_sv_callset:
         test -s {output:q}/summary.json
         """
 
-# Same Atlas module as LRS, using original genome-wide DeepVariant alleles.
-ATLAS_SAMPLES = SAMPLES
-ATLAS_SMALL_VCF = PATH + "{sample}/snp_deepvariant/{sample}.vcf.gz"
-ATLAS_VEP_TSV = PATH + "{sample}/snp_deepvariant/{sample}.genomewide.vep.tsv.gz"
-ATLAS_SV_VCF = PATH + "{sample}/sv/integrated/{sample}_integrated_SV.vcf.gz"
-include: "../common/alphagenome_atlas.smk"
 
 # SRS-specific interpretation, without changes to the LRS Snakefiles.
 include: "../common/patient_profiles.smk"

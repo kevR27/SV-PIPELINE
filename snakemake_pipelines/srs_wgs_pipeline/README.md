@@ -16,7 +16,7 @@ For long-read sequencing, see the [main LRS and shared-script README](../../READ
 | **../../scripts/** | Shared Python/R helpers used by this Snakefile and the LRS workflow. |
 | **../../envs/** | Conda definitions for the tools. |
 | **../../plots/** and **../../r_plots/** | Figure and visualization scripts. |
-| **../common/** | Shared rules for allele assessment, Exomiser, AnnotSV audits and optional AlphaGenome analysis. |
+| **../common/** | Shared rules for allele assessment, AnnotSV checks and Genomiser. |
 
 Each Snakemake **rule** represents one analysis step. **input** lists required files, **output** lists created files, **shell** runs the tool, and **conda** selects its environment. Snakemake follows file dependencies; the rule order on the page is not the job execution order.
 

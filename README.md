@@ -58,7 +58,7 @@ This page explains the LRS workflow and the shared code. For Illumina-specific s
 | **snakemake_pipelines/lrs/xci_analysis.smk** | Chromosome-X phasing, methylation and XCI analysis. |
 | **snakemake_pipelines/srs_wgs_pipeline/** | Separate Illumina workflow and configuration. |
 | **snakemake_pipelines/lrs_downstream_reanalysis/** | Auto-discovered LRS downstream reanalysis from archived output files, without BAMs. |
-| **snakemake_pipelines/common/** | Rules shared by both workflows: allele assessment, AnnotSV auditing, Exomiser and optional AlphaGenome. |
+| **snakemake_pipelines/common/** | Rules shared by both workflows: allele assessment, AnnotSV checks and Genomiser. |
 | **scripts/** | Python and R scripts that read, filter, annotate and summarize the results. |
 | **plots/** and **r_plots/** | Scripts for figures, candidate review and visual summaries. |
 | **envs/** | Conda environment definitions for individual tools. |
@@ -194,7 +194,6 @@ analysis and additional filtering. See [the SRS run guide](snakemake_pipelines/s
 | **XCI analysis** | Chromosome-X phasing and methylation | Investigates X-inactivation skew where the required data and configuration exist. |
 | **MitoCarta, gnomAD-SV and gene-depth scripts** | Annotated candidate tables | Add mitochondrial gene context, population comparison and local depth evidence. |
 | **Breakpoint and thesis plotting scripts** | Candidate VCFs, depth bins and gene annotations | Show caller breakpoint positions, locus context and whole-genome summaries; not read-level validation. |
-| **Optional AlphaGenome module** | Small-variant VCF and configured AVI resource | Adds research-oriented predictions without changing variant calling or clinical classification. |
 
 **Main distinction:** a call supported by several callers is not automatically pathogenic. Frequencies that are absent or cannot be matched remain unknown; they must not be interpreted as zero. Repeat, mobile-element, depth, methylation and phase results add context but are not independent experimental confirmation.
 
@@ -294,7 +293,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | **scripts/integrate_depth_into_candidates.py** | Adds depth observations to SV–gene candidate tables.. |
 | **scripts/build_cohort_sv_recurrence.py** | Finds conservatively similar SVs across study samples.. |
 | **scripts/filter_sv_candidates_for_review.py** | Creates separate size, frequency and supporting-evidence review views.. |
-| **scripts/annotate_alphagenome_atlas.py** | Optional AlphaGenome offline variant-impact lookup and selected research plots.. |
 
 ### X-chromosome inactivation
 
