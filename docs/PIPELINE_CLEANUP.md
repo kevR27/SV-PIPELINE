@@ -60,3 +60,5 @@ still depend on the older gene/event annotations and ranks; these are not yet
 removed. Confirm the new table on real patient data before switching defaults.
 
 The sample ID is in the results filename, not a repeated column. The Genomiser gene and variant TSVs are joined in the patient results by gene, rank and inheritance model. Keep the native files for now because existing benchmark and plot rules still consume them. EVIDENCE_WARNINGS lists missing or conflicting evidence and threshold warnings, not pathogenicity conclusions.
+
+The separate custom patient-HPO similarity script and its SRS/LRS rules are removed. Native AnnotSV phenotype scoring is the new SV phenotype method. The older generic gene ranking and its supporting functions remain until the old plots and default targets are migrated. The Monarch disease reference is retained for its source and disease-level annotations.

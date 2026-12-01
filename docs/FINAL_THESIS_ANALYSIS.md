@@ -26,7 +26,6 @@ The new final folder contains:
 ├── <sample>_large_sv_depth.tsv
 ├── <sample>_large_sv_depth_bins.tsv
 ├── <sample>_large_sv_genes.tsv
-├── <sample>_hpo_semantic_similarity.tsv
 ├── <sample>_population_gene_effect.tsv
 ├── <sample>_population_gene_summary.tsv
 └── <sample>_snv_sv_candidates.tsv
@@ -194,13 +193,13 @@ larger than the number of selected SVs. The manifest records both
 `requested_top_n` and `selected_sv_rank`.
 
 
-## HON phenotype reference and semantic similarity
+## HON phenotype reference
 
 The workflow builds a cohort-level `hon_hpo_reference.tsv` from the local Monarch KG for all optic-neuropathy panel genes. It records HPO ID/name, HON relevance, associated disease and gene, an automated phenotype-breadth descriptor, MitoCarta pathway context, publication identifiers when supplied by Monarch, and KG source provenance.
 
 The automated ocular-versus-multisystem descriptor is a heuristic summary of available HPO annotations, not a clinical classification of the disease.
 
-If patient-specific HPO terms are configured, the pipeline calculates a Resnik best-match-average phenotype-to-gene similarity. Information content is estimated from the full human gene-HPO corpus in the local Monarch KG. If patient terms are absent, the output explicitly reports `PATIENT_HPO_NOT_AVAILABLE`; no similarity is inferred.
+The separate custom patient-HPO similarity calculation has been removed. The new SV ranking uses AnnotSV's native Exomiser phenotype score.
 
 This phenotype layer prioritizes the affected gene/disease relationship. It does not establish that a particular SV is pathogenic or mechanistically compatible.
 

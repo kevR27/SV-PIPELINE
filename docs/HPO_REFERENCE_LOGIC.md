@@ -74,10 +74,7 @@ evidence.
 
 ## Patient-specific HPO
 
-Patient-specific semantic similarity is optional until clinical HPO terms are
-available. If no patient HPO file is configured, the pipeline reports
-`PATIENT_HPO_NOT_AVAILABLE` and does not fabricate a patient-specific
-similarity score.
+The new SV ranking uses native AnnotSV phenotype scoring with the patient Phenopacket. The separate custom patient-HPO similarity rule has been removed. The generic legacy ranking remains in older workflows until those are migrated.
 
 ## Confirmed OA cohort fallback
 

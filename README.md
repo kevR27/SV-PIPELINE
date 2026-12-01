@@ -201,7 +201,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | --- | --- |
 | **scripts/rank_sv_gene_candidates.py** | Prioritizes genes from genome-wide SV discovery using HON phenotype and gene-disease evidence.. |
 | **scripts/build_hon_hpo_reference.py** | Builds an HON gene–disease–HPO reference from Monarch.. |
-| **scripts/hpo_semantic_similarity.py** | Compares patient HPO terms with gene-associated phenotypes.. |
 | **scripts/rank_sv_gene_events.py** | Ranks individual SV–gene relationships with the predicted variant effect.. |
 | **scripts/build_candidate_tables.py** | Produces readable gene and SV–gene candidate tables.. |
 | **scripts/assess_sv_alleles.py** | Organizes allele, disease-mechanism and missing-evidence information for research review.. |

@@ -19,7 +19,7 @@ class TestThesisExtensionScripts(unittest.TestCase):
     def test_new_python_scripts_parse(self):
         for relative in [
             "scripts/build_hon_hpo_reference.py",
-            "scripts/hpo_semantic_similarity.py",
+            "scripts/annotsv_hpo.py",
             "scripts/integrate_depth_into_candidates.py",
             "scripts/build_large_sv_gene_context.py",
             "scripts/build_population_gene_effect_table.py",
@@ -29,11 +29,6 @@ class TestThesisExtensionScripts(unittest.TestCase):
             with self.subTest(relative=relative):
                 path = ROOT / relative
                 ast.parse(path.read_text(encoding="utf-8"))
-
-    def test_hpo_semantic_similarity_has_safe_no_patient_mode(self):
-        text = (ROOT / "scripts/hpo_semantic_similarity.py").read_text(encoding="utf-8")
-        self.assertIn("PATIENT_HPO_NOT_AVAILABLE", text)
-        self.assertIn("gene-phenotypes", text)
 
     def test_large_sv_gene_context_reads_genes_from_bed_interval(self):
         text = (ROOT / "scripts/build_large_sv_gene_context.py").read_text(encoding="utf-8")

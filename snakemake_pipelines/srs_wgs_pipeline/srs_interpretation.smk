@@ -148,41 +148,11 @@ rule srs_build_hon_hpo_reference:
         """
 
 
-rule srs_hpo_semantic_similarity:
-    input:
-        genes=rules.srs_build_final_candidate_tables.output.genes,
-        reference=rules.srs_build_hon_hpo_reference.output.tsv,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
-        edges=MONARCH_EDGES,
-        patient=srs_optional_patient_hpo,
-        script=SCRIPTS + "/hpo_semantic_similarity.py",
-        ranking=SCRIPTS + "/ranking_common.py"
-    output:
-        tsv=SRS_FINAL_DIR + "{sample}_hpo_semantic_similarity.tsv"
-    params:
-        patient_arg=lambda wc: (
-            "--patient-hpo " + shlex.quote(srs_patient_hpo_path(wc.sample))
-            if srs_patient_hpo_path(wc.sample) else ""
-        )
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} --genes {input.genes:q} \
-            --reference {input.reference:q} \
-            --gene-phenotypes {input.phenotypes:q} --edges {input.edges:q} \
-            {params.patient_arg} --output {output.tsv:q}
-        test -s {output.tsv:q}
-        """
-
-
 rule srs_integrate_large_sv_depth:
     input:
         genes=rules.srs_build_final_candidate_tables.output.genes,
         sv=rules.srs_build_final_candidate_tables.output.sv,
         depth=rules.srs_large_sv_depth.output.summary,
-        hpo=rules.srs_hpo_semantic_similarity.output.tsv,
         script=SCRIPTS + "/integrate_depth_into_candidates.py",
         ranking=SCRIPTS + "/ranking_common.py"
     output:
@@ -197,7 +167,7 @@ rule srs_integrate_large_sv_depth:
         set -euo pipefail
         python {input.script:q} --gene-candidates {input.genes:q} \
             --sv-candidates {input.sv:q} --depth-summary {input.depth:q} \
-            --hpo-similarity {input.hpo:q} --min-size {params.min_size} \
+            --min-size {params.min_size} \
             --gene-output {output.genes:q} --sv-output {output.sv:q}
         test -s {output.genes:q}
         test -s {output.sv:q}

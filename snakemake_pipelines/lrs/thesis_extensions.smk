@@ -64,44 +64,6 @@ rule build_hon_hpo_reference:
         """
 
 
-def hpo_optional_input(wc):
-    path = patient_hpo_path(wc.sample)
-    return [path] if path else []
-
-
-rule hpo_semantic_similarity:
-    input:
-        genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.pre_depth.tsv",
-        reference=rules.build_hon_hpo_reference.output.tsv,
-        gene_phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
-        edges=MONARCH_EDGES_EXT,
-        patient=hpo_optional_input,
-        script=SCRIPTS + "/hpo_semantic_similarity.py",
-        ranking_common=SCRIPTS + "/ranking_common.py"
-    output:
-        tsv=PATH + "{sample}/gene_discovery/final/{sample}_hpo_semantic_similarity.tsv"
-    params:
-        patient_arg=lambda wc: (
-            f"--patient-hpo {shlex.quote(patient_hpo_path(wc.sample))}"
-            if patient_hpo_path(wc.sample)
-            else ""
-        )
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} \
-            --genes {input.genes:q} \
-            --reference {input.reference:q} \
-            --gene-phenotypes {input.gene_phenotypes:q} \
-            --edges {input.edges:q} \
-            {params.patient_arg} \
-            --output {output.tsv:q}
-        test -s {output.tsv:q}
-        """
-
-
 def gnomad_optional_input(wc):
     return [GNOMAD_SV_VCF] if GNOMAD_SV_VCF else []
 
@@ -224,7 +186,6 @@ rule integrate_depth_into_final_candidates:
         genes=rules.build_final_candidate_tables.output.genes,
         sv=rules.build_final_candidate_tables.output.sv,
         depth=rules.summarize_large_sv_depth.output.summary,
-        hpo=rules.hpo_semantic_similarity.output.tsv,
         script=SCRIPTS + "/integrate_depth_into_candidates.py",
         ranking_common=SCRIPTS + "/ranking_common.py"
     output:
@@ -241,7 +202,6 @@ rule integrate_depth_into_final_candidates:
             --gene-candidates {input.genes:q} \
             --sv-candidates {input.sv:q} \
             --depth-summary {input.depth:q} \
-            --hpo-similarity {input.hpo:q} \
             --gene-output {output.genes:q} \
             --sv-output {output.sv:q} \
             --min-size {params.min_size}
@@ -534,10 +494,6 @@ FINAL_THESIS_OUTPUTS = [
     ),
     *expand(
         PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_hpo_semantic_similarity.tsv",
         sample=POSTPROCESS_SAMPLES,
     ),
     *expand(

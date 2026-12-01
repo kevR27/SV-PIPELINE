@@ -276,7 +276,7 @@ ExpansionHunter is catalog-based and is not a complete genome-wide repeat-discov
 | **build_candidate_tables.py** | Makes separate readable gene and SV–gene candidate tables. |
 | **summarize_large_sv_depth.py** | Checks local depth around large deletions and duplications. |
 | **build_large_sv_gene_context.py** | Lists all genes in large SV intervals. |
-| **build_hon_hpo_reference.py**, **hpo_semantic_similarity.py** | Build phenotype references and compare patient HPO terms with candidate genes when supplied. |
+| **build_hon_hpo_reference.py** | Preserve gene–disease–phenotype reference annotations. |
 | **integrate_depth_into_candidates.py** | Adds large-SV depth observations to candidate results. |
 | **build_snv_sv_candidates.py** | Flags small variants and SVs affecting the same gene for second-hit investigation. |
 | **finalize_candidate_ranking.py** | Builds final review tables from available interpretation evidence. |
