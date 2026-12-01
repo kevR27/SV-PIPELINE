@@ -1562,6 +1562,7 @@ include: "../common/alphagenome_atlas.smk"
 
 # SRS-specific interpretation, without changes to the LRS Snakefiles.
 include: "../common/patient_profiles.smk"
+include: "../common/annotsv_phenotype.smk"
 include: "../common/genomiser.smk"
 include: "srs_interpretation.smk"
 GENOMISER_CUSTOM_GENE = PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv"
