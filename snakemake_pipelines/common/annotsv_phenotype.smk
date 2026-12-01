@@ -26,3 +26,29 @@ rule annotsv_phenotype_validation:
           --benign-af {params.benign_af} --output {output.tsv:q} > {log:q} 2>&1
         test -s {output.tsv:q}
         """
+
+
+# Compact migration review; the old authoritative evidence tables remain intact.
+# The same rule is available in SRS, LRS postprocessing and BAM-free LRS.
+rule sv_review_validation:
+    input:
+        vcf=GENOMISER_SV_VCF,
+        annotsv=rules.annotsv_phenotype_validation.output.tsv,
+        script=SCRIPTS + "/prioritize_structural_variants.py",
+        geometry=SCRIPTS + "/sv_gene_relationship.py",
+        integration=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
+        phenotype=SCRIPTS + "/annotsv_patient_phenotype.py"
+    output:
+        tsv=PATH + "{sample}/interpretation/{sample}.sv_review.validation.tsv.gz"
+    log:
+        PATH + "{sample}/logs/annotsv/{sample}.sv_review_validation.log"
+    conda:
+        CONDAENV + "plots.yaml"
+    shell:
+        """
+        set -euo pipefail
+        mkdir -p "$(dirname {log:q})"
+        python {input.script:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
+          --output {output.tsv:q} > {log:q} 2>&1
+        test -s {output.tsv:q}
+        """

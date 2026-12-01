@@ -42,3 +42,43 @@ an event maximum phenotype score to every affected gene. Unknown is not
 zero, and non-CNV SVs do not receive fabricated ACMG CNV classifications.
 Retain existing rankings until the replacement preserves all master events
 and their gene relationships and passes regression and known-case validation.
+
+
+## Stage 2: validate the new event-level sorting
+
+The shared target output is:
+
+    <results>/<sample>/interpretation/<sample>.sv_review.validation.tsv.gz
+
+Request this exact path in either workflow. It triggers the phenotype gate
+and makes a compact SV–gene review table from the **complete master VCF**.
+All VCF events are retained, even if native annotation is missing. This is
+a migration-only test, not yet the final integrated biological evidence table.
+
+- CLASSIFIED_CNV: reported full-event ACMG class descending, then best
+  exact split-gene Exomiser phenotype score, then OMIM morbid association.
+  This follows the event-level knotAnnotSV approach; LOEUF remains a gene
+  annotation, not an event-level score.
+- UNCLASSIFIED_OR_NON_CNV: direct gene relationship first, then native
+  phenotype score and OMIM. A gene merely spanned by an inversion is not
+  considered a direct breakpoint disruption. This is an explicit research
+  adaptation, not a validated clinical classifier.
+- One SV rank per original VCF ID, shared by every affected gene. Rank is
+  within each review group only. Ties share the same dense rank; an ID is
+  used only for deterministic display. The rank-driving gene or tied genes
+  are shown in SV_PRIORITY_GENES.
+- A full-row maximum phenotype score is never copied to individual genes.
+  Missing or conflicting values remain unknown; a genuine zero stays zero.
+- Exact original VCF ID is preferred; a coordinate fallback requires unique
+  master and native identities and is not used for breakends.
+- FILTER/QUAL and gene geometry are displayed. Population AF, read/caller
+  support, inheritance, VEP, Monarch and MitoCarta must be incorporated in the
+  final evidence integration and technical review; do not use this compact
+  validation output for clinical conclusions or discard other source evidence.
+
+The remaining migration is gated on successful native scoring on a known
+phenotype-matched control and adequate identity/annotation reconciliation.
+Then the new order replaces existing custom rankings in one authoritative
+integrated table, obsolete rules are removed, and independently confirmed
+SVs are benchmarked. Do not equate annotation coverage or sort order with
+diagnostic accuracy.
