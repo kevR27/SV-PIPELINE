@@ -258,11 +258,9 @@ The **integrated SV VCF** is built from the SURVIVOR breakpoint calls and passin
 | --- | --- |
 | **AnnotSV** | Identifies overlapping genes and supplies relevant structural-variant annotation and reported classification fields. |
 | **VEP SV annotation** | Describes transcript-level consequences and affected features. |
-| **extract_annotsv_genes.py**, **extract_nonpanel_genes.py** | Lists genes affected by SVs and distinguishes panel/non-panel genes. |
-| **filter_annotsv_panel.py**, **filter_vep_panel.py** | Creates panel-specific views without limiting genome-wide discovery. |
+| **extract_annotsv_genes.py** | Lists genes affected by SVs; panel membership is recorded in the integrated table. |
 | **monarch_human_gene_phenotypes.py** | Retrieves gene–HPO associations from locally downloaded Monarch data. |
 | **rank_sv_gene_candidates.py** | Prioritizes genes for the HON research question. |
-| **compare_exomiser_hon.py** | Uses offline Exomiser phenotype ranking as a separate comparison. |
 | **build_integrated_sv_gene_tsv.py** | Creates the central SV–gene evidence table from the complete integrated SV VCF and its annotations. |
 | **assess_sv_alleles.py** | Reports allele and disease-mechanism hypotheses, supporting evidence and unknown information. |
 | **build_diagnostic_candidates.py** | Prepares candidate review tables and a separate clinical review order. |

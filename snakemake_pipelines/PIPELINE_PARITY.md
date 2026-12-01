@@ -19,7 +19,7 @@ signal-level information, or a caller model trained for one technology.
 | Can selected AlphaGenome effects be plotted? | Native SDK REF/ALT tracks; reviewed DEL exploration | Same | Separate `17_alphagenome_atlas` folder; API/tissue choices explicit; large SVs unvalidated, no SV AVI score |
 | Are variants phased where the data allow it? | WhatsHap and LongPhase | WhatsHap | Shared core; LongPhase is LRS-specific |
 | Are SVs annotated genome-wide? | AnnotSV and VEP | AnnotSV and VEP | Shared |
-| Are panel and non-panel genes both retained? | Genome-wide table plus panel-only view | Genome-wide table plus panel-only view | Shared |
+| Are panel and non-panel genes both retained? | Genome-wide table with panel membership | Genome-wide table with panel membership | Shared |
 | Is gene relevance assessed with the same HON context? | Monarch/HPO and shared ranking scripts | Monarch/HPO and shared ranking scripts | Shared |
 | Is Exomiser compared separately without a REST service? | Offline CLI 15.1.0 PHENOTYPE_ONLY | Same shared offline CLI rules | Identical HPO queries share a native result; no patient variant analysis or ranking changes |
 | Is allele-level evidence kept separate from pathogenicity? | Shared allele-assessment layer | Shared allele-assessment layer | Shared |

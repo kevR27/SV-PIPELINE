@@ -120,20 +120,7 @@ class AvailabilityTests(unittest.TestCase):
             audit.load_audit(self.root/'audit.json',self.sample)
 
 
-class PanelFilterTests(unittest.TestCase):
-    def test_exact_panel_filter_and_nonpanel_complement(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            p=Path(tmp);(p/'panel.txt').write_text('OPA1\n')
-            tsv(p/'ann.tsv',['Gene_name'],[{'Gene_name':g} for g in ['OPA1','OPA10','OPA1;NEWGENE','opa1|OTHER','.']])
-            subprocess.run([sys.executable,str(ROOT/'scripts/filter_annotsv_panel.py'),'--annotsv',str(p/'ann.tsv'),'--genes',str(p/'panel.txt'),'--output',str(p/'panel.tsv')],check=True,capture_output=True)
-            with open(p/'panel.tsv') as fh:
-                rows=list(csv.DictReader(fh,delimiter='\t'))
-            self.assertEqual(len(rows),3)
-            self.assertNotIn('OPA10',[r['Gene_name'] for r in rows])
-            subprocess.run([sys.executable,str(ROOT/'scripts/extract_annotsv_genes.py'),'--annotsv',str(p/'ann.tsv'),'--output',str(p/'all.txt')],check=True,capture_output=True)
-            subprocess.run([sys.executable,str(ROOT/'scripts/extract_nonpanel_genes.py'),'--genes',str(p/'all.txt'),'--panel',str(p/'panel.txt'),'--output',str(p/'nonpanel.txt')],check=True,capture_output=True)
-            self.assertEqual(set((p/'nonpanel.txt').read_text().split()),{'OPA10','NEWGENE','OTHER'})
-
+class WorkflowCompatibilityTests(unittest.TestCase):
     def test_legacy_workflow_has_no_pick_command(self):
         legacy=(ROOT/'snakemake_pipelines/lrs/Snakefile_LRS').read_text()
         self.assertIn('include: "Snakefile_LRS_update"',legacy)

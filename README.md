@@ -184,7 +184,7 @@ analysis and additional filtering. See [the SRS run guide](snakemake_pipelines/s
 | **Jasmine** | Filtered caller VCFs | Merges compatible calls into a complete patient-level SV VCF. A stricter multi-caller VCF is saved separately. |
 | **needLR** | Dedicated Sniffles2-compatible query | Supplies long-read population-frequency context; it does not replace the Jasmine VCF. |
 | **AnnotSV** | Merged SV VCF | Adds overlapping genes, SV annotation and available classification/population information. |
-| **VEP** | Merged SV VCF | Adds transcript and sequence-consequence information. A panel-only view is made separately. |
+| **VEP** | Merged SV VCF | Adds transcript and sequence-consequence information. Filter the integrated table by panel membership. |
 | **Monarch KG / HPO** | Genes and phenotype resources | Links genes to phenotype evidence for research prioritization. |
 | **Exomiser (offline)** | HON/patient HPO query | Provides a separate phenotype-based ranking for comparison. |
 | **Straglr** | ONT BAM | Detects tandem-repeat variation. |
@@ -255,9 +255,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | --- | --- |
 | **scripts/build_integrated_sv_gene_tsv.py** | Combines master SVs, caller evidence, AnnotSV, population and gene annotations into one SV–gene table.. |
 | **scripts/extract_annotsv_genes.py** | Extracts genes found in genome-wide AnnotSV results.. |
-| **scripts/extract_nonpanel_genes.py** | Separates genes outside the optic-neuropathy panel.. |
-| **scripts/filter_annotsv_panel.py** | Makes a panel-only view of complete AnnotSV results.. |
-| **scripts/filter_vep_panel.py** | Makes a panel-only view of VEP results.. |
 | **scripts/summarize_vep_transcripts.py** | Summarizes VEP transcript consequences, retaining the full annotation separately.. |
 | **scripts/summarize_vep_sv_consequences.py** | Summarizes VEP SV consequences by variant and gene.. |
 | **scripts/monarch_human_gene_phenotypes.py** | Gets gene–phenotype associations from a local Monarch Knowledge Graph.. |
@@ -277,7 +274,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | **scripts/rank_sv_gene_candidates.py** | Prioritizes genes from genome-wide SV discovery using HON phenotype and gene-disease evidence.. |
 | **scripts/build_hon_hpo_reference.py** | Builds an HON gene–disease–HPO reference from Monarch.. |
 | **scripts/hpo_semantic_similarity.py** | Compares patient HPO terms with gene-associated phenotypes.. |
-| **scripts/compare_exomiser_hon.py** | Runs or compares offline Exomiser phenotype matching against the HON method.. |
 | **scripts/rank_sv_gene_events.py** | Ranks individual SV–gene relationships with the predicted variant effect.. |
 | **scripts/build_candidate_tables.py** | Produces readable gene and SV–gene candidate tables.. |
 | **scripts/assess_sv_alleles.py** | Organizes allele, disease-mechanism and missing-evidence information for research review.. |

@@ -187,13 +187,11 @@ rule all:
 
         # Genome-wide annotation + panel-derived view
         expand(PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.tsv", sample=SAMPLES),
-        expand(PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.panel_only.tsv", sample=SAMPLES),
 
         GENOMISER_TARGETS,
 
         # Gene / phenotype discovery
         expand(PATH + "{sample}/gene_discovery/{sample}_SV_genes.txt", sample=SAMPLES),
-        expand(PATH + "{sample}/gene_discovery/{sample}_nonpanel_genes.txt", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv", sample=SAMPLES),
@@ -204,7 +202,6 @@ rule all:
         # VEP transcript consequence annotation
         expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.txt", sample=SAMPLES),
         expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.gene_summary.tsv", sample=SAMPLES),
-        expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.panel_only.txt", sample=SAMPLES),
 
         # Methylation, SV-aware phasing, MEI confirmation
         # CpG bedMethyl is the main methylation output for regional/thesis plots.
@@ -965,22 +962,6 @@ rule annotsv_annotation:
         """
 
 
-rule annotsv_annotation_panel_only:
-    input:
-        tsv=rules.annotsv_annotation.output.tsv,
-        genes=GENE_LIST
-    output:
-        tsv=PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.panel_only.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/filter_annotsv_panel.py \
-            --annotsv {input.tsv:q} \
-            --genes {input.genes:q} \
-            --output {output.tsv:q}
-        """
-
 
 ####################################
 # Genome-wide human gene discovery #
@@ -1003,22 +984,6 @@ rule extract_sv_genes:
             --output {output.genes:q}
         """
 
-
-rule extract_nonpanel_genes:
-    input:
-        genes=rules.extract_sv_genes.output.genes,
-        panel=GENE_LIST
-    output:
-        genes=PATH + "{sample}/gene_discovery/{sample}_nonpanel_genes.txt"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/extract_nonpanel_genes.py \
-            --genes {input.genes:q} \
-            --panel {input.panel:q} \
-            --output {output.genes:q}
-        """
 
 
 rule human_gene_phenotypes:
@@ -1192,23 +1157,6 @@ rule summarize_vep_sv_consequences:
         test -s {output.tsv:q}
         """
 
-
-rule vep_sv_annotation_panel_only:
-    input:
-        txt=rules.vep_sv_annotation.output.txt,
-        genes=GENE_LIST
-    output:
-        txt=PATH + "{sample}/sv/vep/{sample}_SV_VEP.panel_only.txt"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.txt:q})"
-        python {SCRIPTS:q}/filter_vep_panel.py \
-            --vep {input.txt:q} \
-            --genes {input.genes:q} \
-            --output {output.txt:q}
-        """
 
 
 ################

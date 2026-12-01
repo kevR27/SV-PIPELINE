@@ -22,9 +22,7 @@ class PipelineParityTests(unittest.TestCase):
 
     def test_shared_interpretation_scripts_are_used(self):
         shared_scripts = [
-            "filter_annotsv_panel.py",
             "extract_annotsv_genes.py",
-            "extract_nonpanel_genes.py",
             "monarch_human_gene_phenotypes.py",
             "rank_sv_gene_candidates.py",
             "build_integrated_sv_gene_tsv.py",

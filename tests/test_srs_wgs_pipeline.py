@@ -90,8 +90,8 @@ class SrsWgsPipelineTests(unittest.TestCase):
         self.assertIn("--hpo-seeds {input.hpo:q}", snake)
         self.assertIn("--edges {input.edges:q}", snake)
         self.assertIn("ANNOTSV_AUDIT_VCF", snake)
-        self.assertIn(".annotsv.panel_only.tsv", snake)
-        self.assertIn("_SV_VEP.panel_only.txt", snake)
+        self.assertNotIn(".annotsv.panel_only.tsv", snake)
+        self.assertNotIn("_SV_VEP.panel_only.txt", snake)
         self.assertIn("{CANONICAL_FLAG}", snake)
 
     def test_srs_sv_vep_uses_supported_buffer_size(self):

@@ -86,8 +86,6 @@ def main():
         *(["--annotations-dir", a.annotations_dir] if a.annotations_dir else []),
         "--output-json", product("_annotation_availability.json"), "--output-tsv", product("_annotation_availability.tsv"))
     run("extract_annotsv_genes.py", "--annotsv", a.annotsv, "--output", product("_sv_genes.txt"))
-    run("extract_nonpanel_genes.py", "--genes", product("_sv_genes.txt"), "--panel", a.panel,
-        "--output", product("_nonpanel_genes.txt"))
     phenotypes = a.phenotypes
     if not phenotypes:
         phenotypes = product("_human_gene_phenotypes_not_supplied.tsv")

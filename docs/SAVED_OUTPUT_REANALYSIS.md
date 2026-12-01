@@ -30,7 +30,7 @@ the command refuses to overwrite a previous analysis. The caller order defaults
 to `Sniffles2,cuteSV,Delly`, matching this repository's Jasmine workflow. If the
 original merge used a different order, provide it with `--caller-order`.
 
-Use the genome-wide AnnotSV TSV, not its panel-only view. The rejection log must
+Use the genome-wide AnnotSV TSV. The rejection log must
 come from the unchanged VCF used in that AnnotSV run. The script checks the
 recorded line number, chromosome, position and variant type, plus the allele
 representation where possible. A mismatched log stops the rebuild.
