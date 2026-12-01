@@ -199,7 +199,7 @@ def event_frequency_table(raw):
     lower value. Invalid values remain review flags; unknown values stay unknown.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-    from filter_sv_candidates_for_review import population_af
+    from sv_review import population_af
     if "SV_ID" not in raw or raw["SV_ID"].fillna(".").astype(str).str.upper().isin(MISSING).any():
         raise ValueError("Frequency/count plots need nonmissing master SV IDs")
     rows = []
