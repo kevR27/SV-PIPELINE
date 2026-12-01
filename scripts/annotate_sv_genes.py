@@ -43,6 +43,9 @@ def classify_size(
 
         return "BREAKEND_INTERCHROM_OR_UNRESOLVED", np.nan
 
+    if svtype == "INS" and svlen is None:
+        return "SIZE_UNKNOWN", np.nan
+
     size = (
         abs(svlen)
         if svlen is not None
