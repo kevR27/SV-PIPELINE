@@ -210,7 +210,7 @@ rule srs_snv_sv_candidates:
     input:
         vep=rules.vep_small_variants.output.tsv,
         phased=rules.whatshap_phasing.output.phased,
-        sv=rules.srs_integrate_large_sv_depth.output.sv,
+        sv=rules.srs_build_final_candidate_tables.output.sv,
         script=SCRIPTS + "/build_snv_sv_candidates.py"
     output:
         tsv=SRS_FINAL_DIR + "{sample}_snv_sv_candidates.tsv"

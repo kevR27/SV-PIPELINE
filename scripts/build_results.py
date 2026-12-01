@@ -16,6 +16,8 @@ import tempfile
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
 from sv_review import add_review_flags
+from build_diagnostic_candidates import clinical_row
+from integrate_depth_into_candidates import support_class
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -58,7 +60,10 @@ def value(row, key):
 
 
 def pair(row):
-    return value(row, "SV_ID"), value(row, "GENE").upper()
+    gene = value(row, "GENE")
+    if gene == ".":
+        gene = value(row, "GENES")
+    return value(row, "SV_ID"), gene.upper()
 
 
 def index_pairs(rows):
@@ -126,6 +131,65 @@ def merge_sv(ranks, evidence):
     result.sort(key=lambda row: (row["RANK_GROUP"] != "CLASSIFIED_CNV",
                                  int(row["SV_RANK"]), row["SV_ID"], row["GENE"]))
     return result
+
+
+
+def add_evidence(rows, context, depth, pairs, min_depth_size):
+    """Attach gene effects, depth and second-hit evidence without re-ranking."""
+    genes = index_pairs(context)
+    depth_by_id = {}
+    for item in depth:
+        sv_id = value(item, "SV_ID")
+        if sv_id == "." or sv_id in depth_by_id:
+            raise ValueError("Missing or repeated depth SV ID: " + sv_id)
+        depth_by_id[sv_id] = item
+    pair_status = defaultdict(set)
+    for item in pairs:
+        status = value(item, "RECESSIVE_PAIR_STATUS")
+        if status != ".":
+            pair_status[pair(item)].add(status)
+
+    for row in rows:
+        key = pair(row)
+        gene_info = genes.get(key, {})
+        for name in ("SV_GENE_EFFECT", "BREAKPOINT_DISTANCE_TO_GENE_BP",
+                     "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL",
+                     "GENE_INHERITANCE_CLASS", "GENE_MOI_SET"):
+            if value(row, name) == "." and value(gene_info, name) != ".":
+                row[name] = gene_info[name]
+
+        item = depth_by_id.get(key[0], {})
+        for name in ("MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
+                     "DEPTH_PATTERN", "DEPTH_INTERPRETATION_SCOPE", "PLOT_BIN_BP"):
+            if value(item, name) != ".":
+                row[name] = item[name]
+        try:
+            size = abs(float(value(row, "SVLEN")))
+        except ValueError:
+            try:
+                size = abs(int(value(row, "END")) - int(value(row, "START")))
+            except ValueError:
+                size = None
+        large_cnv = value(row, "SVTYPE") in {"DEL", "DUP"} and size is not None and size >= min_depth_size
+        pattern = value(row, "DEPTH_PATTERN")
+        row["DEPTH_EVALUATION"] = ("EVALUATED" if pattern != "." else "NO_DEPTH_SUMMARY") if large_cnv else "NOT_APPLICABLE"
+        row["DEPTH_SUPPORT_CLASS"] = support_class(pattern) if large_cnv else "NOT_APPLICABLE"
+
+        statuses = pair_status[key]
+        row["SECOND_HIT_STATUS"] = ";".join(sorted(statuses)) or "."
+        # Keep every observed status; a trans candidate is not confirmed causation.
+        if "AR_TRANS_SNV_SV_CANDIDATE" in statuses:
+            row["RECESSIVE_PAIR_STATUS"] = "AR_TRANS_SNV_SV_CANDIDATE"
+        elif "AR_SECOND_ALLELE_CANDIDATE_PHASE_UNRESOLVED" in statuses:
+            row["RECESSIVE_PAIR_STATUS"] = "AR_SECOND_ALLELE_CANDIDATE_PHASE_UNRESOLVED"
+        elif len(statuses) == 1:
+            row["RECESSIVE_PAIR_STATUS"] = next(iter(statuses))
+        else:
+            row["RECESSIVE_PAIR_STATUS"] = "MULTIPLE_PAIR_STATUSES_REVIEW" if statuses else "."
+        # Reuse evidence checks only. Discard the old clinical review grouping
+        # and similarity-based fields; the native SV rank is not changed.
+        row.update(clean_evidence(clinical_row(row)))
+    return rows
 
 
 def model_fields(row):
@@ -267,6 +331,10 @@ def main():
     parser.add_argument("--sample", required=True)
     parser.add_argument("--rank", required=True)
     parser.add_argument("--evidence", required=True)
+    parser.add_argument("--gene-effects", required=True)
+    parser.add_argument("--depth", required=True)
+    parser.add_argument("--pairs", required=True)
+    parser.add_argument("--min-depth-size", type=int, default=100000)
     parser.add_argument("--genomiser", required=True)
     parser.add_argument("--genes", required=True)
     parser.add_argument("--size-cutoff", type=int, default=1000)
@@ -281,6 +349,8 @@ def main():
     if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
         raise ValueError("Unexpected Genomiser variant table columns")
     svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
+    add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
+                 read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
     rows = add_genomiser(svs, variants, read_tsv(args.genes))
     for name, path in args.source:

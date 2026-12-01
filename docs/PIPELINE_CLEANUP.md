@@ -49,3 +49,12 @@ The results table also includes the disease hypotheses, second-hit pairs and lar
 reported inversion support group; `MAX_CALLER_READS`: highest read count reported
 by one caller, not the sum; `REVIEW_NOTES`: warnings to check, not exclusions.
 Genomiser produces its HTML report as well as both native TSVs.
+
+## Results without the old final rank
+
+The `results` target now reads the evidence before the final custom ranking.
+It attaches gene effects, depth and second-hit evidence without assigning a
+second clinical rank. The second-hit rule uses the original gene-effect table,
+not the custom patient-HPO/depth ranking. The old default and plot targets
+still depend on the older gene/event annotations and ranks; these are not yet
+removed. Confirm the new table on real patient data before switching defaults.

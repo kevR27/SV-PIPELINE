@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_results import merge_sv, add_genomiser
+from build_results import merge_sv, add_genomiser, add_evidence
 
 
 class ResultsTests(unittest.TestCase):
@@ -42,6 +42,24 @@ class ResultsTests(unittest.TestCase):
         self.assertNotIn("SV_RANK", rows[1])
         self.assertEqual(rows[2]["SOURCE"], "GENOMISER_UNMATCHED_SV")
         self.assertNotIn("SV_RANK", rows[2])
+
+    def test_evidence_without_old_rank(self):
+        ranks = [{"SV_ID": "s1", "GENE": "A", "SV_RANK": "1",
+                  "RANK_GROUP": "CLASSIFIED_CNV", "SVTYPE": "DEL",
+                  "SVLEN": "200000"}]
+        raw = [{"SV_ID": "s1", "GENES": "A", "CALLER_COUNT": "2"}]
+        rows = merge_sv(ranks, raw)
+        add_evidence(rows,
+                     [{"SV_ID": "s1", "GENE": "A", "SV_GENE_EFFECT": "PARTIAL_GENE_DELETION"}],
+                     [{"SV_ID": "s1", "DEPTH_PATTERN": "CONSISTENT_WITH_LOSS"}],
+                     [{"SV_ID": "s1", "GENE": "A", "RECESSIVE_PAIR_STATUS": "AR_TRANS_SNV_SV_CANDIDATE"}],
+                     100000)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["SV_RANK"], "1")
+        self.assertEqual(rows[0]["DEPTH_SUPPORT_CLASS"], "SUPPORTS_CALLED_COPY_CHANGE")
+        self.assertEqual(rows[0]["SECOND_HIT_STATUS"], "AR_TRANS_SNV_SV_CANDIDATE")
+        self.assertNotIn("CLINICAL_REVIEW_RANK", rows[0])
+        self.assertNotIn("CLINICAL_REVIEW_GROUP", rows[0])
 
     def test_unknown_sv_id_fails(self):
         with self.assertRaises(ValueError):

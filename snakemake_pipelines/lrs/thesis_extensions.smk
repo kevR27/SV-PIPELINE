@@ -291,7 +291,7 @@ rule build_snv_sv_candidates:
     input:
         vep=rules.vep_small_variants.output.txt,
         phased=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
-        sv=rules.integrate_depth_into_final_candidates.output.sv,
+        sv=rules.build_final_candidate_tables.output.sv,
         script=SCRIPTS + "/build_snv_sv_candidates.py"
     output:
         tsv=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv"

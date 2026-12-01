@@ -61,8 +61,8 @@ rule sv_review_validation:
         """
 
 
-# Combine the new SV order and the full existing evidence during migration.
-# Do not replace the old report until this target is checked on real data.
+# Join the new SV rank to the evidence before the old final ranking.
+# This target does not request the old patient-HPO, final or mitochondrial ranks.
 def extra_result_files(wc):
     sample = wc.sample
     root = PATH + sample + "/"
@@ -85,19 +85,31 @@ def extra_result_files(wc):
     return files
 
 
+def results_evidence(wc):
+    if MASTER_REVIEW_PLATFORM == "srs":
+        return diagnostic_source(wc)
+    return PATH + f"{wc.sample}/gene_discovery/{wc.sample}_integrated_SV_gene_analysis.final.tsv.gz"
+
+
 rule build_results:
     input:
         rank=rules.sv_review_validation.output.tsv,
-        evidence=PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
+        evidence=results_evidence,
+        gene_effects=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.pre_depth.tsv",
+        depth=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
+        pairs=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv",
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
         html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py",
-        review=SCRIPTS + "/sv_review.py"
+        review=SCRIPTS + "/sv_review.py",
+        clinical_checks=SCRIPTS + "/build_diagnostic_candidates.py",
+        depth_checks=SCRIPTS + "/integrate_depth_into_candidates.py"
     output:
         tsv=PATH + "{sample}/{sample}_results.tsv.gz"
     params:
+        depth_min=config.get("srs_large_sv_depth_min_size", 100000) if MASTER_REVIEW_PLATFORM == "srs" else config.get("large_sv_depth_min_size", 100000),
         size=config.get("downstream_size_cutoff_bp", config.get("downstream_size_cutoff", 1000)),
         af=config.get("downstream_max_population_af", config.get("downstream_max_af", 0.01)),
         inv_min=config.get("downstream_inv_min_reads", 3),
@@ -110,7 +122,8 @@ rule build_results:
         """
         set -euo pipefail
         python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
-            --genomiser {input.genomiser:q} --genes {input.genes:q} \
+            --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
+            --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} \
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
             --inv-strong-reads {params.inv_strong} {params.extra} --sample {wildcards.sample:q} --output {output.tsv:q}
         test -s {output.tsv:q}
