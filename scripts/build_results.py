@@ -16,6 +16,7 @@ import tempfile
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
 from sv_review import add_review_flags
+from mt_genes import add_mt_genes
 from build_diagnostic_candidates import clinical_row
 from integrate_depth_into_candidates import support_class
 
@@ -329,6 +330,8 @@ def write_results(rows, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rank", required=True)
+    parser.add_argument("--gene-bed", required=True)
+    parser.add_argument("--panel", required=True)
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--gene-effects", required=True)
     parser.add_argument("--depth", required=True)
@@ -348,6 +351,7 @@ def main():
     if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
         raise ValueError("Unexpected Genomiser variant table columns")
     svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
+    add_mt_genes(svs, args.gene_bed, args.panel)
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)

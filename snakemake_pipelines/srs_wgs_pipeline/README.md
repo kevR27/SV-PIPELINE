@@ -249,7 +249,6 @@ The **integrated SV VCF** is built from the SURVIVOR breakpoint calls and passin
 | **assess_sv_alleles.py** | Reports allele and disease-mechanism hypotheses, supporting evidence and unknown information. |
 | **build_diagnostic_candidates.py** | Prepares candidate review tables and a separate clinical review order. |
 | **annotate_mitocarta_context.py** | Adds mitochondrial gene membership and pathway information from MitoCarta. |
-| **rank_mitochondrial_genes.py** | Organizes nuclear-encoded mitochondrial candidates and secondary mtDNA context. |
 | **annotate_gnomad_sv_exact.py** | Looks for conservative exact-site population matches when gnomAD-SV is configured. |
 
 The HON panel and MitoCarta are annotation layers, not evidence that an observed variant is disease-causing. Missing population information is kept separate from a measured low allele frequency.

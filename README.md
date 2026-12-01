@@ -206,7 +206,6 @@ The Snakefiles call most of these scripts automatically. Their names are listed 
 | **scripts/assess_sv_alleles.py** | Organizes allele, disease-mechanism and missing-evidence information for research review.. |
 | **scripts/build_diagnostic_candidates.py** | Creates SRS/LRS candidate review tables, including a separate clinical-review order.. |
 | **scripts/finalize_candidate_ranking.py** | Combines later depth, phase, HPO and variant evidence for final review tables.. |
-| **scripts/rank_mitochondrial_genes.py** | Prioritizes nuclear mitochondrial genes and separately reports mtDNA genes.. |
 | **scripts/build_population_gene_effect_table.py** | Reports population frequencies alongside predicted SV–gene effects.. |
 | **scripts/build_snv_sv_candidates.py** | Identifies small variants in genes that also contain an SV for manual second-hit review.. |
 | **scripts/sv_gene_effects.py** | Describes how an SV overlaps, removes, duplicates or breaks near a gene.. |

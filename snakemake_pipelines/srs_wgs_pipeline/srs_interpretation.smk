@@ -206,10 +206,6 @@ rule srs_finalize_candidate_ranking:
         genes=rules.srs_integrate_large_sv_depth.output.genes,
         sv=rules.srs_integrate_large_sv_depth.output.sv,
         pairs=rules.srs_snv_sv_candidates.output.tsv,
-        mitochondrial=lambda wc: (
-            [PATH + f"{wc.sample}/diagnostic_review/{wc.sample}.mitochondrial_gene_ranking.tsv"]
-            if MITOCARTA_ENABLED else []
-        ),
         evidence=diagnostic_source,
         script=SCRIPTS + "/finalize_candidate_ranking.py",
         clinical_script=SCRIPTS + "/build_diagnostic_candidates.py",
@@ -217,14 +213,7 @@ rule srs_finalize_candidate_ranking:
     output:
         genes=SRS_FINAL_DIR + "{sample}_gene_candidates.ranked.tsv",
         sv=SRS_FINAL_DIR + "{sample}_sv_gene_candidates.ranked.tsv",
-        mito=SRS_FINAL_DIR + "{sample}_mitochondrial_gene_ranking.ranked.tsv",
         clinical=SRS_FINAL_DIR + "{sample}_clinical_candidates.ranked.tsv"
-    params:
-        mito_flag=lambda wc: (
-            "--mitochondrial-ranking " + shlex.quote(
-                PATH + f"{wc.sample}/diagnostic_review/{wc.sample}.mitochondrial_gene_ranking.tsv"
-            ) if MITOCARTA_ENABLED else ""
-        )
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -232,12 +221,10 @@ rule srs_finalize_candidate_ranking:
         set -euo pipefail
         python {input.script:q} --genes {input.genes:q} --sv {input.sv:q} \
             --snv-sv {input.pairs:q} --sample {wildcards.sample:q} \
-            {params.mito_flag} --clinical-evidence {input.evidence:q} \
+            --clinical-evidence {input.evidence:q} \
             --genomiser-genes {input.genomiser_genes:q} --genomiser-variants {input.genomiser_variants:q} --clinical-output {output.clinical:q} \
-            --gene-output {output.genes:q} --sv-output {output.sv:q} \
-            --mito-output {output.mito:q}
+            --gene-output {output.genes:q} --sv-output {output.sv:q}
         test -s {output.genes:q}
         test -s {output.sv:q}
-        test -s {output.mito:q}
         test -s {output.clinical:q}
         """

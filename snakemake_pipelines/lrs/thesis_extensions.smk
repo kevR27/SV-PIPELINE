@@ -281,7 +281,6 @@ rule finalize_candidate_ranking:
         snv_sv=rules.build_snv_sv_candidates.output.tsv,
         recurrence=lambda wc: [PATH + "cohort_analysis/sv_recurrence.tsv"] if COHORT_ANALYSIS_ENABLED else [],
         recurrence_members=lambda wc: [PATH + "cohort_analysis/sv_recurrence_members.tsv"] if COHORT_ANALYSIS_ENABLED else [],
-        mitochondrial=rules.rank_mitochondrial_genes.output.tsv,
         clinical_evidence=rules.merge_integrated_annotations.output.tsv,
         script=SCRIPTS + "/finalize_candidate_ranking.py",
         clinical_script=SCRIPTS + "/build_diagnostic_candidates.py",
@@ -294,7 +293,6 @@ rule finalize_candidate_ranking:
     output:
         genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
         sv=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        mitochondrial=PATH + "{sample}/gene_discovery/final/{sample}_mitochondrial_gene_ranking.ranked.tsv",
         clinical=PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv"
     conda:
         CONDAENV + "plots.yaml"
@@ -307,15 +305,12 @@ rule finalize_candidate_ranking:
             --snv-sv {input.snv_sv:q} \
             --sample {wildcards.sample} \
             {params.recurrence_args} \
-            --mitochondrial-ranking {input.mitochondrial:q} \
             --clinical-evidence {input.clinical_evidence:q} \
             --genomiser-genes {input.genomiser_genes:q} --genomiser-variants {input.genomiser_variants:q} --clinical-output {output.clinical:q} \
             --gene-output {output.genes:q} \
-            --sv-output {output.sv:q} \
-            --mito-output {output.mitochondrial:q}
+            --sv-output {output.sv:q}
         test -s {output.genes:q}
         test -s {output.sv:q}
-        test -e {output.mitochondrial:q}
         """
 
 
@@ -469,10 +464,6 @@ FINAL_THESIS_OUTPUTS = [
         sample=POSTPROCESS_SAMPLES,
     ),
     *expand(
-        PATH + "{sample}/gene_discovery/{sample}_mitochondrial_gene_ranking.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
         PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.tsv",
         sample=POSTPROCESS_SAMPLES,
     ),
@@ -482,10 +473,6 @@ FINAL_THESIS_OUTPUTS = [
     ),
     *expand(
         PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_mitochondrial_gene_ranking.ranked.tsv",
         sample=POSTPROCESS_SAMPLES,
     ),
     *expand(

@@ -62,3 +62,12 @@ removed. Confirm the new table on real patient data before switching defaults.
 The sample ID is in the results filename, not a repeated column. The Genomiser gene and variant TSVs are joined in the patient results by gene, rank and inheritance model. Keep the native files for now because existing benchmark and plot rules still consume them. EVIDENCE_WARNINGS lists missing or conflicting evidence and threshold warnings, not pathogenicity conclusions.
 
 The separate custom patient-HPO similarity script and its SRS/LRS rules are removed. Native AnnotSV phenotype scoring is the new SV phenotype method. The older generic gene ranking and its supporting functions remain until the old plots and default targets are migrated. The Monarch disease reference is retained for its source and disease-level annotations.
+
+## Mitochondrial genes
+
+The separate mitochondrial rank and both ranking TSVs are removed. MitoCarta
+annotations stay in the results. `mt_genes.py` adds missing mtDNA gene overlaps
+from the gene BED, distinguishes protein/rRNA/tRNA functions, and checks each
+breakpoint chromosome separately. Added gene rows keep the event rank, not
+another gene's phenotype score. This is linear-coordinate context only, not a
+validated circular-mtDNA SV or heteroplasmy analysis. Native mtDNA calls remain.
