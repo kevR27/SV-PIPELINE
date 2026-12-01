@@ -235,7 +235,7 @@ def main():
         "numGenes: 0\n"
         "outputDirectory: " + json.dumps(str(out.resolve())) + "\n"
         "outputFileName: " + json.dumps(prefix) + "\n"
-        "outputFormats: [TSV_GENE, TSV_VARIANT, HTML]\n",
+        "outputFormats: [TSV_GENE, TSV_VARIANT]\n",
         encoding="utf-8",
     )
     java_command = build_java_command(args, combined, options_file)

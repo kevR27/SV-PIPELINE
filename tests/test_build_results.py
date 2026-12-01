@@ -1,0 +1,50 @@
+"""Check that the results table keeps evidence and does not invent ranks."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from build_results import merge_sv, add_genomiser
+
+
+class ResultsTests(unittest.TestCase):
+    def test_merge_and_keep_unmatched_gene(self):
+        ranks = [{"SV_ID": "s1", "GENE": "A", "SV_RANK": "1",
+                  "RANK_GROUP": "CLASSIFIED_CNV", "PRIORITY_GENES": "A",
+                  "SVTYPE": "DEL", "CHROM": "chr1", "START": "100", "END": "200",
+                  "EXOMISER_HPO_SCORE": "0.9"}]
+        evidence = [
+            {"SV_ID": "s1", "GENE": "A", "CALLER_COUNT": "2",
+             "EVENT_RANK_GLOBAL": "3", "GENOMISER_GENE_RANK": "4"},
+            {"SV_ID": "s1", "GENE": "B", "VEP_CONSEQUENCES": "intron_variant"},
+        ]
+        rows = merge_sv(ranks, evidence)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["CALLER_COUNT"], "2")
+        self.assertNotIn("EVENT_RANK_GLOBAL", rows[0])
+        self.assertNotIn("GENOMISER_GENE_RANK", rows[0])
+        self.assertEqual(rows[1]["SV_RANK"], "1")
+        self.assertNotIn("EXOMISER_HPO_SCORE", rows[1])
+        self.assertEqual(rows[1]["VEP_CONSEQUENCES"], "intron_variant")
+
+    def test_no_gene_only_genomiser_transfer(self):
+        sv = {"SV_ID": "s1", "GENE": "A", "SV_RANK": "1", "SVTYPE": "DEL",
+              "CHROM": "chr1", "START": "100", "END": "200"}
+        reported = {"VCF_ID": "s1", "GENE_SYMBOL": "A", "CONTIG": "1",
+                    "START": "100", "END": "200", "ALT": "<DEL>",
+                    "#RANK": "5", "MOI": "AD", "CONTRIBUTING_VARIANT": "1"}
+        different = {**reported, "VCF_ID": "s2"}
+        rows = add_genomiser([sv], [reported, different])
+        self.assertEqual(rows[0]["GENOMISER_MODEL_RANK"], "5")
+        self.assertEqual(rows[0]["SV_RANK"], "1")
+        self.assertEqual(rows[1]["SOURCE"], "GENOMISER_UNMATCHED_SV")
+        self.assertNotIn("SV_RANK", rows[1])
+
+    def test_unknown_sv_id_fails(self):
+        with self.assertRaises(ValueError):
+            merge_sv([{"SV_ID": "s1", "GENE": "A"}],
+                     [{"SV_ID": "s2", "GENE": "A"}])
+
+
+if __name__ == "__main__":
+    unittest.main()

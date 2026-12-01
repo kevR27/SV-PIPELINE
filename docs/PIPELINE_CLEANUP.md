@@ -30,3 +30,7 @@ See [SV ranking setup](SV_PRIORITIZATION_MIGRATION.md). The new test
 table is <results>/<sample>/interpretation/sv_rank_test.tsv.gz.
 The final production output will use a short name and one clear rank per
 review group. Never turn missing annotation into a zero or a benign label.
+
+## New results table
+
+The shared test target is now `<results>/<sample>/results.tsv.gz`. It joins the new SV rank with the existing complete SV evidence by SV ID and gene, then adds reported Genomiser variants and available repeat, MEI and mtDNA records. Every original SV remains represented. Multiple Genomiser models may share the same SV rank; their native model ranks are not variant ranks. Unmatched SV reports remain separate, not counted as new calls. Small variants not reported by Genomiser remain in their genome-wide VCF and VEP files. The new table is not yet a replacement for the existing default workflow; validate it with real patient data first. Methylation and XCI are retained only for confirmed female patients; see XCI_ANALYSIS.md.

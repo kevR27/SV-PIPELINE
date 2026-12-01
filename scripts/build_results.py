@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Combine SV ranks, existing evidence and reported Genomiser variants.
+
+One row per SV–gene pair, or per reported Genomiser variant and model.
+Matched model rows share the original SV rank. Unmatched records are kept.
+This table is for review, not a new pathogenicity score.
+"""
+import argparse
+from collections import defaultdict
+import csv
+import gzip
+import os
+from pathlib import Path
+import tempfile
+
+from build_integrated_sv_gene_tsv import read_tsv
+from benchmark_genomiser import chromosome, variant_type
+from sv_evidence_common import gene_symbols
+
+MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
+
+# Remove custom scores, not native database scores or biological evidence.
+OLD_COLUMNS = {
+    "CANDIDATE_CLASS", "DIAGNOSTIC_FOCUS", "CLINICAL_REVIEW_GROUP",
+    "CLINICAL_HON_RELEVANCE", "CLINICAL_HON_QUERY_SCOPE",
+    "CLINICAL_HON_QUERY_SIMILARITY", "CLINICAL_RANKING_METHOD",
+    "PHENOTYPE_SCORE", "SV_EVIDENCE_SCORE", "INTEGRATED_DISCOVERY_SCORE",
+    "GENE_DISEASE_EVIDENCE_SCORE", "GENE_DISEASE_EVIDENCE_RAW_SCORE",
+    "GENE_DISEASE_HON_CONTEXT_FACTOR", "GENE_DISEASE_CONTEXT_SCOPE",
+    "ALLELE_RESEARCH_SCORE", "ALLELE_RESEARCH_RANK", "ALLELE_SCORE_MAXIMUM",
+}
+OLD_PREFIXES = (
+    "GENE_RELEVANCE_", "FINAL_GENE_RELEVANCE_", "HON_SEMANTIC_",
+    "HON_CORE_SEMANTIC_", "HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_",
+    "HPO_QUERY_", "HPO_SEMANTIC_", "EVENT_GENE_RELEVANCE_",
+    "EVENT_RANK", "FINAL_EVENT_RANK", "BEST_EVENT_FINAL_RANK",
+    "GENE_RANK", "FINAL_GENE_RANK", "MITO_RANK", "MITO_FINAL_RANK",
+    "CLINICAL_REVIEW_RANK", "DIAGNOSTIC_REVIEW_RANK", "EVENT_RANKING_",
+    "GENOMISER_", "CUSTOM_",
+)
+FIRST = [
+    "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
+    "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
+    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "MONARCH_HON_HPO",
+    "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
+    "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
+    "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
+]
+
+
+def value(row, key):
+    text = str(row.get(key) or "").strip()
+    return "." if text.upper() in MISSING else text
+
+
+def pair(row):
+    return value(row, "SV_ID"), value(row, "GENE").upper()
+
+
+def index_pairs(rows):
+    index = {}
+    for row in rows:
+        key = pair(row)
+        if key[0] == "." or key in index:
+            raise ValueError("Missing or repeated SV–gene key: " + str(key))
+        index[key] = row
+    return index
+
+
+def clean_evidence(row):
+    return {key: val for key, val in row.items()
+            if key not in OLD_COLUMNS and not key.startswith(OLD_PREFIXES)
+            and not key.endswith("_JSON")
+            and not (key.startswith("ALLELE_") and key.endswith("_POINTS"))}
+
+
+def merge_sv(ranks, evidence):
+    """Keep every event and gene, and never join by gene alone."""
+    rank_index = index_pairs(ranks)
+    evidence_index = index_pairs(evidence)
+    event_rank = {}
+    for row in ranks:
+        event = value(row, "SV_ID")
+        current = tuple(value(row, name) for name in
+                        ("RANK_GROUP", "SV_RANK", "PRIORITY_GENES"))
+        if event in event_rank and event_rank[event] != current:
+            raise ValueError("Different ranks for the same SV: " + event)
+        event_rank[event] = current
+    if {key[0] for key in evidence_index} - set(event_rank):
+        raise ValueError("Existing evidence contains SV IDs absent from the master callset")
+    result = []
+    for key in dict.fromkeys([*rank_index, *evidence_index]):
+        old = evidence_index.get(key, {})
+        new = rank_index.get(key, {})
+        row = clean_evidence(old)
+        for column in ("CHROM", "START", "END", "SVTYPE"):
+            a, b = value(old, column), value(new, column)
+            if a != "." and b != ".":
+                equal = chromosome(a) == chromosome(b) if column == "CHROM" else a == b
+                if not equal:
+                    raise ValueError("Different variant coordinates or type for " + str(key))
+        row.update(new)
+        row["SV_ID"], row["GENE"] = key
+        row["SOURCE"] = "SV"
+        row["EVIDENCE_MATCH"] = ("BOTH" if old and new else
+                                 "RANK_ONLY" if new else "EVIDENCE_ONLY_GENE")
+        if not new:
+            row["RANK_GROUP"], row["SV_RANK"], row["PRIORITY_GENES"] = event_rank[key[0]]
+            row["EXOMISER_HPO_STATUS"] = "NO_MATCHING_GENE"
+        # Preserve evidence from the original annotation if the new value is
+        # missing. Never replace a missing native phenotype score with another score.
+        for column in ("SV_GENE_RELATIONSHIP", "OMIM_MORBID", "FILTER", "QUAL"):
+            if value(row, column) == "." and value(old, column) != ".":
+                row[column] = old[column]
+        result.append(row)
+    return result
+
+
+def model_fields(row):
+    """Native Genomiser model rank and scores; no calculated rank."""
+    columns = {
+        "#RANK": "GENOMISER_MODEL_RANK",
+        "MOI": "GENOMISER_MOI",
+        "CONTRIBUTING_VARIANT": "GENOMISER_CONTRIBUTING",
+        "EXOMISER_GENE_COMBINED_SCORE": "GENOMISER_SCORE",
+        "EXOMISER_GENE_PHENO_SCORE": "GENOMISER_HPO_SCORE",
+        "EXOMISER_GENE_VARIANT_SCORE": "GENOMISER_GENE_VARIANT_SCORE",
+        "EXOMISER_VARIANT_SCORE": "GENOMISER_VARIANT_SCORE",
+    }
+    return {columns.get(key, "GENOMISER_" + key.lstrip("#")): val
+            for key, val in row.items()}
+
+
+def add_genomiser(svs, variants):
+    """Only attach a symbolic SV result with original ID, gene and position.
+
+    Do not copy gene scores to all SVs in that gene. Representations that do
+    not match remain separate Genomiser records for manual review.
+    """
+    lookup = {pair(row): row for row in svs}
+    matches = defaultdict(list)
+    other = []
+    for variant in variants:
+        kind = variant_type(variant, "genomiser")
+        key = (value(variant, "VCF_ID"), value(variant, "GENE_SYMBOL").upper())
+        sv = lookup.get(key)
+        same = (sv is not None and kind != "SMALL"
+                and value(sv, "SVTYPE") == kind
+                and chromosome(value(sv, "CHROM")) == chromosome(value(variant, "CONTIG"))
+                and value(sv, "START") == value(variant, "START")
+                and value(sv, "END") == value(variant, "END"))
+        fields = model_fields(variant)
+        if same:
+            fields["GENOMISER_MATCH"] = "ID_GENE_COORDINATES"
+            matches[key].append(fields)
+        else:
+            source = "GENOMISER_SMALL" if kind == "SMALL" else "GENOMISER_UNMATCHED_SV"
+            alt, ref = value(variant, "ALT"), value(variant, "REF")
+            if kind == "SMALL":
+                kind = "SNV" if len(ref) == len(alt) == 1 else "INDEL_OR_OTHER"
+            other.append({
+                "SOURCE": source, "SVTYPE": kind,
+                "GENE": value(variant, "GENE_SYMBOL"),
+                "CHROM": value(variant, "CONTIG"),
+                "START": value(variant, "START"), "END": value(variant, "END"),
+                "REF": ref, "ALT": alt, "FILTER": value(variant, "FILTER"),
+                "GENOMISER_MATCH": "REPORTED_SMALL_VARIANT" if source == "GENOMISER_SMALL"
+                                   else "CHECK_SV_ID_OR_REPRESENTATION",
+                **fields,
+            })
+    result = []
+    for row in svs:
+        for fields in matches.get(pair(row), [{"GENOMISER_MATCH": "NOT_MATCHED"}]):
+            result.append({**row, **fields})
+    return result + other
+
+
+def add_source(rows, name, path):
+    """Keep native supplemental records without inventing a rank or gene."""
+    for original in read_tsv(path):
+        gene = value(original, "GENE")
+        if gene == ".":
+            gene = value(original, "GENES")
+        record = {"SOURCE": name, "GENE": gene,
+                  "CHROM": value(original, "CHROM"),
+                  "START": value(original, "START"),
+                  "END": value(original, "END")}
+        if record["START"] == ".":
+            record["START"] = value(original, "POS")
+        record.update({name + "_" + key: val for key, val in original.items()})
+        rows.append(record)
+
+
+def add_vcf(rows, name, path):
+    """Retain native repeat/MEI calls, including genotype and INFO."""
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#"):
+                continue
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) < 8:
+                raise ValueError("Bad VCF row in " + str(path))
+            chrom, pos, ident, ref, alt, qual, filt, info = fields[:8]
+            tags = dict(item.split("=", 1) for item in info.split(";") if "=" in item)
+            rows.append({"SOURCE": name, "CHROM": chrom, "START": pos,
+                         "END": tags.get("END", "."), "GENE": tags.get("GENE", "."),
+                         "REF": ref, "ALT": alt, "FILTER": filt, "QUAL": qual,
+                         name + "_ID": ident, name + "_INFO": info,
+                         name + "_FORMAT": fields[8] if len(fields) > 8 else ".",
+                         name + "_SAMPLE": fields[9] if len(fields) > 9 else "."})
+
+
+def write_results(rows, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    columns = list(dict.fromkeys(FIRST + [key for row in rows for key in row]))
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".results-")
+    os.close(fd)
+    try:
+        with gzip.open(temporary, "wt", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(file, columns, delimiter="\t", restval=".", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rank", required=True)
+    parser.add_argument("--evidence", required=True)
+    parser.add_argument("--genomiser", required=True)
+    parser.add_argument("--source", nargs=2, action="append", default=[], metavar=("NAME", "TSV"))
+    parser.add_argument("--vcf", nargs=2, action="append", default=[], metavar=("NAME", "VCF"))
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    variants = read_tsv(args.genomiser)
+    if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
+        raise ValueError("Unexpected Genomiser variant table columns")
+    rows = add_genomiser(merge_sv(read_tsv(args.rank), read_tsv(args.evidence)), variants)
+    for name, path in args.source:
+        add_source(rows, name, path)
+    for name, path in args.vcf:
+        add_vcf(rows, name, path)
+    write_results(rows, args.output)
+    print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")
+
+
+if __name__ == "__main__":
+    main()

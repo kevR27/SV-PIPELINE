@@ -59,3 +59,46 @@ rule sv_review_validation:
           --hon-hpo-seeds {input.hon_seeds:q} --output {output.tsv:q} > {log:q} 2>&1
         test -s {output.tsv:q}
         """
+
+
+# Combine the new SV order and the full existing evidence during migration.
+# Do not replace the old report until this target is checked on real data.
+def extra_result_files(wc):
+    sample = wc.sample
+    root = PATH + sample + "/"
+    files = []
+    if MASTER_REVIEW_PLATFORM == "lrs":
+        files.append(("STR_MEI", root + f"gene_discovery/{sample}_independent_complementary_findings.tsv", "source"))
+        mt = root + f"mtDNA/{sample}.clair3.secondary.tsv"
+        if os.path.isfile(mt):
+            files.append(("MTDNA", mt, "source"))
+    else:
+        files.append(("STR", root + f"str/expansionhunter/{sample}_EH.vcf", "vcf"))
+        if config.get("melt_enabled", False):
+            files.append(("MEI", root + f"mei/melt/{sample}.MEI.merged.vcf.gz", "vcf"))
+        if config.get("mtdna_enabled", True):
+            files.append(("MTDNA", root + f"mtDNA/{sample}.mutserve.tsv", "source"))
+    return files
+
+
+rule build_results:
+    input:
+        rank=rules.sv_review_validation.output.tsv,
+        evidence=PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
+        genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
+        extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
+        script=SCRIPTS + "/build_results.py"
+    output:
+        tsv=PATH + "{sample}/results.tsv.gz"
+    params:
+        extra=lambda wc: " ".join("--" + kind + " " + name + " " + shlex.quote(path)
+                                  for name, path, kind in extra_result_files(wc))
+    conda:
+        CONDAENV + "plots.yaml"
+    shell:
+        """
+        set -euo pipefail
+        python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
+            --genomiser {input.genomiser:q} {params.extra} --output {output.tsv:q}
+        test -s {output.tsv:q}
+        """
