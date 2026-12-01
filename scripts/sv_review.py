@@ -319,17 +319,17 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
         if len(events[check["DOWNSTREAM_SV_ID"]]) > 1:
             reasons.append("EVENT_WIDE_EVIDENCE_CONFLICT")
         row.update(
-            SIZE_BP=check["DOWNSTREAM_SIZE_BP"],
-            SIZE_GROUP=check["DOWNSTREAM_SIZE_GROUP"],
-            GENE_CONTEXT=check["DOWNSTREAM_CONTEXT"],
-            CONTEXT_SCOPE=check["DOWNSTREAM_CONTEXT_SCOPE"],
-            REVIEW_AF=check["DOWNSTREAM_MAX_AF"],
+            SV_SIZE_BP=check["DOWNSTREAM_SIZE_BP"],
+            SV_SIZE_GROUP=check["DOWNSTREAM_SIZE_GROUP"],
+            GENE_REGION=check["DOWNSTREAM_CONTEXT"],
+            REGION_NOTE=check["DOWNSTREAM_CONTEXT_SCOPE"],
+            POPULATION_AF=check["DOWNSTREAM_MAX_AF"],
             AF_STATUS=check["DOWNSTREAM_AF_STATUS"],
-            AF_SOURCES=check["DOWNSTREAM_AF_SOURCES"],
-            MAX_READ_SUPPORT=check["DOWNSTREAM_MAX_READ_SUPPORT"],
-            READ_SUPPORT_SOURCE=check["DOWNSTREAM_READ_SUPPORT_SOURCE"],
-            INV_READ_GROUP=check["DOWNSTREAM_INV_READ_GROUP"],
-            INV_EFFECT=check["DOWNSTREAM_INV_EFFECT_SCOPE"],
-            REVIEW_FLAGS=";".join(sorted(set(reasons))) or ".",
+            AF_SOURCE=check["DOWNSTREAM_AF_SOURCES"],
+            MAX_CALLER_READS=check["DOWNSTREAM_MAX_READ_SUPPORT"],
+            READ_SOURCE=check["DOWNSTREAM_READ_SUPPORT_SOURCE"],
+            INVERSION_SUPPORT=check["DOWNSTREAM_INV_READ_GROUP"],
+            INVERSION_EFFECT=check["DOWNSTREAM_INV_EFFECT_SCOPE"],
+            REVIEW_NOTES=";".join(sorted(set(reasons))) or ".",
         )
     return rows

@@ -98,7 +98,7 @@ The postprocessing Snakefile normally selects samples with the required upstream
 
 ### Review variants in one table
 
-Run `snakemake results` after calling, with the usual configuration and conda options. The new `results.tsv.gz` includes review flags for size, frequency, gene context and read support. No separate filtering folders are produced. See [the review guide](docs/DOWNSTREAM_SV_FILTERING.md). The new table is a migration target until tested on real patient data.
+Run `snakemake results` after calling, with the usual configuration and conda options. The new `<sample>_results.tsv.gz` includes review flags for size, frequency, gene context and read support. No separate filtering folders are produced. See [the review guide](docs/DOWNSTREAM_SV_FILTERING.md). The new table is a migration target until tested on real patient data.
 
 ## 4. What each LRS tool does
 

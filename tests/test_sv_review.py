@@ -127,8 +127,13 @@ class DownstreamFilteringTests(unittest.TestCase):
                 {**base_row(), "SV_ID": "noncoding", "VEP_MATCH_STATUS": "NO_GENE_MATCH"}]
         result = filtering.add_review_flags(rows)
         self.assertEqual(len(result), 3)
-        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["REVIEW_FLAGS"])
-        self.assertIn("AF_ABOVE_CUTOFF", result[1]["REVIEW_FLAGS"])
+        self.assertIn("SV_SIZE_BP", result[0])
+        self.assertIn("POPULATION_AF", result[0])
+        self.assertIn("GENE_REGION", result[0])
+        self.assertIn("INVERSION_SUPPORT", result[0])
+        self.assertIn("MAX_CALLER_READS", result[0])
+        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["REVIEW_NOTES"])
+        self.assertIn("AF_ABOVE_CUTOFF", result[1]["REVIEW_NOTES"])
         self.assertEqual(result[0]["FINAL_EVENT_RANK_GLOBAL"], "7")
 
 if __name__ == "__main__":

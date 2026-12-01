@@ -13,7 +13,7 @@
 
 Duplicate ranking comparisons, extra panel-only files, ranking stability,
 the second Genomiser+CADD run, the optional AlphaGenome analysis, and extra
-SV network, panel and mitochondrial ranking figures. Separate filtering folders, figures and filter JSON reports have also been removed; review flags are now in `results.tsv.gz`.
+SV network, panel and mitochondrial ranking figures. Separate filtering folders, figures and filter JSON reports have also been removed; review flags are now in `<sample>_results.tsv.gz`.
 
 ## What is not finished
 
@@ -33,10 +33,19 @@ review group. Never turn missing annotation into a zero or a benign label.
 
 ## New results table
 
-Run `snakemake results` with the usual configuration and conda options, or request the exact output path for a single patient. The shared test target is now `<results>/<sample>/results.tsv.gz`. It joins the new SV rank with the existing complete SV evidence by SV ID and gene, then adds reported Genomiser variants and available repeat, MEI and mtDNA records. Every original SV remains represented. Multiple Genomiser models may share the same SV rank; their native model ranks are not variant ranks. Unmatched SV reports remain separate, not counted as new calls. Small variants not reported by Genomiser remain in their genome-wide VCF and VEP files. The new table is not yet a replacement for the existing default workflow; validate it with real patient data first. Methylation and XCI are retained only for confirmed female patients; see XCI_ANALYSIS.md.
+Run `snakemake results` with the usual configuration and conda options, or request the exact output path for a single patient. The shared test target is now `<results>/<sample>/<sample>_results.tsv.gz`. It joins the new SV rank with the existing complete SV evidence by SV ID and gene, then adds reported Genomiser variants and available repeat, MEI and mtDNA records. Every original SV remains represented. Multiple Genomiser models may share the same SV rank; their native model ranks are not variant ranks. Unmatched SV reports remain separate, not counted as new calls. Small variants not reported by Genomiser remain in their genome-wide VCF and VEP files. The new table is not yet a replacement for the existing default workflow; validate it with real patient data first. Methylation and XCI are retained only for confirmed female patients; see XCI_ANALYSIS.md.
 
 The results table also includes the disease hypotheses, second-hit pairs and large-SV gene context. Genomiser gene-model information is linked only by the original rank, gene and inheritance model; a reported SV is matched only when original ID, gene, both coordinates and REF/ALT agree. Keep the two ranks separate. All source VCFs remain unchanged.
 
 ## Temporary files
 
-`phenotype_test.tsv` and `sv_rank_test.tsv.gz` are temporary Snakemake outputs. When `results.tsv.gz` finishes successfully, Snakemake can remove them. Request an exact test file as a target if you need to inspect it. Keep the original calls, native annotations, patient profiles and logs. Existing files on the server are never deleted by this repository cleanup.
+`phenotype_test.tsv` and `sv_rank_test.tsv.gz` are temporary Snakemake outputs. When `<sample>_results.tsv.gz` finishes successfully, Snakemake can remove them. Request an exact test file as a target if you need to inspect it. Keep the original calls, native annotations, patient profiles and logs. Existing files on the server are never deleted by this repository cleanup.
+
+## Results columns
+
+`SAMPLE`: patient ID; `SV_SIZE_BP`: variant length in base pairs;
+`POPULATION_AF`: largest usable matched population allele frequency (a fraction);
+`GENE_REGION`: exon, intron or other annotated region; `INVERSION_SUPPORT`:
+reported inversion support group; `MAX_CALLER_READS`: highest read count reported
+by one caller, not the sum; `REVIEW_NOTES`: warnings to check, not exclusions.
+Genomiser produces its HTML report as well as both native TSVs.

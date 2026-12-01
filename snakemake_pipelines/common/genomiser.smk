@@ -15,6 +15,7 @@ rule genomiser_genome:
     output:
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
         variants=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
+        html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
         manifest=PATH + "{sample}/genomiser/{sample}.genomiser.manifest.json"
     params:
         jar=config["genomiser_cli_jar"],
@@ -39,5 +40,6 @@ rule genomiser_genome:
         python {input.runner:q}                 --sample {wildcards.sample:q}                 --small-vcf {input.small:q} --sv-vcf {input.sv:q}                 --phenopacket {input.packet:q} --analysis {input.analysis:q}                 --jar {input.jar:q} --data-dir {params.data:q}                 --remm {input.remm:q}                 --genome-version {params.genome_version:q}                 --phenotype-version {params.phenotype_version:q}                 --java {params.java:q} --memory-gb {params.memory}                 --outdir {params.outdir:q} > {log:q} 2>&1
         test -s {output.genes:q}
         test -s {output.variants:q}
+        test -s {output.html:q}
         test -s {output.manifest:q}
         """

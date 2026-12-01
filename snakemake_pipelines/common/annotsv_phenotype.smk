@@ -91,11 +91,12 @@ rule build_results:
         evidence=PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
+        html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py",
         review=SCRIPTS + "/sv_review.py"
     output:
-        tsv=PATH + "{sample}/results.tsv.gz"
+        tsv=PATH + "{sample}/{sample}_results.tsv.gz"
     params:
         size=config.get("downstream_size_cutoff_bp", config.get("downstream_size_cutoff", 1000)),
         af=config.get("downstream_max_population_af", config.get("downstream_max_af", 0.01)),
@@ -111,11 +112,11 @@ rule build_results:
         python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
             --genomiser {input.genomiser:q} --genes {input.genes:q} \
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
-            --inv-strong-reads {params.inv_strong} {params.extra} --output {output.tsv:q}
+            --inv-strong-reads {params.inv_strong} {params.extra} --sample {wildcards.sample:q} --output {output.tsv:q}
         test -s {output.tsv:q}
         """
 
 
 rule results:
     input:
-        expand(PATH + "{sample}/results.tsv.gz", sample=MASTER_REVIEW_SAMPLES)
+        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=MASTER_REVIEW_SAMPLES)

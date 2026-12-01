@@ -235,7 +235,7 @@ def main():
         "numGenes: 0\n"
         "outputDirectory: " + json.dumps(str(out.resolve())) + "\n"
         "outputFileName: " + json.dumps(prefix) + "\n"
-        "outputFormats: [TSV_GENE, TSV_VARIANT]\n",
+        "outputFormats: [TSV_GENE, TSV_VARIANT, HTML]\n",
         encoding="utf-8",
     )
     java_command = build_java_command(args, combined, options_file)
@@ -244,8 +244,9 @@ def main():
         run(java_command, stdout=handle, stderr=subprocess.STDOUT)
     genes = out / f"{prefix}.genes.tsv"
     variants = out / f"{prefix}.variants.tsv"
-    if not genes.is_file() or not variants.is_file():
-        raise RuntimeError("Genomiser did not produce both TSV files; inspect " + str(log))
+    html = out / f"{prefix}.html"
+    if not all(path.is_file() and path.stat().st_size for path in (genes, variants, html)):
+        raise RuntimeError("Genomiser did not produce its TSV and HTML reports; inspect " + str(log))
     manifest = {
         "sample_id": args.sample,
         "analysis": "GENOME_PRESET_GENOMISER",
@@ -270,6 +271,7 @@ def main():
         "cadd_indel": str(Path(args.cadd_indel).resolve()) if uses_cadd else None,
         "genomiser_genes": str(genes.resolve()),
         "genomiser_variants": str(variants.resolve()),
+        "genomiser_html": str(html.resolve()),
         "notes": "SV interpretation is caller/representation-dependent; BND and complex SV require review."
     }
     (out / f"{prefix}.manifest.json").write_text(

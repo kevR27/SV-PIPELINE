@@ -41,12 +41,14 @@ OLD_PREFIXES = (
     "CLINICAL_HON_", "GENE_DISEASE_SCORE", "PHENOTYPE_RELEVANCE_SCORE",
 )
 FIRST = [
-    "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
+    "SAMPLE", "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
     "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
     "ACMG_CLASS", "EXOMISER_HPO_SCORE", "MONARCH_HON_HPO",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
     "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
     "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
+    "SV_SIZE_BP", "POPULATION_AF", "GENE_REGION", "INVERSION_SUPPORT",
+    "MAX_CALLER_READS", "REVIEW_NOTES",
 ]
 
 
@@ -262,6 +264,7 @@ def write_results(rows, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sample", required=True)
     parser.add_argument("--rank", required=True)
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--genomiser", required=True)
@@ -284,6 +287,8 @@ def main():
         add_source(rows, name, path)
     for name, path in args.vcf:
         add_vcf(rows, name, path)
+    for row in rows:
+        row["SAMPLE"] = args.sample
     write_results(rows, args.output)
     print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")
 
