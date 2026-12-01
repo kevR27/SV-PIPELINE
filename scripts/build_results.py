@@ -154,7 +154,8 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
     for row in rows:
         key = pair(row)
         gene_info = genes.get(key, {})
-        for name in ("SV_GENE_EFFECT", "BREAKPOINT_DISTANCE_TO_GENE_BP",
+        for name in ("SV_GENE_EFFECT", "SV_FUNCTIONAL_CONTEXT", "SV_SPAN_BP",
+                     "BREAKPOINT_DISTANCE_TO_GENE_BP",
                      "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL",
                      "GENE_INHERITANCE_CLASS", "GENE_MOI_SET"):
             if value(row, name) == "." and value(gene_info, name) != ".":

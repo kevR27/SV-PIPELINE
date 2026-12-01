@@ -392,7 +392,7 @@ rule annotate_mitocarta_context:
         integrated=rules.rank_sv_gene_events.output.tsv,
         mitocarta=MITOCARTA_FILE,
         pathways=MITOCARTA_PATHWAYS_FILE,
-        ranking=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv",
+        phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
         script=SCRIPTS + "/annotate_mitocarta_context.py"
     output:
         delta=temp(PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.mitocarta.delta.tsv.gz"),
@@ -407,7 +407,7 @@ rule annotate_mitocarta_context:
             --integrated {input.integrated:q} \
             --mitocarta {input.mitocarta:q} \
             --pathways-gmx {input.pathways:q} \
-            --ranking {input.ranking:q} \
+            --phenotypes {input.phenotypes:q} \
             --annotation-only \
             --output {output.delta:q} \
             --summary-output {output.summary:q}

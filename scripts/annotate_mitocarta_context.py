@@ -228,16 +228,26 @@ def split_pathways(value):
     return [x.strip() for x in text.replace("|", ";").split(";") if x.strip()]
 
 
+def count_hon_phenotypes(phenotypes):
+    """Count distinct reported core HON terms, not duplicated source records."""
+    required = {"gene_symbol", "hpo_id", "optic_neuropathy_anchor"}
+    if not required.issubset(phenotypes.columns):
+        raise ValueError("Monarch phenotype table is missing required columns")
+    terms = {}
+    for _, row in phenotypes.iterrows():
+        gene = str(row["gene_symbol"]).strip().upper()
+        hpo = str(row["hpo_id"]).strip()
+        if gene not in {"", ".", "NAN"} and hpo.startswith("HP:") and row["optic_neuropathy_anchor"] == "1":
+            terms.setdefault(gene, set()).add(hpo)
+    return {gene: len(ids) for gene, ids in terms.items()}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--integrated", required=True)
     p.add_argument("--mitocarta", required=True)
     p.add_argument("--pathways-gmx", default=None)
-    p.add_argument(
-        "--ranking",
-        required=True,
-        help="*_ranked_candidates.tsv with ON-anchor HPO evidence",
-    )
+    p.add_argument("--phenotypes", required=True, help="Human gene–phenotype associations from Monarch")
     p.add_argument("--annotation-only", action="store_true", help="Write only MitoCarta annotation columns plus an internal row key.")
     p.add_argument("--output", required=True)
     p.add_argument("--summary-output", default=None)
@@ -249,24 +259,8 @@ def main():
     if gene_col is None:
         raise ValueError("Integrated table needs an overlapping-gene column.")
 
-    ranking = pd.read_csv(args.ranking, sep="\t", dtype=str, low_memory=False)
-    ranking_gene_col = first_existing(ranking, ["gene", "Gene", "GENE", "SYMBOL"])
-    anchor_col = first_existing(
-        ranking,
-        ["optic_neuropathy_anchor_HPO_count", "anchor_HPO_count"],
-    )
-    if ranking_gene_col is None:
-        raise ValueError("Ranking table needs a gene column.")
-
-    anchor_by_gene = {}
-    if anchor_col:
-        for _, row in ranking.iterrows():
-            gene = str(row[ranking_gene_col]).upper().strip()
-            try:
-                count = int(float(row[anchor_col]))
-            except Exception:
-                count = 0
-            anchor_by_gene[gene] = count
+    phenotypes = pd.read_csv(args.phenotypes, sep="\t", dtype=str, low_memory=False)
+    anchor_by_gene = count_hon_phenotypes(phenotypes)
 
     mito, source_sheet, source_header = read_mitocarta(args.mitocarta)
     workbook_pathways_by_gene = {

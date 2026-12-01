@@ -1328,7 +1328,7 @@ rule add_supporting_evidence:
 rule mitocarta_context_srs:
     input:
         integrated=rules.add_supporting_evidence.output.tsv,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
+        phenotypes=rules.human_gene_phenotypes.output.tsv,
         mitocarta=lambda wc: MITOCARTA_FILE,
         pathways=lambda wc: [MITOCARTA_PATHWAYS] if MITOCARTA_PATHWAYS else []
     output:
@@ -1341,7 +1341,7 @@ rule mitocarta_context_srs:
     shell:
         """
         python {SCRIPTS:q}/annotate_mitocarta_context.py --integrated {input.integrated:q} \
-            --mitocarta {input.mitocarta:q} {params.pathways} --ranking {input.ranking:q} \
+            --mitocarta {input.mitocarta:q} {params.pathways} --phenotypes {input.phenotypes:q} \
             --output {output.tsv:q} --summary-output {output.summary:q}
         """
 

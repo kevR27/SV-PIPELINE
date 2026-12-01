@@ -77,3 +77,7 @@ The results separate `QUALITY_CHECK`, `CLASSIFICATION_CHECK`, `POPULATION_CHECK`
 ## Gene effects without ranking
 
 `sv_gene_effects.py` describes the affected gene, the SV's geometry, inheritance and phase context. The same function now serves depth, large-SV gene context and SNV–SV pair analysis in both workflows. The temporary `<sample>_gene_effects.tsv.gz` replaces the dependency on old ranked candidate tables in these rules. The old candidate-table and ranking rules still exist for older plots and reports; their removal is not complete.
+
+## MitoCarta without a ranking table
+
+MitoCarta now reads the human Monarch phenotype associations directly. It counts distinct core HON HPO IDs for each gene, rather than reading a custom gene ranking. Duplicate source records do not increase that count. MitoCarta membership and known phenotype associations remain evidence, not proof of variant pathogenicity.
