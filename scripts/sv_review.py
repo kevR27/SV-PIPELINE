@@ -330,6 +330,6 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
             READ_SOURCE=check["DOWNSTREAM_READ_SUPPORT_SOURCE"],
             INVERSION_SUPPORT=check["DOWNSTREAM_INV_READ_GROUP"],
             INVERSION_EFFECT=check["DOWNSTREAM_INV_EFFECT_SCOPE"],
-            REVIEW_NOTES=";".join(sorted(set(reasons))) or ".",
+            EVIDENCE_WARNINGS=";".join(sorted(set(reasons))) or ".",
         )
     return rows

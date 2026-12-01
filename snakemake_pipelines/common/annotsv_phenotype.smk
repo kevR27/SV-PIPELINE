@@ -125,7 +125,7 @@ rule build_results:
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
             --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} \
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
-            --inv-strong-reads {params.inv_strong} {params.extra} --sample {wildcards.sample:q} --output {output.tsv:q}
+            --inv-strong-reads {params.inv_strong} {params.extra} --output {output.tsv:q}
         test -s {output.tsv:q}
         """
 

@@ -132,8 +132,8 @@ class DownstreamFilteringTests(unittest.TestCase):
         self.assertIn("GENE_REGION", result[0])
         self.assertIn("INVERSION_SUPPORT", result[0])
         self.assertIn("MAX_CALLER_READS", result[0])
-        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["REVIEW_NOTES"])
-        self.assertIn("AF_ABOVE_CUTOFF", result[1]["REVIEW_NOTES"])
+        self.assertIn("EVENT_WIDE_EVIDENCE_CONFLICT", result[0]["EVIDENCE_WARNINGS"])
+        self.assertIn("AF_ABOVE_CUTOFF", result[1]["EVIDENCE_WARNINGS"])
         self.assertEqual(result[0]["FINAL_EVENT_RANK_GLOBAL"], "7")
 
 if __name__ == "__main__":

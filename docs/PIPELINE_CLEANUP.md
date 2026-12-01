@@ -43,11 +43,11 @@ The results table also includes the disease hypotheses, second-hit pairs and lar
 
 ## Results columns
 
-`SAMPLE`: patient ID; `SV_SIZE_BP`: variant length in base pairs;
+`SV_SIZE_BP`: variant length in base pairs;
 `POPULATION_AF`: largest usable matched population allele frequency (a fraction);
 `GENE_REGION`: exon, intron or other annotated region; `INVERSION_SUPPORT`:
 reported inversion support group; `MAX_CALLER_READS`: highest read count reported
-by one caller, not the sum; `REVIEW_NOTES`: warnings to check, not exclusions.
+by one caller, not the sum; `EVIDENCE_WARNINGS`: warnings to check, not exclusions.
 Genomiser produces its HTML report as well as both native TSVs.
 
 ## Results without the old final rank
@@ -58,3 +58,5 @@ second clinical rank. The second-hit rule uses the original gene-effect table,
 not the custom patient-HPO/depth ranking. The old default and plot targets
 still depend on the older gene/event annotations and ranks; these are not yet
 removed. Confirm the new table on real patient data before switching defaults.
+
+The sample ID is in the results filename, not a repeated column. The Genomiser gene and variant TSVs are joined in the patient results by gene, rank and inheritance model. Keep the native files for now because existing benchmark and plot rules still consume them. EVIDENCE_WARNINGS lists missing or conflicting evidence and threshold warnings, not pathogenicity conclusions.
