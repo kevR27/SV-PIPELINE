@@ -38,7 +38,7 @@ class PipelineParityTests(unittest.TestCase):
 
         srs_helpers = [
             "add_supporting_evidence.py",
-            "benchmark_candidates.py",
+            "benchmark_genomiser.py",
             "build_qc_summary.py",
             "combine_sv_cnv_evidence.py",
             "preflight_srs_wgs.py",
