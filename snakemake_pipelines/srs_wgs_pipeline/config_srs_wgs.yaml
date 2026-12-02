@@ -56,6 +56,8 @@ deepvariant_gpu_image: "docker://google/deepvariant:1.10.0-gpu"
 
 annotsv_annotations_dir: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/AnnotSV_annotations"
 annotsv_benign_af: 0.01            # AnnotSV setting; not the final AF filter.
+# Optional independent positive-control sample ID: known phenotype-matched gene.
+annotsv_positive_control_genes: {}
 
 
 # ============================================================
@@ -63,7 +65,7 @@ annotsv_benign_af: 0.01            # AnnotSV setting; not the final AF filter.
 # ============================================================
 # Keep patient records on the secured server, OUTSIDE this public repository.
 # One row per patient, as in reference/patient_profiles.template.tsv.
-# This same table drives BOTH the custom final HPO ranking and
+# This same table supplies the observed HPO terms to AnnotSV and
 # Genomiser. Do not additionally set patient_hpo_files.
 # Optional secure clinical TSV. If present, individual patient HPO wins.
 # If missing or the patient has no positive HPO, the opt-in confirmed-OA cohort
@@ -91,7 +93,7 @@ genomiser_benchmark_truth_tsv: null
 # HON reference terms for gene annotations and phenotype input.
 hon_hpo_seed_terms: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/hon_hpo_seed_terms.tsv"
 
-# Legacy patient HPO input, used by the old ranking until it is replaced.
+# Legacy patient HPO input; prefer the private clinical profile TSV.
 # Example: {"21930": "/path/to/21930.hpo.tsv"}
 patient_hpo_files: {}
 
@@ -187,7 +189,6 @@ melt_transposons:
 # ============================================================
 # 8. CANDIDATE REVIEW AND PLOTS — same plotting controls as LRS
 # ============================================================
-diagnostic_candidate_top_n: 0      # 0 = keep every ranked SV–gene row.
 
 # Run the separate all_thesis_plots target after the analysis.
 plot_top_genes: 20
@@ -238,7 +239,6 @@ allele_min_dp: 5
 # ============================================================
 # 10. OPTIONAL POSITIVE-CONTROL CHECKS
 # ============================================================
-candidate_truth_tsv: null          # Columns: GENE; optional SV_ID.
 sv_truth_vcfs: {}                  # Sample ID: indexed truth SV VCF.
 sv_truth_beds: {}                  # Same sample ID: confident-region BED.
 

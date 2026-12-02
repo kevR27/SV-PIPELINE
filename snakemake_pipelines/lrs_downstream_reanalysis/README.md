@@ -7,11 +7,7 @@ possibly divergent copy of the scoring algorithms. It **does not rerun**
 basecalling, Clair3, SV callers, Jasmine, LongPhase, mosdepth or modkit.
 Genomiser is included and mandatory.
 
-**This is the supported BAM-free downstream reanalysis:** it rebuilds interpretation with retained BAM-derived evidence
- the full saved-data SV gene/event prioritization, multimodal integration,
-mitochondrial ranking, cohort recurrence, clinical candidate TSVs, downstream
-selected R/summary plots. It therefore needs more of the
-previous run's BAM-derived TSV/VCF/BED output files.
+**This is the supported BAM-free downstream reanalysis.** The default target builds each sample's authoritative `*_results.tsv.gz`, native AnnotSV and Genomiser evidence; optional plots are separate. No generic gene ranking or archived ranking file is required.
 
 ## Selected patients (current study)
 
@@ -44,7 +40,7 @@ sample_ids: ["11446"]
 ```
 
 For nonnumeric IDs use an explicit list. The workflow inherits the existing
-LRS reference/Monarch/MitoCarta/AnnotSV/VEP paths and ranking settings from
+LRS reference/Monarch/MitoCarta/AnnotSV/VEP paths and evidence settings from
 `../lrs/config_lrs.yaml`, but it overrides the old sample/BAM mapping.
 
 ## Which folders must be restored?
@@ -63,7 +59,6 @@ actual output files (folders alone are insufficient):
       11446_straglr.annotated.tsv
   gene_discovery/
     11446_integrated_SV_gene_analysis.tsv
-    11446_ranked_candidates.tsv
     11446_human_gene_phenotypes.tsv
   mei/
     tldr/
@@ -83,8 +78,7 @@ be retained for better multimodal interpretation:
 `methylation/<sample>.cpg.bedmethyl.gz`, caller support summaries,
 and any previous QC / saved plots. The workflow regenerates `allele_assessment.tsv` from the saved original
 integrated TSV and patient profile. It cannot reconstruct the original integrated
-TSV, `ranked_candidates.tsv`,
-gene-phenotype tables, or genuine 10 kb read-depth bins from just a
+TSV, gene-phenotype tables, or genuine 10 kb read-depth bins from just a
 merged SV VCF. Those source files have to be restored from the previous run.
 
 Do not fabricate blank/zero read-depth or phasing files, or treat missing
@@ -111,8 +105,7 @@ contains sensitive path information.
 You still need the secure
 `/DATA/casadei7/private_clinical/patient_profiles.tsv` with an entry for
 each sample ID, containing only clinically observed `hpo_present` terms.
-The independent custom HON ranking retains its core ocular reference
-terms. For the primary Genomiser Phenopacket, this wrapper currently sets
+Native AnnotSV uses the same Phenopacket as Genomiser. For the primary Genomiser Phenopacket, this wrapper currently sets
 `hpo_include_shared_hon_seeds: false`, so Genomiser uses only each patient's
 documented HPO findings. Setting it to `true` adds the six core HON reference
 terms as computational scoring assumptions; they must not be described as
@@ -141,8 +134,7 @@ snakemake -s Snakefile saved_evidence_plots \
     --use-conda --cores 8 --resources mem_mb=45000
 ```
 
-The normal target writes the existing final clinical/SV/gene/mitochondrial
-tables beneath each sample folder, and adds
+The normal target writes `<sample>/<sample>_results.tsv.gz` and adds
 `<sample>/genomiser/` results. To force re-analysis of specific complete
 downstream stages, use explicit targets and `--forcerun <rule>`;
 do not use `--forceall` indiscriminately. Preserve backup copies of
@@ -185,7 +177,7 @@ Review flagged discrepancies before any clinical interpretation.
 Unexpected unconvertible explicit alleles larger than 1 Mb stop the run
 with an actionable message rather than silently passing them to Jannovar.
 This does not remove variants or validate their biological plausibility.
-The separate custom AnnotSV/clinical SV evidence remains unchanged.
+The separate native AnnotSV and SV evidence remains unchanged.
 Run `python -m unittest discover -s tests -p test_genomiser_sv_preparation.py`
 from the repository root for the small synthetic regression tests.
 

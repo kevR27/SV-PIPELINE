@@ -1,3 +1,16 @@
+# Current plotting input
+
+Use `run_thesis_plots.py --root ROOT --sample SAMPLE --platform lrs`
+(or `srs`). By default it requires `SAMPLE_results.tsv.gz`.
+`scripts/results_views.py` generates a deduplicated plotting view; master
+SV burden is counted by unique ID, gene plots by unique SV–gene pair.
+`plot_results.py` replaces legacy gene ranking, phenotype, spectrum,
+associations, evidence flag and complex candidate figures with native
+SV group order and independent biological annotations. Native HPO zero
+and unavailable are distinct. Technical and locus plots reuse existing
+evidence. The older standalone scripts listed below are retained for
+historical explicit inputs only, not current workflow dependencies.
+
 # Thesis plotting layer
 
 This directory contains downstream visualization and conservative intersection scripts for the SV-PIPELINE outputs. The plotting code is intentionally separated from variant calling and annotation so that figures can be regenerated without rerunning the biological pipeline.

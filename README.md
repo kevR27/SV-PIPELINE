@@ -1,3 +1,18 @@
+# SV-PIPELINE: authoritative sample results
+
+The default SRS analysis and both LRS postprocessing entrypoints now write
+`<results>/<sample>/<sample>_results.tsv.gz`. LRS discovery remains a separate
+upstream workflow. Original calls, genotype/phase evidence and optional
+Genomiser HTML reports are retained. The generic gene-ranking layer is retired;
+native AnnotSV CNV class and native Exomiser phenotype evidence are distinct
+from Genomiser model ranks. Neither constitutes an independent diagnosis.
+
+See [the current results migration guide](docs/SV_PRIORITIZATION_MIGRATION.md)
+for execution, archived inputs, plots, benchmarking, and the required
+known-positive AnnotSV backend check. Older documentation below describing
+custom ranked candidates or master workbooks is historical and does not
+describe the current default targets.
+
 ## Required Genomiser whole-genome prioritization (LRS and SRS)
 
 For one patient at a time, combine existing genome-wide SNV/indel and SV VCFs
@@ -36,7 +51,7 @@ and controls must not enable that option.
 Start with [the dedicated installation and downstream-only execution
 guide](docs/GENOMISER_PATIENT_WORKFLOW.md). Patient files must be stored on
 the secured server, never committed to this repository. The separate
-truth benchmark uses only independently confirmed diagnoses when available. Genomiser evidence columns are appended to the clinical candidate table without changing its rank. The allele numerical score has been retired.
+truth benchmark uses only independently confirmed diagnoses when available. Genomiser evidence columns are retained in the sample results alongside independent SV review ranks. The allele numerical score has been retired.
 
 # SV-PIPELINE: Whole-genome variant analysis
 

@@ -1,6 +1,5 @@
-# Migration gate: validate native phenotype scoring on an existing master VCF.
-# Reuses the very same Phenopacket consumed by Genomiser; no new HPO profile.
-# Explicit target only until native AnnotSV resources are tested on the server.
+# Native AnnotSV patient phenotype evidence. Uses the same Phenopacket as Genomiser.
+# The separate positive-control target below is intentionally explicit.
 rule annotsv_patient_phenotype:
     input:
         vcf=GENOMISER_SV_VCF,
@@ -28,7 +27,7 @@ rule annotsv_patient_phenotype:
         """
 
 
-# Compact migration review; the old authoritative evidence tables remain intact.
+# Rank distinct master events; retain each event–gene association.
 # The same rule is available in SRS, LRS postprocessing and BAM-free LRS.
 rule rank_sv_events:
     input:
@@ -61,8 +60,7 @@ rule rank_sv_events:
         """
 
 
-# Join the new SV rank to the evidence before the old final ranking.
-# This target does not request the old patient-HPO, final or mitochondrial ranks.
+# Assemble the authoritative sample results without custom gene ranks.
 def extra_result_files(wc):
     sample = wc.sample
     root = PATH + sample + "/"

@@ -1,110 +1,102 @@
-# SV prioritization migration: stage 1
+# SV prioritization and results workflow
 
-**Keep Monarch human gene–phenotype annotation.** Remove its custom numerical
-ranking only after the replacement is validated. The clinical Phenopacket
-used by Genomiser is also the source of the positive HPO query for native
-AnnotSV phenotype scoring. No new patient phenotype is inferred.
+## One authoritative interpretation table
+
+`<results>/<sample>/<sample>_results.tsv.gz` is the primary interpretation
+output of SRS, LRS postprocess and BAM-free LRS. LRS update remains the
+upstream read-based discovery stage. The original master VCF is never filtered
+or replaced by this table.
+
+- `SOURCE=SV`: each original master SV and associated gene (including
+  unresolved/intergenic events); multiple Genomiser MOI models can repeat a pair.
+- `RANK_GROUP=CLASSIFIED_CNV`: native AnnotSV CNV class, phenotype evidence
+  and OMIM ordering. `UNCLASSIFIED_OR_NON_CNV`: separately ordered review
+  of other events. `SV_RANK` is dense within its own group only.
+- `EXOMISER_HPO_SCORE` and its status are gene-specific native evidence,
+  not pathogenicity probabilities. Missing/unavailable is not zero.
+- Direct Monarch patient/HON HPO evidence, MitoCarta, allele effects,
+  inheritance, caller support, population AF, depth, and complementary
+  findings remain independent. No composite gene score.
+- `QUALITY_CHECK`, `CLASSIFICATION_CHECK`, `POPULATION_CHECK` and
+  `GENE_DISEASE_CHECK` record separate review flags. A blank flag is not
+  proof of normal evidence. Non-SV sources and Genomiser native model ranks
+  are retained separately; they do not count as additional master SVs.
+
+## Execution
+
+Run from the existing workflow directory with the usual private configuration
+and resource options. For example, use the appropriate command with
+`--dry-run` first:
+
+    snakemake -s Snakefile_SRS_WGS --cores 8 --use-conda
+    snakemake -s Snakefile_LRS_postprocess --cores 8 --use-conda
+    snakemake -s Snakefile --cores 8 --use-conda
+
+The last command is from `snakemake_pipelines/lrs_downstream_reanalysis`.
+It reuses the saved VCFs, integrated evidence and read-depth bins, without
+rerunning callers, coverage or methylation from reads. The old
+`ranked_candidates.tsv` is no longer an input. Run the existing
+`audit_saved_lrs_outputs.py --check` before archived reanalysis.
+
+The explicit `results` target requests just the new per-sample interpretation
+outputs and their dependencies. `all_thesis_plots` (normal workflows) and
+`all_saved_thesis_plots` (archived workflow) are optional; the default run does
+not need to generate figures. Original calling, QC and Genomiser targets
+remain separate as appropriate.
+
+## Native AnnotSV phenotype backend: independent positive control
 
 The configured AnnotSV 3.5.10 distribution expects Exomiser REST prioritiser
 14.1.0 and the 2406 phenotype resources in its native installation
 (see https://github.com/lgmgeo/AnnotSV/blob/master/Makefile).
-The separately installed Genomiser 15.1.0 CLI is not proof of a functioning
-AnnotSV backend. Consult the matching AnnotSV installer and inspect its
-backend/Java configuration; do not substitute incompatible files.
+Genomiser 15.1.0 CLI installation alone is not proof of the AnnotSV backend.
 
-## Validate before replacing the current ranking
+In your private workflow configuration, specify a real known-positive control
+sample and its independently established phenotype-matched gene:
 
-From the normal SRS workflow directory or LRS postprocessing directory
-(including the archived downstream workflow), request the exact output path
-for a completed patient with a known phenotype-matched gene:
+    annotsv_positive_control_genes:
+      "CONTROL_SAMPLE_ID": KNOWN_GENE
 
-    <results>/<sample>/sv/annotsv/phenotype_test.tsv
+Replace the placeholders with verified sample and gene IDs; do not infer them
+from the HON panel or a high computational score. The sample must have an SV
+affecting the known gene and a documented phenotype. Request the exact path
+`<results>/<sample>/sv/annotsv/phenotype_test.tsv` with the applicable
+Snakefile and conda options. Check `logs/annotsv/annotsv_hpo_test.log`.
+The control fails unless the specified gene has a valid nonzero native
+split-gene phenotype score. The production rule uses the same Phenopacket
+as Genomiser and accepts biologically valid zero or unavailable scores,
+but still checks the native output schema. All-zero/all-missing production
+output warrants checking the backend and is not evidence that every gene
+is irrelevant.
 
-Use the usual Snakefile, configuration and conda options. Start with a
-Snakemake dry-run. This uses the existing merged SV VCF and the same
-Phenopacket as Genomiser. Archived LRS does not schedule BAM-dependent
-calling. The existing production AnnotSV TSV is untouched. Check
-the log under logs/annotsv/ and verify a known phenotype-matched gene has
-a plausible nonzero native Exomiser score. A positive control is required:
-all missing, all invalid, all zero or no split-gene scores cause an explicit
-failure of this migration gate. In ordinary production scoring after the
-migration, an individual zero or missing score is valid and must be retained.
+Synthetic regression tests do not establish that the real backend installation
+works. The independently confirmed control must pass on the secured server
+before relying on its scores in the thesis.
 
-The validation TSV is a migration-only output, not a second final report.
-It will be removed from the workflow after the verified phenotype run
-replaces the production AnnotSV annotation.
+## Figures and benchmarking
 
-The next stage uses the published knotAnnotSV ordering for classified CNVs
-and a separate, clearly identified review order for unclassified/non-CNV SVs.
-Preserve SV IDs, affected genes, gene-specific native phenotype scores,
-direct vs proximity evidence, inheritance and caller/AF evidence. Do not copy
-an event maximum phenotype score to every affected gene. Unknown is not
-zero, and non-CNV SVs do not receive fabricated ACMG CNV classifications.
-Retain existing rankings until the replacement preserves all master events
-and their gene relationships and passes regression and known-case validation.
+`scripts/results_views.py` derives one SV–gene row per master pair and one
+event row per original master ID without counting MOI model repetitions.
+Python and R result-based plots select from the two native event groups.
+Technical QC, raw callers, repeats, coverage and female-only methylation/XCI
+continue to use their original evidence files. For direct plotting use
+`plots/run_thesis_plots.py --root ROOT --sample SAMPLE --platform lrs`;
+the new results file is required by default. Explicit legacy table arguments
+are for historical standalone reproduction only.
 
+Configure `genomiser_benchmark_truth_tsv` with independently confirmed truth
+(`sample_id`, `gene`, `truth_status=CONFIRMED`, `variant_class`; for an SV,
+an exact `sv_id` or `chrom,pos,end,svtype`). Coordinate matches are provisional
+and ambiguous matches are not credited. Native SV rank groups and Genomiser
+model ranks are reported separately; gene-only truth is not SV truth.
+Do not compare them as one global gene ranking. Existing SRS VCF/confident
+region truth comparisons remain optional and separate.
 
-## Stage 2: validate the new event-level sorting
+## Regression and migration safety
 
-The shared target output is:
-
-    <results>/<sample>/interpretation/sv_rank_test.tsv.gz
-
-Request this exact path in either workflow. It triggers the phenotype gate
-and makes a compact SV–gene review table from the **complete master VCF**.
-All VCF events are retained, even if native annotation is missing. This is
-a migration-only test, not yet the final integrated biological evidence table.
-
-- CLASSIFIED_CNV: reported full-event ACMG class descending, then best
-  exact split-gene Exomiser phenotype score, then OMIM morbid association.
-  This follows the event-level knotAnnotSV approach; LOEUF remains a gene
-  annotation, not an event-level score.
-- UNCLASSIFIED_OR_NON_CNV: direct gene relationship first, then native
-  phenotype score and OMIM. A gene merely spanned by an inversion is not
-  considered a direct breakpoint disruption. This is an explicit research
-  adaptation, not a validated clinical classifier.
-- One SV rank per original VCF ID, shared by every affected gene. Rank is
-  within each review group only. Ties share the same dense rank; an ID is
-  used only for deterministic display. The rank-driving gene or tied genes
-  are shown in PRIORITY_GENES.
-- A full-row maximum phenotype score is never copied to individual genes.
-  Missing or conflicting values remain unknown; a genuine zero stays zero.
-- Exact original VCF ID is preferred; a coordinate fallback requires unique
-  master and native identities and is not used for breakends.
-- FILTER/QUAL and gene geometry are displayed. Population AF, read/caller
-  support, inheritance, VEP and MitoCarta must be incorporated in the
-  final evidence integration and technical review; do not use this compact
-  validation output for clinical conclusions or discard other source evidence.
-
-The remaining migration is gated on successful native scoring on a known
-phenotype-matched control and adequate identity/annotation reconciliation.
-Then the new order replaces existing custom rankings in one authoritative
-integrated table, obsolete rules are removed, and independently confirmed
-SVs are benchmarked. Do not equate annotation coverage or sort order with
-diagnostic accuracy.
-
-## Stage 3: Monarch as annotation only
-
-The same validation table now contains direct human gene–HPO associations
-from the configured local Monarch KG, including exact patient HPO matches,
-core HON HPO matches and the explicitly reported HP:0000648 optic atrophy
-association. Sources and predicates accompany matched HPO terms. These are
-reported associations, not proof of causation. An absent edge is not proof
-that a gene is unrelated to HON. Ambiguous HGNC synonyms remain unresolved;
-exact symbols take precedence and one HGNC ID may map to multiple queried
-symbols without losing rows. Explicitly negated edges are not treated as
-positive associations. Monarch annotations are attached after sorting and
-never affect the SV review rank. The legacy CLI remains callable until the
-complete interpretation migration is verified.
-
-## Read the test table
-
-Open `interpretation/sv_rank_test.tsv.gz`. `SV_RANK` is the order within
-`RANK_GROUP`. `SV_ID` identifies the original variant; `GENE` identifies the
-associated gene. `PRIORITY_GENES` explains which genes determine the event order.
-`ACMG_CLASS` is AnnotSV's CNV classification. `EXOMISER_HPO_SCORE` is the
-native gene phenotype score, not a pathogenicity probability. `MONARCH_HON_HPO`
-contains exact HON reference HPO matches. A dot means unavailable, not zero.
-
-This test is not the final integrated table. The current pipeline remains in
-place while the new ranking and evidence matching are checked on real data.
+Run `python -m unittest discover -s tests -v` and Snakemake
+`--list-rules` / `--dry-run` for all three entrypoints. GitHub Actions also
+parses the R scripts. Old on-disk reports are not deleted by the code
+migration; retain them for traceability. The new results file is authoritative.
+The legacy scoring modules and rules are removed; the shared independent
+biology is in `scripts/sv_biology.py` and `scripts/check_sv_evidence.py`.

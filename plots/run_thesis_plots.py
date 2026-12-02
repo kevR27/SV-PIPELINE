@@ -25,7 +25,7 @@ def parse_args():
     p.add_argument("--root", required=True, help="Pipeline output root from config")
     p.add_argument("--sample", required=True)
     p.add_argument("--platform", choices=["lrs", "srs"], default="lrs")
-    p.add_argument("--results", help="Authoritative sample results TSV (default when available)")
+    p.add_argument("--results", help="Authoritative sample results TSV (default: <root>/<sample>/<sample>_results.tsv.gz)")
     p.add_argument("--candidate-table", default=None, help="Optional mechanism-aware SV-gene table; current LRS workflow passes the final integrated .tsv.gz")
     p.add_argument("--evidence-table", help="Explicit complete SV-gene evidence table; avoids selecting an older optional result")
     p.add_argument("--top-genes", type=int, default=25, help="Number of top genes/candidate rows shown in thesis figures")
@@ -194,8 +194,10 @@ def _main():
     # No silent fallback when the new table was explicitly requested. Legacy
     # options remain for archived commands during migration.
     results_path = Path(args.results).resolve() if args.results else sample_root / f"{s}_results.tsv.gz"
-    results_mode = bool(args.results or (not args.candidate_table and not args.evidence_table and results_path.exists()))
+    results_mode = bool(args.results or (not args.candidate_table and not args.evidence_table))
     if results_mode:
+        if not results_path.is_file():
+            raise FileNotFoundError(f"Missing authoritative results: {results_path}; run the results target first")
         sys.path.insert(0, str(HERE.parent / "scripts"))
         from results_views import write_sv_view
         integrated = candidate_events = write_sv_view(results_path, out / "sv_gene_view.tsv.gz")

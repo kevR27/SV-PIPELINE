@@ -3,7 +3,7 @@ input <- snakemake@input[["results"]]
 mode <- snakemake@params[["mode"]]
 top <- as.integer(snakemake@params[["top_n"]])
 dt <- read.delim(gzfile(input), colClasses="character", check.names=FALSE,
-                 na.strings=c("", ".", "NA", "N/A"), quote="", comment.char="")
+                 na.strings=c("", ".", "NA", "N/A"), quote="\"", comment.char="")
 stopifnot(all(c("SOURCE", "SV_ID", "GENE", "RANK_GROUP", "SV_RANK") %in% names(dt)))
 dt <- dt[!is.na(dt$SOURCE) & dt$SOURCE == "SV", , drop=FALSE]
 dt <- dt[, !startsWith(names(dt), "GENOMISER_"), drop=FALSE]
