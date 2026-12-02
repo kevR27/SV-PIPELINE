@@ -26,8 +26,6 @@ def parse_args():
     p.add_argument("--sample", required=True)
     p.add_argument("--platform", choices=["lrs", "srs"], default="lrs")
     p.add_argument("--results", help="Authoritative sample results TSV (default: <root>/<sample>/<sample>_results.tsv.gz)")
-    p.add_argument("--candidate-table", default=None, help="Optional mechanism-aware SV-gene table; current LRS workflow passes the final integrated .tsv.gz")
-    p.add_argument("--evidence-table", help="Explicit complete SV-gene evidence table; avoids selecting an older optional result")
     p.add_argument("--top-genes", type=int, default=25, help="Number of top genes/candidate rows shown in thesis figures")
     p.add_argument("--out-dir", default=None, help="Default: <root>/<sample>/plots")
     p.add_argument("--female", action="store_true", help="Allow methylation figures for a confirmed female sample")
@@ -99,7 +97,7 @@ def _main():
     args = parse_args()
     if min(args.top_genes, args.review_top_n, args.locus_top_n) < 1:
         raise ValueError("Plot and review counts must be at least 1")
-    for name in ["results", "candidate_table", "evidence_table", "gene_bed", "gene_gtf", "reference_fai", "panel_bed", "exclude_bed", "centromere_bed", "gap_bed", "depth_bed", "assembly_manifest"]:
+    for name in ["results", "gene_bed", "gene_gtf", "reference_fai", "panel_bed", "exclude_bed", "centromere_bed", "gap_bed", "depth_bed", "assembly_manifest"]:
         value = getattr(args, name)
         if value and not Path(value).expanduser().exists():
             raise FileNotFoundError(f"Requested --{name.replace('_', '-')} does not exist: {value}")
@@ -152,70 +150,13 @@ def _main():
     )
 
     caller_summary = sample_root / "sv" / "merged" / f"{s}_caller_support_summary.tsv"
-    integrated_final = (
-        sample_root
-        / "gene_discovery"
-        / f"{s}_integrated_SV_gene_analysis.final.tsv.gz"
-    )
-    integrated_base = sample_root / "gene_discovery" / f"{s}_integrated_SV_gene_analysis.tsv"
-    # New post-processing keeps a single persistent, compressed integrated table.
-    # The legacy fallbacks are retained only so older completed runs can still be
-    # plotted without regenerating upstream analyses.
-    integrated_extended = sample_root / "gene_discovery" / f"{s}_integrated_SV_gene_with_complementary_evidence.tsv"
-    integrated_multimodal = sample_root / "gene_discovery" / f"{s}_integrated_SV_gene_with_multimodal_context.tsv"
-    integrated_mitocarta = sample_root / "gene_discovery" / f"{s}_integrated_SV_gene_with_mitocarta.tsv"
-    integrated_srs = sample_root / "gene_discovery" / f"{s}_integrated_SV_gene_with_supporting_evidence.tsv"
-    if integrated_final.exists():
-        integrated = integrated_final
-    elif integrated_mitocarta.exists():
-        integrated = integrated_mitocarta
-    elif integrated_multimodal.exists():
-        integrated = integrated_multimodal
-    elif integrated_extended.exists():
-        integrated = integrated_extended
-    elif args.platform == "srs" and integrated_srs.exists():
-        integrated = integrated_srs
-    else:
-        integrated = integrated_base
-    if args.evidence_table:
-        integrated = Path(args.evidence_table).expanduser().resolve()
-    if args.candidate_table:
-        candidate_events = Path(args.candidate_table).expanduser().resolve()
-    else:
-        final_events = sample_root / "gene_discovery" / "final" / f"{s}_sv_gene_candidates.ranked.tsv"
-        srs_candidates = sample_root / "diagnostic_review" / f"{s}.diagnostic_candidates.tsv"
-        if args.platform == "srs" and srs_candidates.exists():
-            candidate_events = srs_candidates
-        elif final_events.exists():
-            candidate_events = final_events
-        else:
-            candidate_events = integrated
-
-    # No silent fallback when the new table was explicitly requested. Legacy
-    # options remain for archived commands during migration.
     results_path = Path(args.results).resolve() if args.results else sample_root / f"{s}_results.tsv.gz"
-    results_mode = bool(args.results or (not args.candidate_table and not args.evidence_table))
-    if results_mode:
-        if not results_path.is_file():
-            raise FileNotFoundError(f"Missing authoritative results: {results_path}; run the results target first")
-        sys.path.insert(0, str(HERE.parent / "scripts"))
-        from results_views import write_sv_view
-        integrated = candidate_events = write_sv_view(results_path, out / "sv_gene_view.tsv.gz")
-    candidate_source = candidate_events if candidate_events.exists() else integrated
-
+    if not results_path.is_file():
+        raise FileNotFoundError(f"Missing authoritative results: {results_path}; run the results target first")
+    sys.path.insert(0, str(HERE.parent / "scripts"))
+    from results_views import write_sv_view
+    integrated = candidate_source = write_sv_view(results_path, out / "sv_gene_view.tsv.gz")
     needlr = sample_root / "sv" / "needlr" / f"{s}_needLR_RESULTS.tsv"
-    ranked_legacy = (
-        sample_root / "gene_discovery" / f"{s}_ranked_candidates.tsv"
-    )
-    ranked_final = (
-        sample_root
-        / "gene_discovery"
-        / "final"
-        / f"{s}_gene_candidates.ranked.tsv"
-    )
-    ranked = ranked_final if ranked_final.exists() else ranked_legacy
-    phenotypes = sample_root / "gene_discovery" / f"{s}_human_gene_phenotypes.tsv"
-    gene_summary = sample_root / "gene_discovery" / f"{s}_gene_multimodal_evidence_summary.tsv"
     straglr = sample_root / "sv" / "straglr" / f"{s}_straglr.annotated.tsv"
     tldr = sample_root / "mei" / "tldr" / f"{s}.tldr.table.txt"
 
@@ -271,13 +212,12 @@ def _main():
     # Review outputs run first. No variant calling or ranking is invoked here.
     if not candidate_source.exists():
         raise FileNotFoundError(f"No completed SV-gene candidate table found: {candidate_source}")
-    evidence_args = ["--evidence-table", str(integrated)] if integrated.exists() and integrated != candidate_source else []
     jobs.extend([
         ([py, str(HERE / "build_candidate_review.py"), "--input", str(candidate_source),
-          *evidence_args, "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"]),
+          "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"]),
           "--top-n", str(args.review_top_n)], [candidate_source]),
         ([py, str(HERE / "plot_candidate_evidence_matrix.py"), "--input", str(candidate_source),
-          *evidence_args, "--platform", args.platform,
+          "--platform", args.platform,
           "--out-prefix", str(folders["candidates"] / f"{s}_candidate_evidence"),
           "--top-n", str(args.top_genes)], [candidate_source]),
         ([py, str(HERE / "plot_event_review_summary.py"), "--input", str(candidate_source),
@@ -299,7 +239,7 @@ def _main():
         gene_bed = Path(args.gene_bed).expanduser().resolve()
         locus_cmd = [py, str(HERE / "plot_candidate_locus.py"), "--input", str(candidate_source),
                      "--platform",args.platform,
-                     *evidence_args, "--gene-bed", str(gene_bed), "--out-dir", str(folders["loci"]),
+                     "--gene-bed", str(gene_bed), "--out-dir", str(folders["loci"]),
                      "--selection-table", str(folders["review"] / f"{s}_candidate_shortlist.tsv"),
                      "--top-n", str(args.locus_top_n)]
         locus_required = [candidate_source, gene_bed]
@@ -358,68 +298,12 @@ def _main():
                 ],
                 [integrated],
             ),
-            (
-                [
-                    py, str(HERE / "plot_large_complex_candidates.py"),
-                    "--input", str(candidate_source),
-                    "--out-prefix", str(folders["large_sv"] / f"{s}_large_complex_candidates"),
-                ],
-                [candidate_source],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_candidate_genes.py"),
-                    "--input", str(ranked),
-                    "--out-prefix", str(folders["candidates"] / f"{s}_candidate_genes"),
-                    "--top-n", str(args.top_genes),
-                ],
-                [ranked],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_gene_sv_spectrum.py"),
-                    "--input", str(candidate_source),
-                    "--out-prefix", str(folders["candidates"] / f"{s}_gene_sv_spectrum"),
-                    "--top-n", str(args.top_genes),
-                ],
-                [candidate_source],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_sv_gene_associations.py"),
-                    "--input", str(candidate_source),
-                    "--out-prefix", str(folders["associations"] / f"{s}_sv_gene_associations"),
-                ],
-                [candidate_source],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_gene_hpo_heatmap.py"),
-                    "--input", str(phenotypes),
-                    "--ranking", str(ranked),
-                    "--out-prefix", str(folders["phenotype"] / f"{s}_gene_hpo"),
-                    "--top-genes", str(args.top_genes),
-                ],
-                [phenotypes, ranked],
-            ),
-            (
-                [
-                    py, str(HERE / "plot_gene_multimodal_summary.py"),
-                    "--input", str(gene_summary),
-                    "--ranking-table", str(ranked),
-                    "--out-prefix", str(folders.get("integration", folders["candidates"]) / f"{s}_gene_multimodal_evidence"),
-                    "--top-n", str(args.top_genes),
-                ],
-                [gene_summary, ranked],
-            ),
         ]
     )
 
     # Compact figure with the measured depth, annotated gene/exon tracks,
     # master breakpoints and matched caller VCF intervals (if available).
-    breakpoint_source = candidate_source if results_mode else sample_root / "gene_discovery" / "final" / f"{s}_sv_gene_candidates.ranked.tsv"
-    if not breakpoint_source.exists():
-        breakpoint_source = candidate_source
+    breakpoint_source = candidate_source
     depth_bins_path = first_existing_path([
         sample_root / "coverage" / "binned" / f"{s}.10kb.regions.bed.gz",
         sample_root / "coverage" / f"{s}.regions.bed.gz",
@@ -537,24 +421,9 @@ def _main():
     elif args.platform == "lrs":
         print("[SKIP] no modkit bedMethyl/.bed.gz file found")
 
-    if args.platform == "srs":
-        # Keep this set of LRS figures out of the SRS overview. SRS now has
-        # event-ranking tables too, but does not have LRS methylation or SV
-        # phase evidence. Its overview and evidence figures are selected above.
-        lrs_event_plots = {
-            "plot_large_complex_candidates.py", "plot_gene_sv_spectrum.py",
-            "plot_gene_multimodal_summary.py", "plot_sv_gene_associations.py",
-        }
-        jobs = [(command, required) for command, required in jobs if Path(command[1]).name not in lrs_event_plots]
-
-    if results_mode:
-        replaced = {"plot_candidate_genes.py", "plot_gene_hpo_heatmap.py",
-                    "plot_gene_multimodal_summary.py", "plot_gene_sv_spectrum.py",
-                    "plot_large_complex_candidates.py", "plot_sv_gene_associations.py"}
-        jobs = [(command, required) for command, required in jobs if Path(command[1]).name not in replaced]
-        jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(candidate_source),
-                      "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
-                     [candidate_source]))
+    jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(candidate_source),
+                  "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
+                 [candidate_source]))
 
     for command, required in jobs:
         run(command, required, args.dry_run)

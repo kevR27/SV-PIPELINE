@@ -80,8 +80,7 @@ class ScoreReportingTests(unittest.TestCase):
             r=read(d/'out.tsv')[0]
             for name in ['STRAGLR_MATCH','TLDR_MATCH','LONGPHASE_MATCH','LONGPHASE_PHASED']:
                 self.assertEqual(r[name],'NOT_AVAILABLE')
-            self.command('plots/build_gene_evidence_summary.py','--integrated',d/'out.tsv','--output',d/'summary.tsv')
-            self.assertEqual(read(d/'summary.tsv')[0]['longphase_match_unavailable_SV_count'],'1')
+            self.assertEqual(r['LONGPHASE_MATCH'],'NOT_AVAILABLE')
 
     def test_matrix_keeps_distinct_ids_and_follows_gene_score(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,6 +101,5 @@ class ScoreReportingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d=Path(tmp);table(d/'in.tsv',[],['SV_ID','GENES','CHROM','START','END','SVTYPE'])
             self.command('plots/integrate_candidate_context.py','--integrated',d/'in.tsv','--output',d/'context.tsv')
-            self.command('plots/build_gene_evidence_summary.py','--integrated',d/'context.tsv','--output',d/'summary.tsv')
-            self.assertEqual(read(d/'summary.tsv'),[])
-            self.assertIn('gene',(d/'summary.tsv').read_text())
+            self.assertEqual(read(d/'context.tsv'),[])
+            self.assertIn('SV_ID',(d/'context.tsv').read_text())

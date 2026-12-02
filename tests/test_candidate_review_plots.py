@@ -49,6 +49,15 @@ def synthetic_rows():
              "DEPTH_PATTERN": "CONSISTENT_WITH_LOSS", "RECESSIVE_PAIR_STATUS": "AR_CIS_NOT_BIALLELIC_BY_PHASE"}]
 
 
+def results_fixture(rows):
+    frame = pd.DataFrame(rows).copy()
+    frame["SOURCE"] = "SV"
+    frame["GENE"] = frame["GENES"] if "GENES" in frame else frame["GENE"]
+    frame["RANK_GROUP"] = frame["SVTYPE"].map(lambda kind: "CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+    frame["SV_RANK"] = "1"
+    return frame
+
+
 class CandidateReviewTests(unittest.TestCase):
     def test_srs_evidence_reports_depth_qc_and_partial_gridss(self):
         row = {"SVTYPE": "DEL", "CNVPYTOR_READ_DEPTH_MATCH": "YES",
@@ -96,7 +105,7 @@ class CandidateReviewTests(unittest.TestCase):
             discovery = sample / "gene_discovery"
             discovery.mkdir(parents=True)
             source = discovery / "SYNTHETIC_integrated_SV_gene_with_supporting_evidence.tsv"
-            pd.DataFrame([{"SV_ID": "srs1", "GENES": "A", "SVTYPE": "DEL"}]).to_csv(source, sep="\t", index=False)
+            results_fixture([{"SV_ID": "srs1", "GENES": "A", "SVTYPE": "DEL"}]).to_csv(source, sep="\t", index=False)
             # An older optional result must not override explicitly selected evidence.
             pd.DataFrame([{"SV_ID": "old", "GENES": "A", "MITOCARTA_STATUS": "YES", "MITOCARTA_ENCODING": "NUCLEAR_MITOCHONDRIAL_GENE"}]).to_csv(discovery / "SYNTHETIC_integrated_SV_gene_with_mitocarta.tsv", sep="\t", index=False)
             (sample / "coverage").mkdir()
@@ -104,7 +113,7 @@ class CandidateReviewTests(unittest.TestCase):
             (sample / "phasing").mkdir()
             (sample / "phasing/SYNTHETIC.phased.vcf.gz").touch()
             args = ["launcher", "--root", str(root), "--sample", "SYNTHETIC", "--platform", "srs",
-                    "--candidate-table", str(source), "--evidence-table", str(source), "--dry-run"]
+                    "--results", str(source), "--dry-run"]
             with patch.object(sys, "argv", args), patch.object(launcher, "run") as run:
                 launcher.main()
             commands = [call.args[0] for call in run.call_args_list]
@@ -112,8 +121,7 @@ class CandidateReviewTests(unittest.TestCase):
             self.assertNotIn("plot_mitocarta_sv_genes.py", scripts)
             self.assertNotIn("plot_methylation.py", scripts)
             self.assertNotIn("plot_straglr.py", scripts)
-            self.assertNotIn("plot_large_complex_candidates.py", scripts)
-            self.assertNotIn("plot_gene_sv_spectrum.py", scripts)
+            self.assertIn("plot_results.py", scripts)
             self.assertIn("Short-read sequencing coverage QC", commands[scripts.index("plot_lrs_qc.py")])
             self.assertIn("Short-read local small-variant phasing", commands[scripts.index("plot_phasing_qc.py")])
             for script in ["build_candidate_review.py", "plot_event_review_summary.py", "plot_candidate_evidence_matrix.py"]:
@@ -124,9 +132,9 @@ class CandidateReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / "empty.tsv"
-            pd.DataFrame(columns=["SV_ID", "GENES", "SVTYPE"]).to_csv(source, sep="\t", index=False)
+            results_fixture(pd.DataFrame(columns=["SV_ID", "GENES", "SVTYPE"])).to_csv(source, sep="\t", index=False)
             args = ["launcher", "--root", str(root), "--sample", "EMPTY", "--platform", "srs",
-                    "--candidate-table", str(source), "--evidence-table", str(source), "--dry-run"]
+                    "--results", str(source), "--dry-run"]
             with patch.object(sys, "argv", args), patch.object(launcher, "run") as run:
                 launcher.main()
             scripts = [Path(call.args[0][1]).name for call in run.call_args_list]
@@ -138,14 +146,14 @@ class CandidateReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / "completed_candidates.tsv"
-            pd.DataFrame(synthetic_rows()).to_csv(source, sep="\t", index=False)
+            results_fixture(synthetic_rows()).to_csv(source, sep="\t", index=False)
             args = ["launcher", "--root", str(root), "--sample", "LRS", "--platform", "lrs",
-                    "--candidate-table", str(source), "--dry-run"]
+                    "--results", str(source), "--dry-run"]
             with patch.object(sys, "argv", args), patch.object(launcher, "run") as run:
                 launcher.main()
             scripts = [Path(call.args[0][1]).name for call in run.call_args_list]
-            self.assertIn("plot_large_complex_candidates.py", scripts)
-            self.assertIn("plot_sv_gene_associations.py", scripts)
+            self.assertIn("plot_results.py", scripts)
+            self.assertIn("plot_sv_landscape.py", scripts)
 
     def test_evidence_states_do_not_invent_negative_results(self):
         empty = review.event_evidence({"SVTYPE": "DEL"})
@@ -319,7 +327,7 @@ class CandidateReviewTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("build_candidate_review.py", result.stdout)
             self.assertIn("plot_event_review_summary.py", result.stdout)
-            self.assertNotIn("plot_gene_sv_spectrum.py", result.stdout)
+            self.assertNotIn("plot_results.py", result.stdout)
             self.assertNotIn("snakemake", result.stdout)
 
 
