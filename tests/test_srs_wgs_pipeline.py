@@ -63,32 +63,13 @@ class SrsWgsPipelineTests(unittest.TestCase):
             script.record_file_check(str(empty_cache), "empty VEP cache", checks)
             self.assertEqual(checks[-1]["status"], "FAIL")
 
-    def test_diagnostic_review_keeps_all_candidates_and_support_order(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source, output = Path(tmp) / "input.tsv", Path(tmp) / "output.tsv"
-            with source.open("w") as handle:
-                handle.write("SV_ID\tGENE\tTECHNICAL_SUPPORT\n")
-                for n in range(104):
-                    support = "READ_DEPTH_ONLY_CNV" if n == 0 else "SINGLE_CALLER"
-                    if n == 103:
-                        support = "MULTI_CALLER_PLUS_READ_DEPTH"
-                    handle.write(f"sv{n}\tOTHER\t{support}\n")
-            subprocess.run([sys.executable, str(SCRIPTS / "build_diagnostic_candidates.py"),
-                            "--input", str(source), "--output", str(output)], check=True,
-                           capture_output=True)
-            with output.open() as handle:
-                rows = list(csv.DictReader(handle, delimiter="\t"))
-            self.assertEqual(len(rows), 104)
-            self.assertEqual(rows[0]["SV_ID"], "sv103")
-            self.assertEqual(rows[-1]["SV_ID"], "sv0")
-
     def test_required_interfaces_are_wired(self):
         snake = (SRS / "Snakefile_SRS_WGS").read_text(encoding="utf-8")
         config = (SRS / "config_srs_wgs.yaml").read_text(encoding="utf-8")
         self.assertIn("reference/hon_hpo_seed_terms.tsv", config)
         self.assertIn("genes=rules.extract_sv_genes.output.genes", snake)
-        self.assertIn("--hpo-seeds {input.hpo:q}", snake)
-        self.assertIn("--edges {input.edges:q}", snake)
+        self.assertIn("annotsv_phenotype.smk", snake)
+        self.assertIn("_results.tsv.gz", snake)
         self.assertIn("ANNOTSV_AUDIT_VCF", snake)
         self.assertNotIn(".annotsv.panel_only.tsv", snake)
         self.assertNotIn("_SV_VEP.panel_only.txt", snake)
@@ -177,22 +158,6 @@ class SrsWgsPipelineTests(unittest.TestCase):
             )
             index = script.load_gridss(str(vcf), min_qual=10)
         self.assertEqual([item[3]["id"] for item in index["chr1"]], ["good"])
-
-    def test_diagnostic_table_prioritizes_nuclear_mito(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source, output = Path(tmp) / "input.tsv", Path(tmp) / "output.tsv"
-            source.write_text(
-                "SV_ID\tGENE\tMITOCARTA_ENCODING\tPANEL_STATUS\tALLELE_RESEARCH_SCORE\n"
-                "sv1\tOTHER\tNOT_MITOCARTA\tPANEL_GENE\t99\n"
-                "sv2\tOPA1\tNUCLEAR_MITOCHONDRIAL_GENE\tPANEL_GENE\t1\n"
-                "sv3\tMT-ND1\tMTDNA_ENCODED_GENE\tNON_PANEL\t100\n",
-                encoding="utf-8",
-            )
-            subprocess.run([sys.executable, str(SCRIPTS / "build_diagnostic_candidates.py"), "--input", str(source), "--output", str(output)], check=True)
-            lines = output.read_text(encoding="utf-8").splitlines()
-        self.assertIn("NUCLEAR_MITOCHONDRIAL_PRIMARY", lines[1])
-        self.assertIn("MTDNA_SECONDARY", lines[-1])
-
 
 if __name__ == "__main__":
     unittest.main()

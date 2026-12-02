@@ -18,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestThesisExtensionScripts(unittest.TestCase):
     def test_new_python_scripts_parse(self):
         for relative in [
-            "scripts/build_hon_hpo_reference.py",
+            "scripts/rank_sv.py",
             "scripts/annotsv_hpo.py",
-            "scripts/integrate_depth_into_candidates.py",
+            "scripts/build_results.py",
             "scripts/build_large_sv_gene_context.py",
             "scripts/build_population_gene_effect_table.py",
             "plots/plot_mitocarta_sv_genes.py",

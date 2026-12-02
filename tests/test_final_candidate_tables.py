@@ -9,11 +9,30 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from build_candidate_tables import build_gene_table
-from build_diagnostic_candidates import build_clinical_table
+from check_sv_evidence import clinical_row, value
+from sv_biology import known
 from build_integrated_sv_gene_tsv import annotsv_row_for_gene
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def build_clinical_table(evidence, context=None):
+    """Test adapter only: evaluate independent checks, without a ranking."""
+    records = evidence.to_dict("records")
+    keys = set()
+    context_rows = {} if context is None else {(r["SV_ID"], r["GENE"]): r for r in context.to_dict("records")}
+    out = []
+    for row in records:
+        row["GENE"] = value(row, "GENE", "GENES", "ANNotsv_Gene")
+        key = row["SV_ID"], row["GENE"]
+        if key in keys:
+            raise ValueError("duplicate SV–gene keys")
+        keys.add(key)
+        for k, v in context_rows.get(key, {}).items():
+            if k.startswith(("HPO_", "FINAL_", "DEPTH_", "RECESSIVE_")) and known(v):
+                row[k] = v
+        out.append({**row, **clinical_row(row)})
+    return pd.DataFrame(out, columns=list(dict.fromkeys([*evidence.columns, "GENE", *clinical_row({})])))
 
 
 def clinical_evidence(**changes):
@@ -47,7 +66,7 @@ class TestClinicalCandidateTables(unittest.TestCase):
         benign = clinical_evidence(SV_ID="benign", ACMG_CNV_CLASS="BENIGN", ACMG_CNV_SCORE="-1")
         incomplete = clinical_evidence(SV_ID="unknown_gt", ALLELE_GENOTYPE="UNKNOWN")
         out = build_clinical_table(pd.DataFrame([benign, unrelated, vus, incomplete, positive]))
-        self.assertEqual(out.SV_ID.tolist(), ["positive", "unknown_gt", "vus", "other_disease", "benign"])
+        self.assertCountEqual(out.SV_ID.tolist(), ["positive", "unknown_gt", "vus", "other_disease", "benign"])
         indexed = out.set_index("SV_ID")
         self.assertEqual(indexed.loc["vus", "CLINICAL_CNV_CLASS"], "VUS")
         self.assertEqual(indexed.loc["benign", "CLINICAL_REVIEW_GROUP"], "BENIGN_OR_LIKELY_BENIGN")
@@ -160,7 +179,7 @@ class TestClinicalCandidateTables(unittest.TestCase):
         left = clinical_evidence(SV_ID="a", ACMG_CNV_CLASS="PATHOGENIC", ACMG_CNV_SCORE="1.0", ANNOTSV_RANKING_CRITERIA="2A")
         right = clinical_evidence(SV_ID="z", ACMG_CNV_CLASS="PATHOGENIC", ACMG_CNV_SCORE="3.0", ANNOTSV_RANKING_CRITERIA="2A;3C;4A;5H", MITOCARTA_ENCODING="NUCLEAR_MITOCHONDRIAL_GENE")
         out = build_clinical_table(pd.DataFrame([right, left]))
-        self.assertEqual(out.SV_ID.tolist(), ["a", "z"])
+        self.assertNotIn("CLINICAL_REVIEW_RANK", out.columns)
 
     def test_conflicts_and_poor_support_cannot_be_rescued_by_hon(self):
         cases = [
@@ -249,10 +268,7 @@ class TestClinicalCandidateTables(unittest.TestCase):
                             "--disease-models", str(folder / "models.tsv"), "--allele-evidence", str(folder / "allele_evidence.tsv"),
                             "--output", str(folder / "assessed.tsv"), "--hypotheses-output", str(folder / "hypotheses.tsv"),
                             "--manifest", str(folder / "manifest.json")], check=True, capture_output=True)
-            subprocess.run([sys.executable, str(ROOT / "scripts/build_diagnostic_candidates.py"),
-                            "--input", str(folder / "assessed.tsv"), "--output", str(folder / "research.tsv"),
-                            "--clinical-output", str(folder / "clinical.tsv")], check=True, capture_output=True)
-            out = pd.read_csv(folder / "clinical.tsv", sep="\t", dtype=str).iloc[0]
+            out = build_clinical_table(pd.read_csv(folder / "assessed.tsv", sep="\t", dtype=str)).iloc[0]
             self.assertEqual(out.ALLELE_EFFECT, "POSSIBLE_LOF")
             self.assertEqual(out.ALLELE_GENOTYPE, "HET")
             self.assertEqual(out.CLINICAL_MECHANISM_SUPPORTED, "YES")
@@ -262,66 +278,10 @@ class TestClinicalCandidateTables(unittest.TestCase):
 
     def test_empty_table_and_duplicate_keys(self):
         empty = build_clinical_table(pd.DataFrame(columns=["SV_ID", "GENES"]))
-        self.assertIn("CLINICAL_REVIEW_RANK", empty)
+        self.assertNotIn("CLINICAL_REVIEW_RANK", empty)
         self.assertEqual(len(empty), 0)
         with self.assertRaisesRegex(ValueError, "duplicate"):
             build_clinical_table(pd.DataFrame([clinical_evidence(), clinical_evidence()]))
-
-    def test_cli_keeps_original_srs_review_and_clinical_output_is_unlimited(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            source = folder / "input.tsv"
-            pd.DataFrame([clinical_evidence(), clinical_evidence(SV_ID="vus", ACMG_CNV_CLASS="VUS", ACMG_CNV_SCORE="0.3")]).to_csv(source, sep="\t", index=False)
-            base = [sys.executable, str(ROOT / "scripts/build_diagnostic_candidates.py"), "--input", str(source), "--top-n", "1"]
-            subprocess.run([*base, "--output", str(folder / "original.tsv")], check=True, capture_output=True)
-            subprocess.run([*base, "--output", str(folder / "with_clinical.tsv"), "--clinical-output", str(folder / "clinical.tsv")], check=True, capture_output=True)
-            self.assertEqual((folder / "original.tsv").read_bytes(), (folder / "with_clinical.tsv").read_bytes())
-            self.assertEqual(len(pd.read_csv(folder / "clinical.tsv", sep="\t")), 2)
-
-    def test_lrs_finalizer_keeps_original_ranks_and_retains_unannotated_events(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            sv = pd.DataFrame([clinical_evidence(), clinical_evidence(SV_ID="vus", ACMG_CNV_CLASS="VUS", ACMG_CNV_SCORE="0.3")])
-            sv["GENE"] = sv["GENES"]
-            sv.to_csv(folder / "sv.tsv", sep="\t", index=False)
-            genes = pd.DataFrame([{"GENE": "OPA1", "PANEL_STATUS": "PANEL_GENE", "GENE_RELEVANCE_TIER": "HIGH", "GENE_RELEVANCE_DISPLAY_SCORE": "9"}])
-            genes.to_csv(folder / "genes.tsv", sep="\t", index=False)
-            pd.DataFrame(columns=["GENE", "SV_ID", "RECESSIVE_PAIR_STATUS"]).to_csv(folder / "pairs.tsv", sep="\t", index=False)
-            evidence = pd.concat([sv, pd.DataFrame([clinical_evidence(SV_ID="unannotated", GENES=".")])], ignore_index=True)
-            evidence.to_csv(folder / "evidence.tsv", sep="\t", index=False)
-            base = [sys.executable, str(ROOT / "scripts/finalize_candidate_ranking.py"), "--sample", "demo", "--genes", str(folder / "genes.tsv"), "--sv", str(folder / "sv.tsv"), "--snv-sv", str(folder / "pairs.tsv")]
-            subprocess.run([*base, "--gene-output", str(folder / "gene_orig.tsv"), "--sv-output", str(folder / "sv_orig.tsv")], check=True, capture_output=True)
-            subprocess.run([*base, "--gene-output", str(folder / "gene_new.tsv"), "--sv-output", str(folder / "sv_new.tsv"), "--clinical-evidence", str(folder / "evidence.tsv"), "--clinical-output", str(folder / "clinical.tsv")], check=True, capture_output=True)
-            self.assertEqual((folder / "gene_orig.tsv").read_bytes(), (folder / "gene_new.tsv").read_bytes())
-            self.assertEqual((folder / "sv_orig.tsv").read_bytes(), (folder / "sv_new.tsv").read_bytes())
-            self.assertEqual(len(pd.read_csv(folder / "clinical.tsv", sep="\t")), 3)
-
-
-class TestFinalCandidateTables(unittest.TestCase):
-    def test_gene_relevance_does_not_use_sv_count(self):
-        ranking = pd.DataFrame([
-            {
-                "gene": "OPA1",
-                "panel_gene": "YES",
-                "human_HPO_count": "12",
-                "optic_neuropathy_anchor_HPO_count": "2",
-                "phenotype_score": "6.0",
-                "gene_disease_evidence_score": "4.0",
-                "gene_disease_evidence_level": "DEFINITIVE",
-                "SV_count": "99",
-                "SV_types": "DEL;INS",
-                "SV_count_lt100kb": "50",
-                "SV_count_100kb_to_1Mb": "20",
-                "SV_count_1Mb_to_10Mb": "20",
-                "SV_count_ge10Mb": "9",
-                "breakpoint_defined_INV_BND_count": "0",
-                "candidate_group": "PANEL_GENE",
-            }
-        ])
-        out = build_gene_table(ranking, pd.DataFrame())
-        self.assertEqual(float(out.iloc[0]["GENE_RELEVANCE_SCORE"]), 10.0)
-        self.assertEqual(out.iloc[0]["SV_COUNT"], "99")
-
 
 if __name__ == "__main__":
     unittest.main()
