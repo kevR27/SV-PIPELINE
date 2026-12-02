@@ -25,6 +25,7 @@ def parse_args():
     p.add_argument("--root", required=True, help="Pipeline output root from config")
     p.add_argument("--sample", required=True)
     p.add_argument("--platform", choices=["lrs", "srs"], default="lrs")
+    p.add_argument("--results", help="Authoritative sample results TSV (default when available)")
     p.add_argument("--candidate-table", default=None, help="Optional mechanism-aware SV-gene table; current LRS workflow passes the final integrated .tsv.gz")
     p.add_argument("--evidence-table", help="Explicit complete SV-gene evidence table; avoids selecting an older optional result")
     p.add_argument("--top-genes", type=int, default=25, help="Number of top genes/candidate rows shown in thesis figures")
@@ -98,7 +99,7 @@ def _main():
     args = parse_args()
     if min(args.top_genes, args.review_top_n, args.locus_top_n) < 1:
         raise ValueError("Plot and review counts must be at least 1")
-    for name in ["candidate_table", "evidence_table", "gene_bed", "gene_gtf", "reference_fai", "panel_bed", "exclude_bed", "centromere_bed", "gap_bed", "depth_bed", "assembly_manifest"]:
+    for name in ["results", "candidate_table", "evidence_table", "gene_bed", "gene_gtf", "reference_fai", "panel_bed", "exclude_bed", "centromere_bed", "gap_bed", "depth_bed", "assembly_manifest"]:
         value = getattr(args, name)
         if value and not Path(value).expanduser().exists():
             raise FileNotFoundError(f"Requested --{name.replace('_', '-')} does not exist: {value}")
@@ -190,6 +191,14 @@ def _main():
         else:
             candidate_events = integrated
 
+    # No silent fallback when the new table was explicitly requested. Legacy
+    # options remain for archived commands during migration.
+    results_path = Path(args.results).resolve() if args.results else sample_root / f"{s}_results.tsv.gz"
+    results_mode = bool(args.results or (not args.candidate_table and not args.evidence_table and results_path.exists()))
+    if results_mode:
+        sys.path.insert(0, str(HERE.parent / "scripts"))
+        from results_views import write_sv_view
+        integrated = candidate_events = write_sv_view(results_path, out / "sv_gene_view.tsv.gz")
     candidate_source = candidate_events if candidate_events.exists() else integrated
 
     needlr = sample_root / "sv" / "needlr" / f"{s}_needLR_RESULTS.tsv"
@@ -406,7 +415,7 @@ def _main():
 
     # Compact figure with the measured depth, annotated gene/exon tracks,
     # master breakpoints and matched caller VCF intervals (if available).
-    breakpoint_source = sample_root / "gene_discovery" / "final" / f"{s}_sv_gene_candidates.ranked.tsv"
+    breakpoint_source = candidate_source if results_mode else sample_root / "gene_discovery" / "final" / f"{s}_sv_gene_candidates.ranked.tsv"
     if not breakpoint_source.exists():
         breakpoint_source = candidate_source
     depth_bins_path = first_existing_path([
@@ -535,6 +544,15 @@ def _main():
             "plot_gene_multimodal_summary.py", "plot_sv_gene_associations.py",
         }
         jobs = [(command, required) for command, required in jobs if Path(command[1]).name not in lrs_event_plots]
+
+    if results_mode:
+        replaced = {"plot_candidate_genes.py", "plot_gene_hpo_heatmap.py",
+                    "plot_gene_multimodal_summary.py", "plot_gene_sv_spectrum.py",
+                    "plot_large_complex_candidates.py", "plot_sv_gene_associations.py"}
+        jobs = [(command, required) for command, required in jobs if Path(command[1]).name not in replaced]
+        jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(candidate_source),
+                      "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
+                     [candidate_source]))
 
     for command, required in jobs:
         run(command, required, args.dry_run)

@@ -40,6 +40,8 @@ def split_values(series):
 
 def relevance_score(df):
     """Return phenotype + curated gene-disease relevance for display only."""
+    if "SOURCE" in df.columns and "EXOMISER_HPO_SCORE" in df.columns:
+        return numeric(df["EXOMISER_HPO_SCORE"]), "native Exomiser phenotype score"
     phenotype = first_existing(df, ["PHENOTYPE_SCORE", "PHENOTYPE_RELEVANCE_SCORE"])
     disease = first_existing(
         df,

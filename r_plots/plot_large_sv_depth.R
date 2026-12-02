@@ -73,7 +73,6 @@ if (nrow(gene_plot) > 0) {
     all.x = TRUE
   )
   gene_plot[, GENE_MID_MB := as.numeric(GENE_MID) / 1e6]
-  gene_plot[, SCORE_NUM := suppressWarnings(as.numeric(GENE_RELEVANCE_SCORE))]
   gene_plot[is.na(SCORE_NUM), SCORE_NUM := 0]
   gene_plot[, PANEL_FLAG := fifelse(PANEL_STATUS == "PANEL_GENE", 1L, 0L)]
   gene_plot[, MITO_FLAG := fifelse(
@@ -81,7 +80,7 @@ if (nrow(gene_plot) > 0) {
     1L,
     0L
   )]
-  gene_plot[, LABEL_PRIORITY := PANEL_FLAG * 100 + MITO_FLAG * 10 + SCORE_NUM]
+  gene_plot[, LABEL_PRIORITY := PANEL_FLAG * 100 + MITO_FLAG * 10]
 
   label_genes <- gene_plot[
     order(-LABEL_PRIORITY, GENE),

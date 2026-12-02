@@ -70,6 +70,8 @@ def render_matrix(work, prefix, title, rare_af=0.01, platform="lrs"):
         locus = text(row, ["CHROM"]) + ":" + text(row, ["START", "POS"])
         rank = row["_rank"]
         rank_label = str(int(rank)) if np.isfinite(rank) else "?"
+        if text(row, ["RANK_GROUP"]) != ".":
+            rank_label = text(row, ["RANK_GROUP"]) + ":" + rank_label
         labels.append(f"{rank_label}. {row['GENE']} | {text(row, ['SVTYPE'])}\n{locus} | {row['SV_ID'][:32]}")
     ax.set_yticks(range(len(work)), labels, fontsize=10)
     ax.set_xticks(range(len(domains)), [d.replace(" ", "\n", 1) for d in domains], fontsize=11)

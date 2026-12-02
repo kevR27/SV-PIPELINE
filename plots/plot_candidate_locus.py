@@ -376,6 +376,11 @@ def main():
         .copy()
     )
 
+    if {"RANK_GROUP", "SV_RANK"}.issubset(df.columns):
+        # The input is already ordered by its two separate rank groups.
+        order = {(str(r[id_col]), str(r[gene_col])): i for i, (_, r) in enumerate(df.iterrows())}
+        work["_results_order"] = [order[(str(r[id_col]), str(r["_gene"]))] for _, r in work.iterrows()]
+        work = work.sort_values("_results_order")
     if args.selection_table:
         shortlist = read_tsv(args.selection_table, required=["SV_ID", "GENE"])
         chosen_keys = set(zip(shortlist["SV_ID"].astype(str), shortlist["GENE"].astype(str)))

@@ -314,45 +314,25 @@ rule finalize_candidate_ranking:
         """
 
 
-rule build_population_gene_effect:
-    input:
-        candidates=rules.finalize_candidate_ranking.output.sv,
-        script=SCRIPTS + "/build_population_gene_effect_table.py"
-    output:
-        table=PATH + "{sample}/gene_discovery/final/{sample}_population_gene_effect.tsv",
-        genes=PATH + "{sample}/gene_discovery/final/{sample}_population_gene_summary.tsv"
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} \
-            --candidates {input.candidates:q} \
-            --output {output.table:q} \
-            --gene-summary {output.genes:q}
-        test -s {output.table:q}
-        test -s {output.genes:q}
-        """
-
-
 rule r_population_gene_effect:
     input:
-        table=rules.build_population_gene_effect.output.table
+        results=PATH + "{sample}/{sample}_results.tsv.gz"
     output:
         pdf=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
         png=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.png",
         svg=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.svg"
     params:
-        top_n=R_TOP_CANDIDATES
+        top_n=R_TOP_CANDIDATES,
+        mode="population"
     conda:
         CONDAENV + "r_plot.yaml"
     script:
-        "../../r_plots/plot_population_gene_effect.R"
+        "../../r_plots/plot_results.R"
 
 
 rule r_candidate_evidence_heatmap:
     input:
-        candidates=rules.finalize_candidate_ranking.output.sv
+        results=PATH + "{sample}/{sample}_results.tsv.gz"
     output:
         pdf=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
         png=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.png",
@@ -362,24 +342,23 @@ rule r_candidate_evidence_heatmap:
     conda:
         CONDAENV + "r_plot.yaml"
     script:
-        "../../r_plots/plot_candidate_evidence_heatmap.R"
+        "../../r_plots/plot_results.R"
 
 
 rule r_hpo_heatmap:
     input:
-        phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
-        genes=rules.finalize_candidate_ranking.output.genes
+        results=PATH + "{sample}/{sample}_results.tsv.gz"
     output:
         pdf=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
         png=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.png",
         svg=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.svg"
     params:
-        top_genes=THESIS_TOP_GENES,
-        top_hpo=R_TOP_HPO
+        top_n=THESIS_TOP_GENES,
+        mode="phenotype"
     conda:
         CONDAENV + "r_plot.yaml"
     script:
-        "../../r_plots/plot_hpo_heatmap.R"
+        "../../r_plots/plot_results.R"
 
 
 rule r_large_sv_depth:

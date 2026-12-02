@@ -240,6 +240,7 @@ include: "../common/master_interpretation.smk"
 # Large intermediate annotation copies are temporary and removed by Snakemake.
 # Thesis plots remain a separate explicit target.
 rule all:
+    default_target: True
     input:
         expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
         GENOMISER_TARGETS,
@@ -535,15 +536,14 @@ def existing_plot_inputs(wc):
 
 rule thesis_plots_sample:
     input:
-        integrated=rules.merge_integrated_annotations.output.tsv,
-        candidate_events=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        ranked_genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
-        gene_summary=rules.build_gene_multimodal_summary.output.tsv,
+        results=PATH + "{sample}/{sample}_results.tsv.gz",
+        results_reader=SCRIPTS + "/results_views.py",
         available=existing_plot_inputs,
         genome_context=PLOT_CONTEXT_INPUTS,
         depth_bins=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
         plot_scripts=[
             PLOTS + "/run_thesis_plots.py",
+            PLOTS + "/plot_results.py",
             PLOTS + "/plot_utils.py",
             PLOTS + "/candidate_review.py",
             PLOTS + "/build_candidate_review.py",
@@ -605,7 +605,7 @@ rule thesis_plots_sample:
             --root {PATH} \
             --sample {wildcards.sample} \
             --platform lrs {params.female_flag} \
-            --candidate-table {input.candidate_events:q} \
+            --results {input.results:q} \
             --top-genes {params.top_genes} \
             --review-top-n {params.review_top_n} \
             --locus-top-n {params.locus_top_n} \

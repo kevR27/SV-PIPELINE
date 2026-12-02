@@ -52,7 +52,11 @@ def evidence_membership(raw, shortlist, gene_bed=None):
             panel.append(True if membership in {"PANEL_GENE","YES","TRUE","1"} else False if membership in {"NONPANEL_GENE","NON_PANEL","NO","FALSE","0"} else pd.NA)
             scope = text(row, ["GENE_RELEVANCE_PHENOTYPE_SCOPE", "FINAL_PHENOTYPE_RANKING_SCOPE", "PHENOTYPE_SCORE_SCOPE"]).upper()
             score = pd.to_numeric(text(row, ["PATIENT_HPO_OVERLAP", "PATIENT_HPO_SCORE", "PHENOTYPE_SCORE"]), errors="coerce")
-            phenotype.append(bool(score > 0) if "PATIENT" in scope and "NO_PATIENT" not in scope and "UNAVAILABLE" not in scope else pd.NA)
+            if "EXOMISER_HPO_SCORE" in row:
+                score = pd.to_numeric(row.get("EXOMISER_HPO_SCORE"), errors="coerce")
+                phenotype.append(bool(score > 0) if pd.notna(score) and row.get("EXOMISER_HPO_STATUS") == "EVALUATED" else pd.NA)
+            else:
+                phenotype.append(bool(score > 0) if "PATIENT" in scope and "NO_PATIENT" not in scope and "UNAVAILABLE" not in scope else pd.NA)
         genic_flag = True if any(x is True for x in genic) else pd.NA if any(x is pd.NA for x in genic) else False
         if gene_index is not None:
             from plot_genome_wide_sv_map import chrom_name, overlaps

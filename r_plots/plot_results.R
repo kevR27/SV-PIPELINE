@@ -1,0 +1,59 @@
+# Results-only figures. One row per master SV–gene pair; never a model count.
+input <- snakemake@input[["results"]]
+mode <- snakemake@params[["mode"]]
+top <- as.integer(snakemake@params[["top_n"]])
+dt <- read.delim(gzfile(input), colClasses="character", check.names=FALSE,
+                 na.strings=c("", ".", "NA", "N/A"), quote="", comment.char="")
+stopifnot(all(c("SOURCE", "SV_ID", "GENE", "RANK_GROUP", "SV_RANK") %in% names(dt)))
+dt <- dt[!is.na(dt$SOURCE) & dt$SOURCE == "SV", , drop=FALSE]
+dt <- dt[, !startsWith(names(dt), "GENOMISER_"), drop=FALSE]
+dt <- unique(dt)
+if (anyDuplicated(dt[, c("SV_ID", "GENE")])) stop("Conflicting SV–gene rows")
+dt <- dt[!is.na(dt$GENE), , drop=FALSE]
+dt <- dt[order(match(dt$RANK_GROUP, c("CLASSIFIED_CNV", "UNCLASSIFIED_OR_NON_CNV")),
+               as.numeric(dt$SV_RANK), dt$SV_ID, dt$GENE), , drop=FALSE]
+selected <- do.call(rbind, lapply(split(dt, dt$RANK_GROUP), head, n=top))
+if (is.null(selected)) selected <- dt
+field <- function(x, col) if (col %in% names(x)) x[[col]] else rep(NA_character_, nrow(x))
+unknown <- function(x) ifelse(is.na(x), "Unavailable", x)
+label <- paste(selected$GENE, selected$SV_ID, paste0(selected$RANK_GROUP, ":", selected$SV_RANK), sep=" | ")
+draw <- function() {
+  if (nrow(dt) == 0) {
+    plot.new(); text(.5, .5, "No SV–gene associations"); return()
+  }
+  if (mode == "population") {
+    effect <- unknown(field(dt, "SV_GENE_RELATIONSHIP"))
+    af <- suppressWarnings(as.numeric(field(dt, "POPULATION_AF")))
+    af_group <- ifelse(is.na(af), "Unknown", ifelse(af > .01, ">1%", ifelse(af == 0, "AF=0", "0–1%")))
+    counts <- table(effect, af_group)
+    par(mar=c(13, 5, 3, 1))
+    barplot(t(counts), las=2, legend.text=TRUE, col=c("#80B1D3", "#FDB462", "#B3DE69", "#BDBDBD"),
+            ylab="Distinct SV–gene associations", main="Population AF by SV–gene geometry", cex.names=.65)
+  } else if (mode == "phenotype") {
+    vals <- suppressWarnings(as.numeric(field(selected, "EXOMISER_HPO_SCORE")))
+    status <- field(selected, "EXOMISER_HPO_STATUS")
+    vals[is.na(status) | status != "EVALUATED"] <- NA_real_
+    par(mar=c(5, 16, 3, 1))
+    plot(vals, seq_along(vals), xlim=c(0,1), ylim=c(length(vals)+.5,.5), yaxt="n",
+         xlab="Native Exomiser HPO score", ylab="", pch=19, main="Patient phenotype evidence")
+    axis(2, at=seq_along(vals), labels=label, las=2, cex.axis=.55)
+    if (anyNA(vals)) text(rep(.01, sum(is.na(vals))), which(is.na(vals)), "Unavailable", pos=4, cex=.6)
+  } else if (mode == "checks") {
+    cols <- c("QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK")
+    matrix <- sapply(cols, function(col) ifelse(is.na(field(selected,col)), 0, 1))
+    par(mar=c(8, 16, 3, 1))
+    image(seq_along(cols), seq_len(nrow(selected)), t(matrix[nrow(matrix):1,,drop=FALSE]),
+          col=c("#D1D5DB", "#377EB8"), breaks=c(-.5,.5,1.5), axes=FALSE,
+          xlab="", ylab="", main="Independent evidence checks (reported / unavailable)")
+    axis(1, at=seq_along(cols), labels=cols, las=2, cex.axis=.7)
+    axis(2, at=seq_len(nrow(selected)), labels=rev(label), las=2, cex.axis=.55)
+  } else stop("Unknown plot mode")
+}
+height <- if (mode == "population") 8 else max(5, min(25, .3*nrow(selected)+3))
+pdf_file <- snakemake@output[["pdf"]]
+png_file <- snakemake@output[["png"]]
+svg_file <- snakemake@output[["svg"]]
+dir.create(dirname(pdf_file), recursive=TRUE, showWarnings=FALSE)
+pdf(pdf_file, width=13, height=height); draw(); dev.off()
+png(png_file, width=13, height=height, units="in", res=250); draw(); dev.off()
+svg(svg_file, width=13, height=height); draw(); dev.off()

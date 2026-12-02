@@ -289,6 +289,7 @@ MASTER_REVIEW_PLATFORM = "srs"
 include: "../common/master_interpretation.smk"
 
 rule all:
+    default_target: True
     input:
         results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
         preflight=[
@@ -1378,11 +1379,10 @@ rule all_thesis_plots:
 # Overview figures use the complete candidate table, not the filtered subset.
 rule thesis_plots_sample:
     input:
-        final_genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
+        results=PATH + "{sample}/{sample}_results.tsv.gz",
+        results_reader=SCRIPTS + "/results_views.py",
         depth_summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
         depth_bins_final=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth_bins.tsv",
-        candidates=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        evidence=diagnostic_source,
         coverage=rules.mosdepth_coverage.output.summary,
         coverage_dist=rules.mosdepth_coverage.output.global_dist,
         depth_bins=rules.mosdepth_coverage.output.regions,
@@ -1411,7 +1411,7 @@ rule thesis_plots_sample:
         """
         mkdir -p "$(dirname {log:q})"
         python {PLOTS:q}/run_thesis_plots.py --root {PATH:q} --sample {wildcards.sample:q} \
-            --platform srs  --candidate-table {input.candidates:q} --evidence-table {input.evidence:q} --gene-bed {input.genes:q} \
+            --platform srs  --results {input.results:q} --gene-bed {input.genes:q} \
             --top-genes {params.top_genes} --review-top-n {params.review_top_n} --locus-top-n {params.locus_top_n} \
             {params.genome_context_args} \
             {params.gene_gtf_arg} > {log:q} 2>&1
