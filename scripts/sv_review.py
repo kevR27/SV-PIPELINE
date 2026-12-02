@@ -298,10 +298,12 @@ def annotate_row(row, sample, source_row, cutoff, af_cutoff, inv_min, inv_strong
 
 
 
-def support_class(pattern):
+def support_class(pattern, svtype=None):
     """Describe depth support without assigning any score."""
     value = str(pattern or "").strip().upper()
     if value in {"CONSISTENT_WITH_LOSS", "CONSISTENT_WITH_GAIN"}:
+        if (svtype == "DEL" and value == "CONSISTENT_WITH_GAIN") or (svtype == "DUP" and value == "CONSISTENT_WITH_LOSS"):
+            return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
         return "SUPPORTS_CALLED_COPY_CHANGE"
     if value == "NOT_CLEAR":
         return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"

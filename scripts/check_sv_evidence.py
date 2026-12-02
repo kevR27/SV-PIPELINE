@@ -101,7 +101,10 @@ def clinical_row(row):
     is_cnv = kind in {"DEL", "DUP"}
     # Native event classification takes precedence when present. Older
     # upstream annotations still supply audited points/criteria.
-    classification = cnv_class(value(row, "ACMG_CLASS", "ACMG_CNV_CLASS", "ANNOTSV_ACMG_CLASS_RAW"))
+    classification = cnv_class(row["ACMG_CLASS"] if "ACMG_CLASS" in row
+                               else value(row, "ACMG_CNV_CLASS", "ANNOTSV_ACMG_CLASS_RAW"))
+    if "ACMG_CLASS" in row and value(row,"ACMG_STATUS") == "CONFLICTING_FULL_CLASSES":
+        flags.append("CONFLICTING_ANNOTSV_EVENT_RECORDS")
     points_text = value(row, "ACMG_CNV_SCORE", "ANNOTSV_RANKING_SCORE")
     points = number(points_text)
     criteria = value(row, "ANNOTSV_RANKING_CRITERIA")
