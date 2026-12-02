@@ -102,7 +102,6 @@ def postprocess_required_files(sample):
     """Upstream files required by the active downstream interpretation DAG."""
     return [
         PATH + f"{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
-        PATH + f"{sample}/gene_discovery/{sample}_ranked_candidates.tsv",
         PATH + f"{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
         PATH + f"{sample}/sv/straglr/{sample}_straglr.annotated.tsv",
         PATH + f"{sample}/mei/tldr/{sample}.tldr.table.txt",
@@ -242,29 +241,8 @@ include: "../common/master_interpretation.smk"
 # Thesis plots remain a separate explicit target.
 rule all:
     input:
+        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
         GENOMISER_TARGETS,
-        GENOMISER_BENCHMARK_TARGETS,
-        MASTER_INTERPRETATION_TARGETS,
-        expand(
-            PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/gene_discovery/{sample}_independent_complementary_findings.tsv",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/gene_discovery/{sample}_mitocarta_annotation_summary.tsv",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/gene_discovery/{sample}_gene_multimodal_evidence_summary.tsv",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv",
-            sample=POSTPROCESS_SAMPLES,
-        ),
 
 
 ############################################################
@@ -277,7 +255,7 @@ rule annotate_sv_genes:
         gnomad=PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.gnomad.delta.tsv.gz",
         script=SCRIPTS + "/annotate_sv_genes.py",
         annotation_common=SCRIPTS + "/sv_evidence_common.py",
-        ranking_common=SCRIPTS + "/ranking_common.py"
+        biology=SCRIPTS + "/sv_biology.py"
     output:
         tsv=temp(PATH + "{sample}/gene_discovery/.postprocess_tmp/{sample}.sv_evidence.tsv.gz")
     params:
@@ -533,7 +511,6 @@ def existing_plot_inputs(wc):
         PATH + f"{sample}/coverage/{sample}.mosdepth.summary.txt",
         PATH + f"{sample}/sv/merged/{sample}_caller_support_summary.tsv",
         PATH + f"{sample}/sv/needlr/{sample}_needLR_RESULTS.tsv",
-        PATH + f"{sample}/gene_discovery/{sample}_ranked_candidates.tsv",
         PATH + f"{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
         PATH + f"{sample}/sv/straglr/{sample}_straglr.annotated.tsv",
         PATH + f"{sample}/mei/tldr/{sample}.tldr.table.txt",

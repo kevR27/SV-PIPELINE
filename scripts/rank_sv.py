@@ -234,7 +234,7 @@ def main():
     if {r["SV_ID"] for r in result} != {r["SV_ID"] for r in master}:
         raise ValueError("SV ranking lost master events")
     if not any(r["EXOMISER_HPO_STATUS"] == "EVALUATED" for r in result):
-        raise ValueError("No master SV–gene pair has a valid native phenotype score; check annotation matching")
+        print("WARNING: no master SV–gene pair has an evaluated phenotype score; review native annotation and matching.")
     patient_hpo = positive_hpo(args.phenopacket, args.sample)
     genes = {r["GENE"] for r in result if r["GENE"] != MISSING}
     associations = collect_associations(genes, load_anchors(args.hon_hpo_seeds),

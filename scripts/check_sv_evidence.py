@@ -1,6 +1,6 @@
 """Check SV classification, inheritance, read support and frequency. No ranking."""
 import re
-from ranking_common import (known, mechanism_inheritance_summary, number, parse_moi,
+from sv_biology import (known, mechanism_inheritance_summary, number, parse_moi,
                             population_summary, summarize_gencc, technical_summary)
 
 CNV_CLASSES = {1: "BENIGN", 2: "LIKELY_BENIGN", 3: "VUS",

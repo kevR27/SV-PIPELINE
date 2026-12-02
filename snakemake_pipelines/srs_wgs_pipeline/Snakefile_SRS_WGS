@@ -290,7 +290,7 @@ include: "../common/master_interpretation.smk"
 
 rule all:
     input:
-        master_interpretation=MASTER_INTERPRETATION_TARGETS,
+        results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
         preflight=[
             PATH + "reference_checks/srs_preflight.tsv",
             PATH + "reference_checks/srs_preflight.json",
@@ -338,15 +338,10 @@ rule all:
             expand(PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.txt", sample=SAMPLES),
             expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.summary.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_with_supporting_evidence.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/diagnostic_review/{sample}.diagnostic_candidates.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/diagnostic_review/{sample}.clinical_candidates.tsv", sample=SAMPLES),
             GENOMISER_TARGETS,
-            GENOMISER_BENCHMARK_TARGETS,
-            CANDIDATE_BENCHMARK_TARGETS,
             SV_BENCHMARK_TARGETS,
         ],
         other_variant_classes=[
@@ -357,13 +352,9 @@ rule all:
         ],
         # Further interpretation retains the discovery VCF and existing tables.
         downstream_interpretation=[
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_events.tsv.gz", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv", sample=SAMPLES),
         ],
 
 # ============================================================
@@ -1080,7 +1071,6 @@ rule integrated_sv_gene_table:
         vcf=rules.combine_sv_and_cnv_calls.output.vcf,
         annotsv=rules.annotsv_annotation.output.tsv,
         vep_summary=rules.summarize_vep_transcripts.output.tsv,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
         panel=GENE_LIST,
         caller_summary=rules.summarize_caller_support.output.summary,
         manta=rules.filter_manta_sv.output.tsv,
@@ -1099,7 +1089,7 @@ rule integrated_sv_gene_table:
         python {input.script:q} --sequencing-type SRS \
             --annotsv-unannotated {input.unannotated:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
             --vep-summary {input.vep_summary:q} --annotsv-audit {input.audit:q} \
-            --ranking {input.ranking:q} --panel {input.panel:q} \
+            --panel {input.panel:q} \
             --caller-summary {input.caller_summary:q} --caller-tsv {input.manta:q} --caller-tsv {input.delly:q} \
             --output {output.tsv:q}
         """
@@ -1399,7 +1389,6 @@ rule thesis_plots_sample:
         qc=rules.summarize_wgs_qc.output.tsv,
         callers=rules.summarize_caller_support.output.summary,
         genes=GENE_BED,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
         phenotypes=rules.human_gene_phenotypes.output.tsv,
         phased=rules.whatshap_phasing.output.phased,
         gtf=lambda wc: [PLOT_GENE_GTF] if PLOT_GENE_GTF else [],

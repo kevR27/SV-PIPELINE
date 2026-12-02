@@ -195,7 +195,6 @@ rule all:
         # Gene / phenotype discovery
         expand(PATH + "{sample}/gene_discovery/{sample}_SV_genes.txt", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv", sample=SAMPLES),
-        expand(PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv", sample=SAMPLES),
         expand(PATH + "{sample}/gene_discovery/{sample}_allele_disease_hypotheses.tsv", sample=SAMPLES),
@@ -1057,7 +1056,6 @@ rule integrated_sv_gene_table:
         annotsv=rules.annotsv_annotation.output.tsv,
         vep_summary=PATH + "{sample}/sv/vep/{sample}_SV_VEP.gene_summary.tsv",
         needlr=rules.needlr_annotation.output.tsv,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
         panel=GENE_LIST,
         caller_summary=rules.summarize_caller_support.output.summary,
         sniffles=rules.filter_sniffles_sv.output.tsv,
@@ -1081,7 +1079,6 @@ rule integrated_sv_gene_table:
             --annotsv-audit {input.audit:q} \
             --vep-summary {input.vep_summary:q} \
             --needlr {input.needlr:q} \
-            --ranking {input.ranking:q} \
             --panel {input.panel:q} \
             --caller-summary {input.caller_summary:q} \
             --caller-tsv {input.sniffles:q} \

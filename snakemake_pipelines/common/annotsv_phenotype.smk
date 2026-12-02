@@ -1,19 +1,19 @@
 # Migration gate: validate native phenotype scoring on an existing master VCF.
 # Reuses the very same Phenopacket consumed by Genomiser; no new HPO profile.
 # Explicit target only until native AnnotSV resources are tested on the server.
-rule annotsv_phenotype_validation:
+rule annotsv_patient_phenotype:
     input:
         vcf=GENOMISER_SV_VCF,
         packet=rules.prepare_patient_profile.output.packet,
         panel=GENE_LIST,
         script=SCRIPTS + "/annotsv_hpo.py"
     output:
-        tsv=temp(PATH + "{sample}/sv/annotsv/phenotype_test.tsv")
+        tsv=temp(PATH + "{sample}/sv/annotsv/phenotype.tsv")
     params:
         annotations=config["annotsv_annotations_dir"],
         benign_af=config.get("annotsv_benign_af", 0.01)
     log:
-        PATH + "{sample}/logs/annotsv/annotsv_hpo_test.log"
+        PATH + "{sample}/logs/annotsv/annotsv_hpo.log"
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -23,17 +23,17 @@ rule annotsv_phenotype_validation:
         python {input.script:q} --sample {wildcards.sample:q} \
           --vcf {input.vcf:q} --phenopacket {input.packet:q} \
           --panel {input.panel:q} --annotations-dir {params.annotations:q} \
-          --benign-af {params.benign_af} --output {output.tsv:q} > {log:q} 2>&1
+          --benign-af {params.benign_af} --production --output {output.tsv:q} > {log:q} 2>&1
         test -s {output.tsv:q}
         """
 
 
 # Compact migration review; the old authoritative evidence tables remain intact.
 # The same rule is available in SRS, LRS postprocessing and BAM-free LRS.
-rule sv_review_validation:
+rule rank_sv_events:
     input:
         vcf=GENOMISER_SV_VCF,
-        annotsv=rules.annotsv_phenotype_validation.output.tsv,
+        annotsv=rules.annotsv_patient_phenotype.output.tsv,
         script=SCRIPTS + "/rank_sv.py",
         geometry=SCRIPTS + "/sv_gene_relationship.py",
         integration=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
@@ -44,9 +44,9 @@ rule sv_review_validation:
         edges=MONARCH_EDGES,
         hon_seeds=hon_hpo_seed_path(config, REPO_ROOT)
     output:
-        tsv=temp(PATH + "{sample}/interpretation/sv_rank_test.tsv.gz")
+        tsv=temp(PATH + "{sample}/interpretation/sv_rank.tsv.gz")
     log:
-        PATH + "{sample}/logs/annotsv/sv_rank_test.log"
+        PATH + "{sample}/logs/annotsv/sv_rank.log"
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -97,7 +97,7 @@ rule sv_gene_effects:
         script=SCRIPTS + "/sv_gene_effects.py",
         geometry=SCRIPTS + "/sv_gene_relationship.py",
         checks=SCRIPTS + "/sv_review.py",
-        disease=SCRIPTS + "/ranking_common.py"
+        disease=SCRIPTS + "/sv_biology.py"
     output:
         tsv=temp(PATH + "{sample}/gene_discovery/final/{sample}_gene_effects.tsv.gz")
     params:
@@ -127,7 +127,8 @@ rule build_results:
         mt_genes=SCRIPTS + "/mt_genes.py",
         gene_bed=GENE_BED,
         panel=GENE_LIST,
-        clinical_checks=SCRIPTS + "/check_sv_evidence.py"
+        clinical_checks=SCRIPTS + "/check_sv_evidence.py",
+        biology=SCRIPTS + "/sv_biology.py"
     output:
         tsv=PATH + "{sample}/{sample}_results.tsv.gz"
     params:
@@ -150,6 +151,32 @@ rule build_results:
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
             --inv-strong-reads {params.inv_strong} {params.extra} --output {output.tsv:q}
         test -s {output.tsv:q}
+        """
+
+
+# Explicit known-positive control, never inferred from the panel or patient data.
+rule annotsv_phenotype_validation:
+    input:
+        vcf=GENOMISER_SV_VCF,
+        packet=rules.prepare_patient_profile.output.packet,
+        panel=GENE_LIST,
+        script=SCRIPTS + "/annotsv_hpo.py"
+    output:
+        tsv=PATH + "{sample}/sv/annotsv/phenotype_test.tsv"
+    params:
+        annotations=config["annotsv_annotations_dir"],
+        benign_af=config.get("annotsv_benign_af", 0.01),
+        gene=lambda wc: config.get("annotsv_positive_control_genes", {}).get(wc.sample) or ""
+    log:
+        PATH + "{sample}/logs/annotsv/annotsv_hpo_test.log"
+    conda:
+        CONDAENV + "annotsv.yaml"
+    shell:
+        """
+        set -euo pipefail
+        mkdir -p "$(dirname {log:q})"
+        test -n {params.gene:q} || (echo 'Configure annotsv_positive_control_genes for this sample' >&2; exit 1)
+        python {input.script:q} --sample {wildcards.sample:q} --vcf {input.vcf:q} --phenopacket {input.packet:q} --panel {input.panel:q} --annotations-dir {params.annotations:q} --benign-af {params.benign_af} --expected-gene {params.gene:q} --output {output.tsv:q} > {log:q} 2>&1
         """
 
 

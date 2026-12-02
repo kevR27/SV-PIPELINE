@@ -47,7 +47,7 @@ def phenotype_score(value):
     return score if math.isfinite(score) and 0 <= score <= 1 else None
 
 
-def validate_annotation(path):
+def validate_annotation(path, *, production=False, expected_gene=None):
     split_genes = set()
     scored_genes = set()
     positive_genes = set()
@@ -69,6 +69,10 @@ def validate_annotation(path):
                 scored_genes.add(gene)
                 if score > 0:
                     positive_genes.add(gene)
+    if expected_gene and expected_gene.strip().upper() not in positive_genes:
+        raise ValueError("Expected positive-control gene has no valid nonzero split-gene score: " + expected_gene)
+    if production and not expected_gene:
+        return len(split_genes), len(scored_genes), len(positive_genes)
     if not split_genes:
         raise ValueError("No split-gene rows; use a genic positive-control sample for validation")
     if not scored_genes:
@@ -97,9 +101,11 @@ def run(args):
         ]
         subprocess.run(cmd, check=True)
         annotated = Path(tmp) / filename
-        total, evaluated, positive = validate_annotation(annotated)
+        total, evaluated, positive = validate_annotation(annotated, production=args.production, expected_gene=args.expected_gene)
         os.replace(annotated, destination)
-    print(f"Native AnnotSV phenotype validation: {evaluated}/{total} split genes evaluated; "
+    if args.production and not positive:
+        print("WARNING: no nonzero split-gene phenotype scores; do not infer phenotype mismatch or backend validation.")
+    print(f"Native AnnotSV phenotype assessment: {evaluated}/{total} split genes evaluated; "
           f"{positive} with nonzero scores; {len(hpo)} positive HPO terms.")
 
 
@@ -112,6 +118,8 @@ def main():
     parser.add_argument("--panel", required=True)
     parser.add_argument("--benign-af", type=float, default=0.01)
     parser.add_argument("--annotsv", default="AnnotSV")
+    parser.add_argument("--production", action="store_true", help="Allow all-zero, unavailable or intergenic patient scores; never validates backend")
+    parser.add_argument("--expected-gene", help="Known positive control: require a nonzero exact split-gene score")
     parser.add_argument("--output", required=True)
     run(parser.parse_args())
 
