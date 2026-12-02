@@ -43,6 +43,7 @@ rule rank_sv_events:
         integration=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
         phenotype=SCRIPTS + "/annotsv_hpo.py",
         packet=rules.prepare_patient_profile.output.packet,
+        clinical_context=rules.prepare_patient_profile.output.context,
         monarch=SCRIPTS + "/monarch_human_gene_phenotypes.py",
         nodes=MONARCH_NODES,
         edges=MONARCH_EDGES,
@@ -60,7 +61,7 @@ rule rank_sv_events:
         set -euo pipefail
         mkdir -p "$(dirname {log:q})"
         python {input.script:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
-          --sample {wildcards.sample:q} --phenopacket {input.packet:q} \
+          --sample {wildcards.sample:q} --phenopacket {input.packet:q} --clinical-context {input.clinical_context:q} \
           --monarch-nodes {input.nodes:q} --monarch-edges {input.edges:q} \
           --hon-hpo-seeds {input.hon_seeds:q} --breakpoint-tolerance {params.tolerance} --output {output.tsv:q} > {log:q} 2>&1
         test -s {output.tsv:q}

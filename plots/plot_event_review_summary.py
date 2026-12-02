@@ -54,7 +54,8 @@ def evidence_membership(raw, shortlist, gene_bed=None):
             score = pd.to_numeric(text(row, ["PATIENT_HPO_OVERLAP", "PATIENT_HPO_SCORE", "PHENOTYPE_SCORE"]), errors="coerce")
             if "EXOMISER_HPO_SCORE" in row:
                 score = pd.to_numeric(row.get("EXOMISER_HPO_SCORE"), errors="coerce")
-                phenotype.append(bool(score > 0) if pd.notna(score) and row.get("EXOMISER_HPO_STATUS") == "EVALUATED" else pd.NA)
+                phenotype.append(bool(score > 0) if pd.notna(score) and row.get("EXOMISER_HPO_STATUS") == "EVALUATED"
+                                 and row.get("EXOMISER_HPO_QUERY_SCOPE") == "PATIENT_OBSERVED" else pd.NA)
             else:
                 phenotype.append(bool(score > 0) if "PATIENT" in scope and "NO_PATIENT" not in scope and "UNAVAILABLE" not in scope else pd.NA)
         genic_flag = True if any(x is True for x in genic) else pd.NA if any(x is pd.NA for x in genic) else False

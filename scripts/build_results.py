@@ -26,7 +26,7 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
     "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
-    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "MONARCH_HON_HPO",
+    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE", "MONARCH_HON_HPO",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
     "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
     "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
@@ -96,7 +96,7 @@ def merge_sv(ranks, evidence):
             row["RANK_GROUP"], row["SV_RANK"], row["PRIORITY_GENES"] = event_rank[key[0]]
             row["EXOMISER_HPO_STATUS"] = "NO_MATCHING_GENE"
             event = event_rows[key[0]]
-            for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS"):
+            for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS", "EXOMISER_HPO_QUERY_SCOPE"):
                 if field in event:
                     row[field] = value(event, field)
         if not new:

@@ -150,7 +150,7 @@ def clinical_row(row):
     patient_score = number(row.get("HPO_QUERY_RESNIK_NORMALIZED"))
     if "EXOMISER_HPO_STATUS" in row:
         hon = number(row.get("EXOMISER_HPO_SCORE")) if row["EXOMISER_HPO_STATUS"] == "EVALUATED" else None
-        hon_scope = "NATIVE_ANNOTSV_PATIENT_HPO_SCORE"
+        hon_scope = value(row, "EXOMISER_HPO_QUERY_SCOPE", default="QUERY_PROVENANCE_UNAVAILABLE")
     elif value(row, "HPO_SEMANTIC_STATUS") in {"EVALUATED", "NO_REFERENCE_HPO_FOR_GENE"} and patient_score is not None:
         hon, hon_scope = patient_score, "PATIENT_OBSERVED_HPO_QUERY"
     else:

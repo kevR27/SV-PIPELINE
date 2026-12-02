@@ -36,7 +36,7 @@ draw <- function() {
     vals[is.na(status) | status != "EVALUATED"] <- NA_real_
     par(mar=c(5, 16, 3, 1))
     plot(vals, seq_along(vals), xlim=c(0,1), ylim=c(length(vals)+.5,.5), yaxt="n",
-         xlab="Native Exomiser HPO score", ylab="", pch=19, main="Patient phenotype evidence")
+         xlab="Native Exomiser HPO score", ylab="", pch=19, main="Phenotype query evidence")
     axis(2, at=seq_along(vals), labels=label, las=2, cex.axis=.55)
     if (anyNA(vals)) text(rep(.01, sum(is.na(vals))), which(is.na(vals)), "Unavailable", pos=4, cex=.6)
   } else if (mode == "checks") {

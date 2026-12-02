@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 import csv
 import gzip
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -153,7 +154,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
             split = split_by_gene.get(gene, [])
             score, score_status = gene_phenotype(split)
             if not split or gene == MISSING:
-                relationship = "GENE_RELATIONSHIP_UNRESOLVED"
+                relationship, distance = "GENE_RELATIONSHIP_UNRESOLVED", None
             else:
                 geometry = dict(sv)
                 # If the remote chromosome is not known, never presume a
@@ -161,7 +162,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
                 if normalize_svtype(sv["SVTYPE"]) == "BND" and first(sv, ["CHR2"]) == MISSING:
                     geometry.update(POS2=MISSING, END=MISSING)
                 geometry["_split_rows"] = json.dumps(split)
-                relationship, _ = classify_gene_relationship(
+                relationship, distance = classify_gene_relationship(
                     geometry, gene, "_split_rows", breakpoint_tolerance)
             output_rows.append({
                 "RANK_GROUP": group,
@@ -170,6 +171,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
                    ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "FILTER", "QUAL")},
                 "GENE": gene,
                 "SV_GENE_RELATIONSHIP": relationship,
+                "BREAKPOINT_DISTANCE_TO_GENE_BP": int(distance) if distance is not None and math.isfinite(distance) else MISSING,
                 "ACMG_CLASS": cnv_class,
                 "ACMG_STATUS": class_status,
                 "EXOMISER_HPO_SCORE": score if score is not None else MISSING,
@@ -210,11 +212,29 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
 FIELDS = [
     "RANK_GROUP", "SV_RANK", "SV_ID", "SVTYPE", "CHROM", "START",
     "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "GENE", "PRIORITY_GENES",
-    "SV_GENE_RELATIONSHIP", "ACMG_CLASS", "ACMG_STATUS",
-    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS",
+    "SV_GENE_RELATIONSHIP", "BREAKPOINT_DISTANCE_TO_GENE_BP", "ACMG_CLASS", "ACMG_STATUS",
+    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
     "OMIM_MORBID", "LOEUF_BIN", "ANNOTSV_MATCH", "FILTER", "QUAL",
     *SUMMARY_FIELDS,
 ]
+
+
+def phenotype_query_provenance(query_terms, sample, context_path=None):
+    """Distinguish documented patient HPO from computational query assumptions."""
+    if not context_path:
+        return set(), "QUERY_PROVENANCE_UNAVAILABLE"
+    context = json.loads(Path(context_path).read_text(encoding="utf-8"))
+    query = set(query_terms)
+    if context.get("sample_id") != sample or set(context.get("hpo_scoring_terms", [])) != query:
+        raise ValueError("Clinical context and Phenopacket disagree")
+    observed = set(context.get("hpo_present", []))
+    sources = context.get("hpo_scoring_term_sources", {})
+    allowed = {"PATIENT_OBSERVED", "CONFIRMED_OA_COHORT_FALLBACK", "SHARED_HON_REFERENCE"}
+    if set(sources) != query or not set(sources.values()).issubset(allowed):
+        raise ValueError("Phenotype query provenance is missing or invalid")
+    if observed != {term for term, source in sources.items() if source == "PATIENT_OBSERVED"}:
+        raise ValueError("Observed HPO terms disagree with phenotype query provenance")
+    return observed, ";".join(sorted(set(sources.values()))) or "QUERY_PROVENANCE_UNAVAILABLE"
 
 
 def main():
@@ -224,6 +244,7 @@ def main():
     parser.add_argument("--breakpoint-tolerance", type=int, default=0)
     parser.add_argument("--sample", required=True)
     parser.add_argument("--phenopacket", required=True)
+    parser.add_argument("--clinical-context", help="Patient profile provenance JSON")
     parser.add_argument("--monarch-nodes", required=True)
     parser.add_argument("--monarch-edges", required=True)
     parser.add_argument("--hon-hpo-seeds", required=True)
@@ -235,7 +256,10 @@ def main():
         raise ValueError("SV ranking lost master events")
     if not any(r["EXOMISER_HPO_STATUS"] == "EVALUATED" for r in result):
         print("WARNING: no master SV–gene pair has an evaluated phenotype score; review native annotation and matching.")
-    patient_hpo = positive_hpo(args.phenopacket, args.sample)
+    query_hpo = positive_hpo(args.phenopacket, args.sample)
+    patient_hpo, query_scope = phenotype_query_provenance(query_hpo, args.sample, args.clinical_context)
+    for row in result:
+        row["EXOMISER_HPO_QUERY_SCOPE"] = query_scope
     genes = {r["GENE"] for r in result if r["GENE"] != MISSING}
     associations = collect_associations(genes, load_anchors(args.hon_hpo_seeds),
                                         args.monarch_nodes, args.monarch_edges)

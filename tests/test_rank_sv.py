@@ -115,6 +115,22 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(row["EXOMISER_HPO_STATUS"], "CONFLICTING_GENE_SCORES")
         self.assertEqual(row["RANK_GROUP"], UNCLASSIFIED)
 
+    def test_query_provenance_separates_reference_terms(self):
+        import json
+        import tempfile
+        from rank_sv import phenotype_query_provenance
+        with tempfile.TemporaryDirectory() as folder:
+            context = Path(folder)/"context.json"
+            terms = ["HP:0000648","HP:0007663"]
+            context.write_text(json.dumps({"sample_id":"P","hpo_scoring_terms":terms,
+                "hpo_present":[terms[0]],"hpo_scoring_term_sources":{
+                    terms[0]:"PATIENT_OBSERVED",terms[1]:"SHARED_HON_REFERENCE"}}))
+            self.assertEqual(phenotype_query_provenance(terms,"P",context),
+                             ({terms[0]},"PATIENT_OBSERVED;SHARED_HON_REFERENCE"))
+            with self.assertRaisesRegex(ValueError,"disagree"):
+                phenotype_query_provenance(terms[:1],"P",context)
+            self.assertEqual(phenotype_query_provenance(terms,"P"),(set(),"QUERY_PROVENANCE_UNAVAILABLE"))
+
     def test_tied_events_share_rank(self):
         raw = [annotation("a", "full", "A", "0.8", "3"),
                annotation("a", "split", "A", "0.8"),
