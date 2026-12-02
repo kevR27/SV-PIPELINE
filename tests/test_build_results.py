@@ -94,6 +94,15 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(support_class("CONSISTENT_WITH_GAIN", "DEL"),
                          "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE")
 
+    def test_genomiser_input_gt_is_not_a_clinical_genotype(self):
+        from build_results import attach_genomiser_genotypes
+        rows=[{"SV_ID":"a","GENE":"A"},{"SV_ID":"a","GENE":"B"},{"SV_ID":"b","GENE":"."}]
+        attach_genomiser_genotypes(rows,[{"SV_ID":"a","PROJECTED_GT":"0/1","GT_STATUS":"PROVISIONAL_CALLER_GT"},
+                                        {"SV_ID":"b","PROJECTED_GT":"./.","GT_STATUS":"CONFLICTING_CALLER_GT"}])
+        self.assertEqual(rows[1]["GENOMISER_INPUT_GT"],"0/1")
+        self.assertEqual(rows[2]["GENOMISER_INPUT_GT"],"./.")
+        self.assertNotIn("ALLELE_GENOTYPE",rows[0])
+
     def test_unknown_sv_id_fails(self):
         with self.assertRaises(ValueError):
             merge_sv([{"SV_ID": "s1", "GENE": "A"}],

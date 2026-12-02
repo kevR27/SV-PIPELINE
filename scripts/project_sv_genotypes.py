@@ -61,7 +61,7 @@ def load_genotypes(path):
     csv.field_size_limit(sys.maxsize)
     by_id = {}
     with open_text(path) as handle:
-        reader = csv.DictReader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)
+        reader = csv.DictReader(handle, delimiter="\t")
         required = {"SV_ID", "CALLER_EVIDENCE_MATCH", "CALLER_EVIDENCE_JSON"}
         if not required.issubset(reader.fieldnames or []):
             raise ValueError("Integrated evidence lacks original caller ID/genotype evidence; rebuild the upstream evidence table")

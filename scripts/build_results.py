@@ -28,7 +28,7 @@ FIRST = [
     "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
     "ACMG_CLASS", "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE", "MONARCH_HON_HPO",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
-    "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
+    "GENOMISER_SCORE", "GENOMISER_MATCH", "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "SV_GENE_RELATIONSHIP",
     "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
     "SV_SIZE_BP", "POPULATION_AF", "GENE_REGION", "INVERSION_SUPPORT",
     "MAX_CALLER_READS", "QUALITY_CHECK", "CLASSIFICATION_CHECK",
@@ -218,6 +218,20 @@ def genomiser_match(sv, variant):
     return "CHECK_SV_ID_OR_REPRESENTATION"
 
 
+def attach_genomiser_genotypes(svs, audit):
+    """Report input genotype and its provenance separately from clinical GT."""
+    by_id = {}
+    for row in audit:
+        ident = value(row, "SV_ID")
+        if ident == "." or ident in by_id:
+            raise ValueError("Invalid or duplicate SV genotype audit ID")
+        by_id[ident] = (value(row, "PROJECTED_GT"), value(row, "GT_STATUS"))
+    if set(by_id) != {value(row,"SV_ID") for row in svs}:
+        raise ValueError("Genomiser genotype audit and master results contain different SV IDs")
+    for row in svs:
+        row["GENOMISER_INPUT_GT"], row["GENOMISER_GT_STATUS"] = by_id[value(row,"SV_ID")]
+
+
 def add_genomiser(svs, variants, genes=()):
     """Only attach an SV result with matching ID, gene, coordinates and alleles.
 
@@ -339,6 +353,7 @@ def main():
     parser.add_argument("--min-depth-size", type=int, default=100000)
     parser.add_argument("--genomiser", required=True)
     parser.add_argument("--genes", required=True)
+    parser.add_argument("--genomiser-gt-audit", help="Genomiser single-patient genotype projection TSV")
     parser.add_argument("--size-cutoff", type=int, default=1000)
     parser.add_argument("--max-af", type=float, default=0.01)
     parser.add_argument("--inv-min-reads", type=int, default=3)
@@ -361,6 +376,8 @@ def main():
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
+    if args.genomiser_gt_audit:
+        attach_genomiser_genotypes(svs, read_tsv(args.genomiser_gt_audit))
     rows = add_genomiser(svs, variants, read_tsv(args.genes))
     for name, path in args.source:
         add_source(rows, name, path)

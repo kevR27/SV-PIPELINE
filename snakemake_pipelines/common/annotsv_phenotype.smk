@@ -126,6 +126,7 @@ rule build_results:
         pairs=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv",
         genomiser=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
+        gt_audit=PATH + "{sample}/genomiser/sv.genotype_projection.tsv",
         html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py",
@@ -157,7 +158,7 @@ rule build_results:
         python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
             --gene-bed {input.gene_bed:q} --panel {input.panel:q} \
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
-            --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} \
+            --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} --genomiser-gt-audit {input.gt_audit:q} \
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \
             --inv-strong-reads {params.inv_strong} {params.extra} --output {output.tsv:q}
         test -s {output.tsv:q}

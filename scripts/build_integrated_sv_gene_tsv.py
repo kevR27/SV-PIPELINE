@@ -277,7 +277,7 @@ def read_tsv(path: str | None) -> list[dict]:
     if not path:
         return []
     with open_text(path) as fh:
-        return list(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
+        return list(csv.DictReader(fh, delimiter="\t"))
 
 
 def read_panel(path: str | None) -> set[str]:
