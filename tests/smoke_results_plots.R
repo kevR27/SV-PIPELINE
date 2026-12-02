@@ -2,7 +2,6 @@
 setClass("SmokeSnakemake", slots=c(input="list", params="list", output="list"))
 root <- tempfile("results-r-")
 dir.create(root)
-on.exit(unlink(root, recursive=TRUE))
 fixture <- data.frame(SOURCE=c("SV","SV","SV","GENOMISER_SMALL"),
                       SV_ID=c("del","del","inv","small"),
                       GENE=c("A","A","B","A"),

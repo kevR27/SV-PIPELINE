@@ -198,7 +198,8 @@ def genomiser_match(sv, variant):
     kind = variant_type(variant, "genomiser")
     if kind == "SMALL" or value(sv, "SVTYPE") != kind:
         return "SV_TYPE_MISMATCH"
-    if (chromosome(value(sv, "CHROM")) != chromosome(value(variant, "CONTIG"))
+    if (value(sv, "CHROM") == "." or value(variant, "CONTIG") == "."
+            or chromosome(value(sv, "CHROM")) != chromosome(value(variant, "CONTIG"))
             or value(sv, "START") == "." or value(sv, "START") != value(variant, "START")):
         return "COORDINATE_MISMATCH"
     if all(value(sv, f) != "." and value(sv, f) == value(variant, f)
@@ -234,13 +235,7 @@ def add_genomiser(svs, variants, genes=()):
         kind = variant_type(variant, "genomiser")
         key = (value(variant, "VCF_ID"), value(variant, "GENE_SYMBOL").upper())
         sv = lookup.get(key)
-        same = (sv is not None and kind != "SMALL"
-                and value(sv, "SVTYPE") == kind
-                and chromosome(value(sv, "CHROM")) == chromosome(value(variant, "CONTIG"))
-                and value(sv, "START") == value(variant, "START")
-                and value(sv, "END") == value(variant, "END")
-                and all(value(sv, field) != "." and value(sv, field) == value(variant, field)
-                        for field in ("START", "END", "REF", "ALT")))
+        match = genomiser_match(sv, variant)
         model = model_key(variant)
         fields = {}
         if "." not in model and len(models[model]) == 1:
