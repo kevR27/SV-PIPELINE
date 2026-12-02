@@ -1,7 +1,10 @@
 """Read the authoritative results without inventing a gene or global event rank."""
 import csv
 import gzip
+import sys
 from pathlib import Path
+
+csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 GROUPS = {"CLASSIFIED_CNV": 0, "UNCLASSIFIED_OR_NON_CNV": 1}

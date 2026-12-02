@@ -1011,38 +1011,6 @@ rule human_gene_phenotypes:
         """
 
 
-rule rank_genomewide_candidates:
-    input:
-        script=SCRIPTS + "/rank_sv_gene_candidates.py",
-        ranking_common=SCRIPTS + "/ranking_common.py",
-        common=SCRIPTS + "/sv_evidence_common.py",
-        annotsv=rules.annotsv_annotation.output.tsv,
-        genes=rules.extract_sv_genes.output.genes,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
-        panel=GENE_LIST,
-        hpo_seeds=DISCOVERY_HPO_FILE,
-        edges=MONARCH_EDGES
-    output:
-        tsv=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/rank_sv_gene_candidates.py \
-            --annotsv {input.annotsv:q} \
-            --genes {input.genes:q} \
-            --phenotypes {input.phenotypes:q} \
-            --panel {input.panel:q} \
-            --hpo-seeds {input.hpo_seeds:q} \
-            --edges {input.edges:q} \
-            --output {output.tsv:q}
-        """
-
-
-############################################
-# Integrated master SV / gene evidence TSV #
-############################################
-
 rule integrated_sv_gene_table:
     input:
         record_audit=PATH + "{sample}/sv/annotsv/{sample}_annotation_records.tsv",

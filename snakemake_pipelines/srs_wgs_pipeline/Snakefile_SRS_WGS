@@ -160,9 +160,7 @@ MITOCARTA_FILE = config.get("mitocarta_file")
 MITOCARTA_PATHWAYS = config.get("mitocarta_pathways_gmx")
 
 SUPPORTING_BP_TOLERANCE = int(config.get("supporting_evidence_breakpoint_tolerance", 500))
-DIAGNOSTIC_TOP_N = int(config.get("diagnostic_candidate_top_n", 0))
 # Optional control results and population frequency (sections 3 and 10)
-CANDIDATE_TRUTH = config.get("candidate_truth_tsv")
 SV_TRUTH_VCFS = config.get("sv_truth_vcfs", {})
 SV_TRUTH_BEDS = config.get("sv_truth_beds", {})
 GNOMAD_SV_VCF = config.get("gnomad_sv_vcf")
@@ -252,12 +250,6 @@ if MITOCARTA_ENABLED:
         + expand(PATH + "{sample}/gene_discovery/{sample}_mitocarta_summary.tsv", sample=SAMPLES)
     )
 
-CANDIDATE_BENCHMARK_TARGETS = []
-if CANDIDATE_TRUTH:
-    CANDIDATE_BENCHMARK_TARGETS = (
-        expand(PATH + "{sample}/benchmark/{sample}.candidate_benchmark.tsv", sample=SAMPLES)
-        + expand(PATH + "{sample}/benchmark/{sample}.candidate_benchmark.json", sample=SAMPLES)
-    )
 SV_BENCHMARK_SAMPLES = sorted(set(SAMPLES) & set(SV_TRUTH_VCFS))
 if any(not SV_TRUTH_BEDS.get(sample) for sample in SV_BENCHMARK_SAMPLES):
     raise ValueError("Set sv_truth_beds for every benchmark sample; absence from a truth VCF alone is not a reliable negative")
@@ -286,7 +278,6 @@ GENOMISER_TARGETS = expand(
 
 MASTER_REVIEW_SAMPLES = SAMPLES
 MASTER_REVIEW_PLATFORM = "srs"
-include: "../common/master_interpretation.smk"
 
 rule all:
     default_target: True
@@ -1002,31 +993,6 @@ rule human_gene_phenotypes:
         """
 
 
-rule rank_genomewide_candidates:
-    input:
-        annotsv=rules.annotsv_annotation.output.tsv,
-        genes=rules.extract_sv_genes.output.genes,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
-        panel=GENE_LIST,
-        hpo=DISCOVERY_HPO_FILE,
-        edges=MONARCH_EDGES
-    output:
-        tsv=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/rank_sv_gene_candidates.py --annotsv {input.annotsv:q} --genes {input.genes:q} \
-            --phenotypes {input.phenotypes:q} --panel {input.panel:q} --hpo-seeds {input.hpo:q} \
-            --edges {input.edges:q} --output {output.tsv:q}
-        """
-
-
-# ============================================================
-# 5B. ADD VEP TRANSCRIPT CONSEQUENCES
-# Keep all transcript consequences and make a readable per-SV/per-gene summary.
-# ============================================================
-
 rule vep_sv_annotation:
     input:
         vcf=rules.combine_sv_and_cnv_calls.output.vcf
@@ -1343,29 +1309,6 @@ rule mitocarta_context_srs:
 # Keep all candidate rows by default. Figure selection is independent of ranking.
 # ============================================================
 
-rule build_diagnostic_candidates:
-    input:
-        table=diagnostic_source,
-        script=SCRIPTS + "/build_diagnostic_candidates.py",
-        common=SCRIPTS + "/ranking_common.py"
-    output:
-        tsv=PATH + "{sample}/diagnostic_review/{sample}.diagnostic_candidates.tsv",
-        clinical=PATH + "{sample}/diagnostic_review/{sample}.clinical_candidates.tsv"
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        python {input.script:q} --input {input.table:q} --top-n {DIAGNOSTIC_TOP_N} \
-            --output {output.tsv:q} --clinical-output {output.clinical:q}
-        """
-
-
-# ============================================================
-# 8. FIGURES AND SEPARATE DOWNSTREAM FILTERING VIEWS
-# Run all_thesis_plots to create these figures, as in the LRS workflow.
-# The original candidate tables remain the complete analysis results.
-# ============================================================
-
 rule quality_control:
     input:
         expand(PATH + "{sample}/qc/{sample}.wgs_qc_summary.tsv", sample=SAMPLES)
@@ -1424,23 +1367,6 @@ rule thesis_plots_sample:
 # 9. OPTIONAL CHECKS AGAINST KNOWN POSITIVE CONTROLS
 # Require configured truth files; SV comparisons also require confident regions.
 # ============================================================
-
-rule benchmark_diagnostic_candidates:
-    input:
-        candidates=rules.build_diagnostic_candidates.output.tsv,
-        truth=lambda wc: CANDIDATE_TRUTH,
-        script=SCRIPTS + "/benchmark_candidates.py"
-    output:
-        tsv=PATH + "{sample}/benchmark/{sample}.candidate_benchmark.tsv",
-        json=PATH + "{sample}/benchmark/{sample}.candidate_benchmark.json"
-    conda:
-        ENV_DIR + "/benchmark.yaml"
-    shell:
-        """
-        python {input.script:q} --candidates {input.candidates:q} --truth {input.truth:q} \
-          --output-tsv {output.tsv:q} --output-json {output.json:q}
-        """
-
 
 rule benchmark_sv_callset:
     input:
