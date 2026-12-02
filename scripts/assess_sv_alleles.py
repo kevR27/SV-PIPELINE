@@ -301,7 +301,7 @@ def patient_genotype(row, evidence, family, sample, min_gq, min_dp):
             return genotype(evidence["gt"]), evidence["source"]
         return "UNKNOWN", "EXTERNAL_GENOTYPE_QC_INSUFFICIENT"
     # Merged VCF GT is never treated as a reliable patient genotype.
-    if row.get("CALLER_EVIDENCE_MATCH") != "IDLIST":
+    if row.get("CALLER_EVIDENCE_MATCH") not in {"IDLIST", "SURVIVOR_FORMAT_ID"}:
         return "UNKNOWN", "NO_EXACT_CALLER_ID_LINK"
     observations = []
     for r in json.loads(row.get("CALLER_EVIDENCE_JSON", "[]")):

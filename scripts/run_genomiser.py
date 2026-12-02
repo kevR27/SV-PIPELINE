@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from prepare_genomiser_sv_vcf import prepare_sv_vcf
+from project_sv_genotypes import project
 
 
 def run(args, **kwargs):
@@ -151,6 +152,7 @@ def main():
     parser.add_argument("--sample", required=True)
     parser.add_argument("--small-vcf", required=True)
     parser.add_argument("--sv-vcf", required=True)
+    parser.add_argument("--sv-evidence", required=True, help="Integrated original caller evidence for the master SV VCF")
     parser.add_argument("--phenopacket", required=True)
     parser.add_argument("--analysis", required=True, help="Editable Genomiser genome analysis YAML")
     parser.add_argument("--jar", required=True)
@@ -176,7 +178,7 @@ def main():
         )
     if not uses_cadd and (args.cadd_snv or args.cadd_indel):
         raise ValueError("CADD score paths supplied but CADD is not in pathogenicitySources")
-    inputs = [Path(args.small_vcf), Path(args.sv_vcf), Path(args.phenopacket),
+    inputs = [Path(args.small_vcf), Path(args.sv_vcf), Path(args.sv_evidence), Path(args.phenopacket),
               Path(args.analysis), Path(args.jar), Path(args.remm), Path(args.remm + ".tbi")]
     if uses_cadd:
         for value in (args.cadd_snv, args.cadd_indel):
@@ -200,10 +202,20 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     small, old_small = prepare_vcf(args.small_vcf, args.sample, out / "small.renamed.vcf.gz",
                                    out / "small.sample_name.txt")
-    sv, old_sv = prepare_vcf(args.sv_vcf, args.sample, out / "sv.renamed.vcf.gz",
-                             out / "sv.sample_name.txt")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+", args.sample):
-        raise ValueError("Unsafe sample identifier")
+    # Jasmine and SURVIVOR merge calls rather than genotype a patient.
+    old_sv = samples(args.sv_vcf)
+    projected = out / "sv.patient.vcf"
+    genotype_audit = out / "sv.genotype_projection.tsv"
+    genotype_counts = project(args.sv_vcf, args.sv_evidence, projected, genotype_audit, args.sample)
+    sv = out / "sv.patient.vcf.gz"
+    run(["bcftools", "view", "-Oz", "-o", sv, projected])
+    run(["bcftools", "index", "-f", "-t", sv])
+    projected.unlink()
+    if samples(sv) != [args.sample]:
+        raise ValueError("Projected SV VCF does not contain the expected patient")
+    print("SV genotype projection:", genotype_counts, flush=True)
+    if sum(genotype_counts.values()) and not genotype_counts.get("PROVISIONAL_CALLER_GT"):
+        print("WARNING: no usable SV genotype; Genomiser may not evaluate these SVs. Review the projection audit.", flush=True)
 
     # Only Genomiser's working copy is changed. Mega-base literal REF
     # deletions exhaust Jannovar memory while constructing HGVS strings.
@@ -254,7 +266,10 @@ def main():
         "small_vcf": str(Path(args.small_vcf).resolve()),
         "sv_vcf": str(Path(args.sv_vcf).resolve()),
         "original_small_vcf_sample": old_small,
-        "original_sv_vcf_sample": old_sv,
+        "original_sv_vcf_samples": old_sv,
+        "sv_genotype_projection": str(genotype_audit.resolve()),
+        "sv_genotype_counts": genotype_counts,
+        "sv_evidence": str(Path(args.sv_evidence).resolve()),
         "combined_vcf": str(combined.resolve()),
         "genomiser_only_sv_normalization": sv_normalization,
         "phenopacket_sha256": checksum(args.phenopacket),
