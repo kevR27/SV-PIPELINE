@@ -659,6 +659,7 @@ rule survivor_merge:
     input:
         manta=rules.filter_manta_sv.output.vcf,
         delly=rules.filter_delly_sv.output.vcf,
+        sanitizer=SCRIPTS + "/sanitize_jasmine_vcf.py",
         fai=REF + ".fai"
     output:
         list_file=PATH + "{sample}/sv/merged/{sample}_vcf_list.txt",
@@ -679,7 +680,7 @@ rule survivor_merge:
         SURVIVOR merge {output.list_file:q} {SURVIVOR_MAX_DISTANCE} {SURVIVOR_MIN_SUPPORT} \
             {SURVIVOR_REQUIRE_SAME_TYPE} {SURVIVOR_REQUIRE_SAME_STRAND} \
             {SURVIVOR_USE_SIZE_RATIO} {SURVIVOR_MIN_SIZE} {output.raw:q}
-        python {SCRIPTS:q}/sanitize_jasmine_vcf.py --input {output.raw:q} --output {params.sanitized:q} --reference-fai {input.fai:q}
+        python {input.sanitizer:q} --input {output.raw:q} --output {params.sanitized:q} --reference-fai {input.fai:q}
         rm -rf {params.tmp:q}; mkdir -p {params.tmp:q}
         bcftools sort -T {params.tmp:q} -Oz -o {output.vcf:q} {params.sanitized:q}
         tabix -f -p vcf {output.vcf:q}

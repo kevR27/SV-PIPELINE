@@ -245,8 +245,8 @@ def read_vcf(path: str):
                 continue
 
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 8:
-                continue
+            if header is None or len(fields) < 8 or len(fields) != len(header.rstrip("\n").split("\t")):
+                raise ValueError("Malformed breakpoint VCF record or sample-column count")
 
             info = parse_info(fields[7])
             svtype = normalize_svtype(
