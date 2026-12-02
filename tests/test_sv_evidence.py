@@ -279,16 +279,22 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(plot.detect_scale('percent'),1)
         self.assertEqual(context.parse_bedmethyl_record(line,context.methylation_scale('fraction'),5)['percent'],50)
 
-    def test_panel_and_unknown_summary(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d=Path(tmp)
-            table(d/'in.tsv',[{'SV_ID':'v','GENES':'A','PANEL_STATUS':'NONPANEL_GENE','SV_DB_CLINVAR_OVERLAP':'UNKNOWN'}, {'SV_ID':'w','GENES':'B','PANEL_STATUS':'PANEL_GENE','SV_DB_CLINVAR_OVERLAP':'NOT_REPORTED'}])
-            subprocess.run([sys.executable,str(ROOT/'plots/build_gene_evidence_summary.py'),'--integrated',str(d/'in.tsv'),'--output',str(d/'out.tsv')],check=True,capture_output=True)
-            out={r['gene']:r for r in allele.rows(d/'out.tsv')}
-            self.assertEqual(out['A']['panel_gene'],'NO')
-            self.assertEqual(out['B']['panel_gene'],'YES')
-            self.assertEqual(out['A']['clinvar_SV_unknown_count'],'1')
-            self.assertEqual(out['B']['clinvar_SV_not_reported_count'],'1')
+    def test_panel_and_unknown_evidence_is_preserved_in_results(self):
+        from build_results import merge_sv
+        rank = [{"SV_ID": key, "GENE": gene, "SV_RANK": str(i),
+                 "RANK_GROUP": "CLASSIFIED_CNV"}
+                for i, (key, gene) in enumerate([("v", "A"), ("w", "B")], 1)]
+        evidence = [
+            {"SV_ID": "v", "GENES": "A", "PANEL_STATUS": "NONPANEL_GENE",
+             "SV_DB_CLINVAR_OVERLAP": "UNKNOWN"},
+            {"SV_ID": "w", "GENES": "B", "PANEL_STATUS": "PANEL_GENE",
+             "SV_DB_CLINVAR_OVERLAP": "NOT_REPORTED"},
+        ]
+        rows = {r["GENE"]: r for r in merge_sv(rank, evidence)}
+        self.assertEqual(rows["A"]["PANEL_STATUS"], "NONPANEL_GENE")
+        self.assertEqual(rows["B"]["PANEL_STATUS"], "PANEL_GENE")
+        self.assertEqual(rows["A"]["SV_DB_CLINVAR_OVERLAP"], "UNKNOWN")
+        self.assertEqual(rows["B"]["SV_DB_CLINVAR_OVERLAP"], "NOT_REPORTED")
 
 
 if __name__ == '__main__':

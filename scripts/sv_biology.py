@@ -6,6 +6,8 @@ import re
 
 import pandas as pd
 
+from sv_review import population_observations
+
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL", "UNKNOWN"}
 
@@ -415,14 +417,10 @@ def population_summary(
     is not mixed into this exact/provisional event AF because it can describe
     an overlapping but non-equivalent allele.
     """
-    values = []
-    for source, col in (
-        ("gnomAD-SV_exact", "GNOMAD_SV_AF"),
-        ("needLR_provisional", "NEEDLR_AF"),
-    ):
-        value = number(row.get(col))
-        if value is not None:
-            values.append((source, value))
+    observations, notes = population_observations(row)
+    source_names = {"GNOMAD_SV_AF": "gnomAD-SV_exact",
+                    "NEEDLR_AF": "needLR_provisional"}
+    values = [(source_names[column], af) for column, af in observations]
 
     if not values:
         return {
@@ -451,7 +449,7 @@ def population_summary(
         "priority": POPULATION_PRIORITY[tier],
         "max_af": maximum,
         "min_af": minimum,
-        "sources": ";".join(source for source, _ in values),
+        "sources": ";".join(sorted({source for source, _ in values})),
         "conflict": "YES" if conflict else "NO",
     }
 

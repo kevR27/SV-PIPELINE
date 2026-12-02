@@ -22,7 +22,7 @@ class TestThesisExtensionScripts(unittest.TestCase):
             "scripts/annotsv_hpo.py",
             "scripts/build_results.py",
             "scripts/build_large_sv_gene_context.py",
-            "scripts/build_population_gene_effect_table.py",
+            "scripts/sv_review.py",
             "plots/plot_mitocarta_sv_genes.py",
             "plots/plot_candidate_locus.py",
         ]:

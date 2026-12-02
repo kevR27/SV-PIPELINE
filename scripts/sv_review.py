@@ -122,8 +122,9 @@ def functional_context(row):
 
 
 # 4. Use population AF, never sample allele balance. Unknown AF is not zero.
-def population_af(row, cutoff):
-    observed, sources, notes = [], [], []
+def population_observations(row):
+    """Return usable source-specific AF values and audit notes; never use region AFmax."""
+    observed, notes = [], []
     for column in ["NEEDLR_AF", "GNOMAD_SV_AF"]:
         raw = value(row, [column])
         if raw == ".":
@@ -145,8 +146,14 @@ def population_af(row, cutoff):
             if af is None or not 0 <= af <= 1:
                 notes.append(column + "_INVALID_AF")
             else:
-                observed.append(af)
-                sources.append(column)
+                observed.append((column, af))
+    return observed, notes
+
+
+def population_af(row, cutoff):
+    observations, notes = population_observations(row)
+    observed = [af for _, af in observations]
+    sources = [source for source, _ in observations]
     maximum = max(observed) if observed else None
     if maximum is not None and maximum > cutoff:
         status = "MEASURED_ABOVE_CUTOFF"
