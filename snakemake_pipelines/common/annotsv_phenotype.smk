@@ -29,6 +29,11 @@ rule annotsv_patient_phenotype:
 
 # Rank distinct master events; retain each event–gene association.
 # The same rule is available in SRS, LRS postprocessing and BAM-free LRS.
+def interpretation_breakpoint_tolerance():
+    key = "srs_event_breakpoint_gene_tolerance" if MASTER_REVIEW_PLATFORM == "srs" else "sv_gene_breakpoint_tolerance"
+    return int(config.get(key, 10000))
+
+
 rule rank_sv_events:
     input:
         vcf=GENOMISER_SV_VCF,
@@ -44,6 +49,8 @@ rule rank_sv_events:
         hon_seeds=hon_hpo_seed_path(config, REPO_ROOT)
     output:
         tsv=temp(PATH + "{sample}/interpretation/sv_rank.tsv.gz")
+    params:
+        tolerance=interpretation_breakpoint_tolerance()
     log:
         PATH + "{sample}/logs/annotsv/sv_rank.log"
     conda:
@@ -55,7 +62,7 @@ rule rank_sv_events:
         python {input.script:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
           --sample {wildcards.sample:q} --phenopacket {input.packet:q} \
           --monarch-nodes {input.nodes:q} --monarch-edges {input.edges:q} \
-          --hon-hpo-seeds {input.hon_seeds:q} --output {output.tsv:q} > {log:q} 2>&1
+          --hon-hpo-seeds {input.hon_seeds:q} --breakpoint-tolerance {params.tolerance} --output {output.tsv:q} > {log:q} 2>&1
         test -s {output.tsv:q}
         """
 
@@ -99,7 +106,7 @@ rule sv_gene_effects:
     output:
         tsv=temp(PATH + "{sample}/gene_discovery/final/{sample}_gene_effects.tsv.gz")
     params:
-        tolerance=config.get("srs_event_breakpoint_gene_tolerance", 10000) if MASTER_REVIEW_PLATFORM == "srs" else config.get("sv_gene_breakpoint_tolerance", 10000)
+        tolerance=interpretation_breakpoint_tolerance()
     conda:
         CONDAENV + "plots.yaml"
     shell:

@@ -21,7 +21,7 @@ import plot_candidate_evidence_matrix as matrix
 import plot_event_review_summary as summary
 import plot_candidate_locus as locus
 import run_thesis_plots as launcher
-from build_candidate_tables import build_sv_table
+from results_views import sv_gene_rows
 
 
 def synthetic_rows():
@@ -297,7 +297,10 @@ class CandidateReviewTests(unittest.TestCase):
                     image.verify()
 
     def test_actual_compact_schema_is_supported(self):
-        compact = build_sv_table(pd.DataFrame(synthetic_rows()), 10000)
+        rows = [dict(r, SOURCE="SV", GENE=r["GENES"], SV_RANK=str(i+1),
+                     RANK_GROUP="CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+                for i, r in enumerate(synthetic_rows())]
+        compact = pd.DataFrame(sv_gene_rows(rows))
         self.assertIn("GENE", compact)
         selected = review.select_events(compact, 5)
         self.assertEqual(set(selected["SV_ID"]), {"del1", "inv1", "dup1"})
@@ -306,9 +309,12 @@ class CandidateReviewTests(unittest.TestCase):
     def test_review_only_launcher_does_not_launch_analysis_or_legacy_plots(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
-            target = out / "SYNTHETIC" / "gene_discovery" / "final"
+            target = out / "SYNTHETIC"
             target.mkdir(parents=True)
-            pd.DataFrame(synthetic_rows()).to_csv(target / "SYNTHETIC_sv_gene_candidates.ranked.tsv", sep="\t", index=False)
+            rows = [dict(r, SOURCE="SV", GENE=r["GENES"], SV_RANK=str(i+1),
+                         RANK_GROUP="CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+                    for i, r in enumerate(synthetic_rows())]
+            pd.DataFrame(rows).to_csv(target / "SYNTHETIC_results.tsv.gz", sep="\t", index=False)
             result = subprocess.run([sys.executable, str(ROOT / "plots" / "run_thesis_plots.py"), "--root", str(out), "--sample", "SYNTHETIC", "--review-only", "--dry-run"], text=True, capture_output=True, env={**os.environ, "MPLBACKEND": "Agg"})
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("build_candidate_review.py", result.stdout)

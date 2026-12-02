@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plots"))
 
-from build_candidate_tables import build_sv_table
+from results_views import sv_gene_rows
+import plot_results
 import plot_gene_sv_spectrum as spectrum
 
 
@@ -36,33 +37,30 @@ class TestGeneSvSpectrum(unittest.TestCase):
                 self.assertGreater(prefix.with_suffix("." + extension).stat().st_size, 0)
             return pd.read_csv(str(prefix) + "_summary.tsv", sep="\t")
 
-    def test_final_table_counts_sizes_and_breakpoints(self):
-        events = pd.DataFrame([
-            {
-                "SV_ID": str(i), "GENES": "OPA1", "CHROM": "chr3",
-                "START": "100", "END": "200", "SVTYPE": svtype,
-                "SVLEN": size, "SV_EVENT_SPAN_BP": size,
-                "PANEL_STATUS": "PANEL_GENE",
-                "SV_GENE_RELATIONSHIP": "PARTIAL_GENE_OVERLAP",
-            }
-            for i, (svtype, size) in enumerate([
-                ("DEL", -99999), ("DUP", 100000), ("INV", 1000000),
-                ("DEL", -10000000), ("BND", "."),
-            ])
-        ])
-        compact = build_sv_table(events, 10000)
-        self.assertNotIn("SV_EVENT_SIZE_CLASS", compact)
-        self.assertNotIn("BREAKPOINT_DEFINED_EVENT", compact)
-        # Unknown length stays visible; repeated annotation rows count once.
-        unknown = compact.iloc[[0]].copy()
-        unknown["SV_ID"] = "unknown"
-        unknown["SV_SIZE_GROUP"] = "UNKNOWN"
-        table = pd.concat([compact, compact.iloc[[0]], unknown], ignore_index=True)
-        summary = self.render(table).iloc[0]
-        self.assertEqual(summary["unique_SVs"], 6)
-        for category, _ in spectrum.SIZE_GROUPS:
-            self.assertEqual(summary[category], 1)
-        self.assertEqual(summary["breakpoint_defined_INV_BND"], 2)
+    def test_results_counts_sizes_and_breakpoints(self):
+        rows = []
+        for i, (kind, size) in enumerate([("DEL",-99999),("DUP",100000),
+                ("INV",1000000),("DEL",-10000000),("BND","."),("INS",".")]):
+            rows.append(dict(SOURCE="SV",SV_ID=str(i),GENE="OPA1",
+                CHROM="chr3",START="100",END="200",SVTYPE=kind,SVLEN=str(size),
+                RANK_GROUP="CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV",
+                SV_RANK=str(i+1)))
+        rows.append(dict(rows[0], GENOMISER_MOI="AD"))
+        rows.append(dict(rows[0], SOURCE="GENOMISER_SMALL"))
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            source = out / "events.tsv"
+            pd.DataFrame(sv_gene_rows(rows)).to_csv(source, sep="\t", index=False)
+            save = plot_results.save_figure
+            with patch.object(sys,"argv",["plot_results","--input",str(source),"--out-dir",str(out),"--sample","SYNTHETIC"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):
+                plot_results.main()
+            prefix = out / "05_candidate_prioritization/SYNTHETIC_gene_sv_spectrum"
+            for suffix in (".pdf",".svg",".png"):
+                self.assertGreater(prefix.with_suffix(suffix).stat().st_size,0)
+            counts = pd.read_csv(str(prefix)+"_data.tsv",sep="\t",index_col=0)
+            self.assertEqual(int(counts.loc["OPA1"].sum()),6)
+            self.assertEqual(int(counts.loc["OPA1","Unknown length"]),1)
+            self.assertEqual(int(counts.loc["OPA1","Breakend"]),1)
 
     def test_legacy_table_and_empty_selection(self):
         legacy = pd.DataFrame([

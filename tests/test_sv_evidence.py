@@ -242,43 +242,19 @@ class CommandTests(unittest.TestCase):
             self.assertIn('ALLELE_EVIDENCE_COMPLETENESS',(d/'out.tsv').read_text())
 
     def test_hpo_duplicates_do_not_inflate_ranking(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d=Path(tmp);(d/'genes').write_text('A\n');(d/'panel').write_text('A\n')
-            table(d/'ann.tsv',[{'Gene_name':'A','Annotation_mode':'split','AnnotSV_ID':'v'}])
-            pheno={'gene_symbol':'A','hpo_id':'HP:0000648','optic_neuropathy_anchor':'1','source':'human'}
-            table(
-                d/'hon_seeds.tsv',
-                [{
-                    'hpo_id':'HP:0000648',
-                    'hpo_label':'Optic atrophy',
-                    'hon_seed_role':'CORE_OCULAR_HON',
-                }],
-            )
-            table(
-                d/'edges.tsv',
-                [],
-                ['subject','object','predicate','category'],
-            )
-            scores=[]
-            for n in [1,2]:
-                table(d/'hpo.tsv',[pheno]*n)
-                subprocess.run(
-                    [
-                        sys.executable,
-                        str(ROOT/'scripts/rank_sv_gene_candidates.py'),
-                        '--annotsv',str(d/'ann.tsv'),
-                        '--genes',str(d/'genes'),
-                        '--panel',str(d/'panel'),
-                        '--phenotypes',str(d/'hpo.tsv'),
-                        '--hpo-seeds',str(d/'hon_seeds.tsv'),
-                        '--edges',str(d/'edges.tsv'),
-                        '--output',str(d/'out.tsv'),
-                    ],
-                    check=True,
-                    capture_output=True,
-                )
-                scores.append(allele.rows(d/'out.tsv')[0]['phenotype_score'])
-            self.assertEqual(scores[0],scores[1])
+        from rank_sv import rank_events
+        from monarch_human_gene_phenotypes import summarize_associations
+        sv = {"SV_ID":"v","CHROM":"chr1","START":"100","END":"200",
+              "SVTYPE":"DEL","SVLEN":"-100","REF":"N","ALT":"<DEL>"}
+        full = {"SV_ID":"v","Annotation_mode":"full","ACMG_class":"4","Gene_name":"A"}
+        split = {"SV_ID":"v","Annotation_mode":"split","Gene_name":"A",
+                 "Exomiser_gene_pheno_score":"0.8"}
+        self.assertEqual(rank_events([sv],[full,split]), rank_events([sv],[full,split,split]))
+        assoc = {"gene_symbol":"A","human_association":"YES","hpo_id":"HP:0000648",
+                 "hon_seed_role":"CORE_OCULAR_HON","hgnc_id":"HGNC:1","gene_mapping_method":"EXACT",
+                 "hpo_label":"Optic atrophy","source":"synthetic","association_predicate":"associated_with"}
+        self.assertEqual(summarize_associations([assoc], {"HP:0000648"}),
+                         summarize_associations([assoc,assoc], {"HP:0000648"}))
 
     def test_integrator_end_to_end_retains_unannotated_and_gene_specific(self):
         with tempfile.TemporaryDirectory() as tmp:
