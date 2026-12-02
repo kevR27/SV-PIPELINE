@@ -57,7 +57,6 @@ callset. A filtered VCF cannot recover variants discarded by an earlier run.
 | `_annotation_records.tsv` | One entry per master SV, with AnnotSV's skip reason and gene-mapping status. |
 | `_annotation_availability.tsv` | Which source columns and database mentions are present. |
 | `_vep_gene_differences.tsv` | VEP gene annotations absent from the AnnotSV gene list, with nearby genes and unannotated records identified separately. |
-| `_ranked_candidates.tsv` | Gene-level ranking, using each gene–HPO association once. |
 | `_integrated_SV_gene_analysis.tsv` | The rebuilt SV–gene table, including caller and transcript evidence. |
 | `_allele_assessment.tsv` | The same rows with separate evidence-domain results and predicted functional context. |
 | `_SV_gene_review.tsv.gz` | A smaller review table without long sequence and JSON fields; decompress it to open the TSV in a spreadsheet. |
@@ -154,3 +153,5 @@ beyond these tables.
 - [AnnotSV Ensembl gene preparation](https://github.com/lgmgeo/AnnotSV/blob/v3.5.10/share/tcl/AnnotSV/AnnotSV-genes.tcl): prepared BED layout used by the resource check.
 - [Ensembl VEP options](https://www.ensembl.org/info/docs/tools/vep/script/vep_options.html): transcript selection and SV annotation options.
 - [MitoCarta3.0](https://www.broadinstitute.org/mitocarta/mitocarta30-inventory-mammalian-mitochondrial-proteins-and-pathways): mitochondrial proteins and pathway annotations.
+
+The recovery helper rebuilds evidence and audit files, not the authoritative downstream results or Genomiser analysis. Run the current downstream workflow after checking the recovered evidence against the master VCF.

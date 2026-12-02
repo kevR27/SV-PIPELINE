@@ -1,7 +1,7 @@
 # Allele assessment: configuration, interpretation and migration
 
 For output-only studies and the distinction between gene ranking, AnnotSV CNV
-classification and categorical allele assessment, see [Score interpretation](SCORE_INTERPRETATION.md).
+classification and categorical allele assessment, see [Score interpretation](SV_PRIORITIZATION_MIGRATION.md).
 
 The original question, ONT/SRS comparison, genome-wide SV discovery, human-only
 phenotype evidence and optic-neuropathy panel remain intact. This addition
@@ -28,7 +28,6 @@ In `<output-root>/<sample>/gene_discovery/`:
 
 LRS postprocessing and SRS complementary-evidence integration consume the new
 assessment. Existing gene-discovery scores remain separate. A plot of the old
-`ranked_candidates.tsv` is still a gene-ranking plot, not an allele ranking.
 SV–gene rows, disease-hypothesis rows, and paired BND records are not unique molecular
 event counts. Event-level adjudication/deduplication is still required for thesis totals.
 
@@ -234,7 +233,7 @@ Example, from `snakemake_pipelines/lrs/`, using your configured sample/output pa
 snakemake -s Snakefile_LRS_update --configfile config_lrs.yaml \
   --use-conda --cores 32 /absolute/output-root/SAMPLE/gene_discovery/SAMPLE_allele_assessment.tsv
 snakemake -s Snakefile_LRS_postprocess --configfile config_lrs.yaml \
-  --use-conda --cores 32 /absolute/output-root/SAMPLE/gene_discovery/final/SAMPLE_clinical_candidates.ranked.tsv
+  --use-conda --cores 32 /absolute/output-root/SAMPLE/gene_discovery/final/SAMPLE_results.tsv.gz
 ```
 
 Use `--dry-run --printshellcmds` first. Existing results do not acquire new
