@@ -1321,6 +1321,8 @@ rule all_thesis_plots:
 
 
 # Overview figures use the complete candidate table, not the filtered subset.
+from results_plot_dependencies import results_plot_scripts
+
 rule thesis_plots_sample:
     input:
         results=PATH + "{sample}/{sample}_results.tsv.gz",
@@ -1333,11 +1335,11 @@ rule thesis_plots_sample:
         qc=rules.summarize_wgs_qc.output.tsv,
         callers=rules.summarize_caller_support.output.summary,
         genes=GENE_BED,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
         phased=rules.whatshap_phasing.output.phased,
         gtf=lambda wc: [PLOT_GENE_GTF] if PLOT_GENE_GTF else [],
         genome_context=PLOT_CONTEXT_INPUTS,
-        scripts=sorted(str(p) for p in Path(PLOTS).glob("*.py"))
+        scripts=results_plot_scripts(PLOTS),
+        plot_dependencies=SCRIPTS + "/results_plot_dependencies.py"
     output:
         marker=touch(PATH + "{sample}/plots/.thesis_plots.done"),
         manifest=PATH + "{sample}/plots/plot_run_manifest.tsv"

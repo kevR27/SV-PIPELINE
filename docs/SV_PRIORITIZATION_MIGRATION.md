@@ -100,3 +100,7 @@ parses the R scripts. Old on-disk reports are not deleted by the code
 migration; retain them for traceability. The new results file is authoritative.
 The legacy scoring modules and rules are removed; the shared independent
 biology is in `scripts/sv_biology.py` and `scripts/check_sv_evidence.py`.
+
+## Additional integration checks
+
+The results builder matches Genomiser records by master ID, gene, coordinates and alleles. The only representation-aware exception is the same deterministic left-anchored large-deletion transformation used by the Genomiser input preparation; conflicting END/SVLEN or anchor bases remain unmatched. A matching summary is logged. Master alleles are never replaced. The optional truth benchmark now takes `--results` and reports native rank groups separately. CI executes the benchmark rule on synthetic inputs and renders Python/R results plots, including empty and single-association inputs. The real AnnotSV backend and private data remain separately validated on the analysis server.

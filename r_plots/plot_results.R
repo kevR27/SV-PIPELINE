@@ -2,6 +2,7 @@
 input <- snakemake@input[["results"]]
 mode <- snakemake@params[["mode"]]
 top <- as.integer(snakemake@params[["top_n"]])
+stopifnot(length(top) == 1L, !is.na(top), top >= 1L)
 dt <- read.delim(gzfile(input), colClasses="character", check.names=FALSE,
                  na.strings=c("", ".", "NA", "N/A"), quote="\"", comment.char="")
 stopifnot(all(c("SOURCE", "SV_ID", "GENE", "RANK_GROUP", "SV_RANK") %in% names(dt)))
@@ -40,9 +41,9 @@ draw <- function() {
     if (anyNA(vals)) text(rep(.01, sum(is.na(vals))), which(is.na(vals)), "Unavailable", pos=4, cex=.6)
   } else if (mode == "checks") {
     cols <- c("QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK")
-    matrix <- sapply(cols, function(col) ifelse(is.na(field(selected,col)), 0, 1))
+    matrix <- do.call(cbind, lapply(cols, function(col) ifelse(is.na(field(selected,col)), 0, 1)))
     par(mar=c(8, 16, 3, 1))
-    image(seq_along(cols), seq_len(nrow(selected)), t(matrix[nrow(matrix):1,,drop=FALSE]),
+    image(seq(.5, length(cols)+.5, by=1), seq(.5, nrow(selected)+.5, by=1), t(matrix[nrow(matrix):1,,drop=FALSE]),
           col=c("#D1D5DB", "#377EB8"), breaks=c(-.5,.5,1.5), axes=FALSE,
           xlab="", ylab="", main="Independent review flags (flag reported / no flag recorded)")
     axis(1, at=seq_along(cols), labels=cols, las=2, cex.axis=.7)

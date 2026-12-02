@@ -463,6 +463,8 @@ def existing_plot_inputs(wc):
 # Manual thesis plotting target                            #
 ############################################################
 
+from results_plot_dependencies import results_plot_scripts
+
 rule thesis_plots_sample:
     input:
         results=PATH + "{sample}/{sample}_results.tsv.gz",
@@ -470,36 +472,8 @@ rule thesis_plots_sample:
         available=existing_plot_inputs,
         genome_context=PLOT_CONTEXT_INPUTS,
         depth_bins=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
-        plot_scripts=[
-            PLOTS + "/run_thesis_plots.py",
-            PLOTS + "/plot_results.py",
-            PLOTS + "/plot_utils.py",
-            PLOTS + "/candidate_review.py",
-            PLOTS + "/build_candidate_review.py",
-            PLOTS + "/plot_event_review_summary.py",
-            PLOTS + "/plot_lrs_qc.py",
-            PLOTS + "/plot_caller_concordance.py",
-            PLOTS + "/plot_sv_landscape.py",
-            PLOTS + "/plot_genome_wide_sv_map.py",
-            PLOTS + "/plot_large_sv_overview.py",
-            PLOTS + "/plot_large_complex_candidates.py",
-            PLOTS + "/plot_needlr_population.py",
-            PLOTS + "/plot_candidate_evidence_matrix.py",
-            PLOTS + "/plot_breakpoint_gene_tracks.py",
-            PLOTS + "/plot_candidate_genes.py",
-            PLOTS + "/plot_gene_sv_spectrum.py",
-            PLOTS + "/plot_sv_gene_associations.py",
-            PLOTS + "/plot_candidate_locus.py",
-            PLOTS + "/plot_gene_hpo_heatmap.py",
-            PLOTS + "/plot_straglr.py",
-            PLOTS + "/plot_mei.py",
-            PLOTS + "/plot_phasing_qc.py",
-            PLOTS + "/plot_methylation.py",
-            PLOTS + "/plot_gene_multimodal_summary.py",
-            PLOTS + "/plot_mitocarta_sv_genes.py",
-            PLOTS + "/plot_cohort_sv_comparison.py",
-            PLOTS + "/integrate_candidate_context.py",
-        ]
+        plot_scripts=results_plot_scripts(PLOTS),
+        plot_dependencies=SCRIPTS + "/results_plot_dependencies.py"
     output:
         marker=touch(PATH + "{sample}/plots/.thesis_plots.done"),
         manifest=PATH + "{sample}/plots/plot_run_manifest.tsv"

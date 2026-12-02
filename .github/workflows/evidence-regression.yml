@@ -21,6 +21,9 @@ jobs:
         if: always()
         run: |
           Rscript -e 'files <- c(list.files("r_plots", pattern="\\.R$", full.names=TRUE), "scripts/xci_cluster_methylation.R"); for (f in files) { cat("Parsing", f, "\\n"); parse(file=f) }'
+      - name: Render migrated R plots on synthetic inputs
+        if: always()
+        run: Rscript tests/smoke_results_plots.R
       - run: snakemake -s Snakefile_LRS_update --list-rules
         if: always()
         working-directory: snakemake_pipelines/lrs

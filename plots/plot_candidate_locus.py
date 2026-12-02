@@ -734,7 +734,7 @@ def main():
                 if pd.notna(row["_final_rank"])
                 else "."
             )),
-            ("Gene relevance tier", evidence_value(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])),
+            ("Native HPO score", evidence_value(row, ["EXOMISER_HPO_SCORE", "FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])),
             ("Event bucket", compact_text(evidence_value(row, ["EVENT_REVIEW_BUCKET"]), 52, 2)),
             ("Gene relationship", compact_text(evidence_value(row, ["SV_GENE_EFFECT", "SV_GENE_RELATIONSHIP"]), 52, 2)),
             ("SV gene count", evidence_value(row, ["GENES_AFFECTED", "SV_GENE_COUNT"])),

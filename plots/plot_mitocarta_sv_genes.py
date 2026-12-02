@@ -41,7 +41,10 @@ def split_values(series):
 def relevance_score(df):
     """Return phenotype + curated gene-disease relevance for display only."""
     if "SOURCE" in df.columns and "EXOMISER_HPO_SCORE" in df.columns:
-        return numeric(df["EXOMISER_HPO_SCORE"]), "native Exomiser phenotype score"
+        values = numeric(df["EXOMISER_HPO_SCORE"])
+        if "EXOMISER_HPO_STATUS" in df:
+            values = values.where(df["EXOMISER_HPO_STATUS"].eq("EVALUATED"))
+        return values, "native Exomiser phenotype score"
     phenotype = first_existing(df, ["PHENOTYPE_SCORE", "PHENOTYPE_RELEVANCE_SCORE"])
     disease = first_existing(
         df,
@@ -511,7 +514,7 @@ def main():
             bar.get_width() + 0.02 * xmax,
             bar.get_y() + bar.get_height() / 2,
             (
-                f"score={row['gene_relevance']:.1f}; "
+                (f"max HPO={row['gene_relevance']:.2g}; " if pd.notna(row["gene_relevance"]) else "HPO unavailable; ") + 
                 f"direct={int(row['direct_SVs'])}; "
                 f"inv-span={int(row['inversion_spanned_SVs'])}"
             ),

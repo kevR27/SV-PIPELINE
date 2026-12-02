@@ -6,10 +6,13 @@ are not ranks. All observations are from distinct master SV–gene pairs.
 """
 import argparse
 from pathlib import Path
+import sys
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from plot_utils import read_tsv, save_figure, set_thesis_style, abs_svlen
+from plot_utils import save_figure, set_thesis_style, abs_svlen
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from results_views import read_results, sv_gene_rows, event_rows
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 CHECKS = ["QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK"]
@@ -72,15 +75,18 @@ def native_hpo(frame, prefix):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--input", required=True, help="Deduplicated master SV–gene view")
+    p.add_argument("--input", required=True, help="Authoritative results or deduplicated master SV–gene view")
     p.add_argument("--out-dir", required=True)
     p.add_argument("--sample", required=True)
     p.add_argument("--top-n", type=int, default=25)
     args = p.parse_args()
     set_thesis_style()
-    raw = read_tsv(args.input)
+    if args.top_n < 1:
+        p.error("--top-n must be positive")
+    rows, fields = read_results(args.input)
+    raw = pd.DataFrame(sv_gene_rows(rows), columns=[f for f in fields if not f.startswith("GENOMISER_")])
+    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","RANK_GROUP","SV_RANK"])
     frame = raw.loc[known(series(raw, "GENE"))].copy()
-    frame = frame.drop_duplicates(["SV_ID", "GENE"])
     out = Path(args.out_dir)
     def prefix(folder, name):
         return out / folder / (args.sample + "_" + name)
@@ -131,8 +137,7 @@ def main():
     save_figure(fig, prefix2, dpi=300)
     plt.close(fig)
     # Large/complex events remain visible even when intergenic.
-    large = raw.loc[abs_svlen(raw).ge(100000) | raw["SVTYPE"].isin(["INV", "BND", "TRA"])].copy()
-    large = large.drop_duplicates("SV_ID")
+    large = events.loc[abs_svlen(events).ge(100000) | events["SVTYPE"].isin(["INV", "BND", "TRA"])].copy()
     save_table_plot(counts(large, "RANK_GROUP", "SVTYPE"), prefix("03_sv_landscape/very_large_sv", "large_complex_candidates"),
                     "Large and breakpoint-defined master SVs", "Unique SV IDs")
 

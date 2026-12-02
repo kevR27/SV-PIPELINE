@@ -127,7 +127,8 @@ ARCHIVED_PLOT_INPUTS = (
     list(ARCHIVED_PLOT_CONTEXT.values())
     + list(ARCHIVED_PLOT_REPEATS.values())
 )
-ARCHIVED_PLOT_SCRIPTS = sorted(str(p) for p in Path(PLOTS).glob("*.py"))
+from results_plot_dependencies import results_plot_scripts
+ARCHIVED_PLOT_SCRIPTS = results_plot_scripts(PLOTS)
 
 
 rule archived_thesis_plots_sample:
@@ -139,6 +140,7 @@ rule archived_thesis_plots_sample:
         context=ARCHIVED_PLOT_INPUTS,
         runner=PLOTS + "/run_thesis_plots.py",
         scripts=ARCHIVED_PLOT_SCRIPTS,
+        plot_dependencies=SCRIPTS + "/results_plot_dependencies.py",
     output:
         manifest=PATH + "{sample}/plots_reanalysis/plot_run_manifest.tsv",
         done=touch(PATH + "{sample}/plots_reanalysis/.thesis_plots.done")

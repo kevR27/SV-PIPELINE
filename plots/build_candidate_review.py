@@ -31,7 +31,7 @@ def write_review(events, sample, out, candidate_path, evidence_path, platform="l
         record.update({
             "SAMPLE": sample, "SV_ID": row["SV_ID"], "GENE": row["GENE"], "PANEL_STATUS": row["_panel_group"],
             "STRUCTURAL_CHANGE": f"{text(row, ['SVTYPE'])} {text(row, ['CHROM'])}:{text(row, ['START', 'POS'])}-{text(row, ['END'])}; {text(row, ['SV_GENE_EFFECT', 'SV_GENE_RELATIONSHIP'])}",
-            "GENE_RELEVANCE_CONTEXT": text(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"]) + "; " + text(row, ["FINAL_PHENOTYPE_RANKING_SCOPE", "GENE_RELEVANCE_PHENOTYPE_SCOPE", "PHENOTYPE_SCORE_SCOPE"]),
+            "GENE_RELEVANCE_CONTEXT": ("Native HPO: " + text(row, ["EXOMISER_HPO_SCORE"]) + "; " + text(row, ["EXOMISER_HPO_STATUS"]) if "EXOMISER_HPO_STATUS" in row else text(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"]) + "; " + text(row, ["FINAL_PHENOTYPE_RANKING_SCOPE", "GENE_RELEVANCE_PHENOTYPE_SCOPE", "PHENOTYPE_SCORE_SCOPE"])),
             "REPORTED_CONTEXT": "; ".join(context), "SUPPORTING_OBSERVATIONS": "; ".join(support), "REVIEW_FLAGS": "; ".join(flags), "WHAT_REMAINS_UNKNOWN": "; ".join(unknown),
             "SOURCE_CANDIDATE_TABLE": str(Path(candidate_path).resolve()), "SOURCE_EVIDENCE_TABLE": str(Path(evidence_path).resolve()) if evidence_path else "",
         })
