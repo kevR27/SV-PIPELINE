@@ -24,7 +24,7 @@ draw <- function() {
   if (mode == "population") {
     effect <- unknown(field(dt, "SV_GENE_RELATIONSHIP"))
     af <- suppressWarnings(as.numeric(field(dt, "POPULATION_AF")))
-    af_group <- ifelse(is.na(af), "Unknown", ifelse(af > .01, ">1%", ifelse(af == 0, "AF=0", "0–1%")))
+    af_group <- ifelse(is.na(af) | af < 0 | af > 1, "Unknown", ifelse(af > .01, ">1%", ifelse(af == 0, "AF=0", "0–1%")))
     counts <- table(effect, af_group)
     par(mar=c(13, 5, 3, 1))
     barplot(t(counts), las=2, legend.text=TRUE, col=c("#80B1D3", "#FDB462", "#B3DE69", "#BDBDBD"),
@@ -44,7 +44,7 @@ draw <- function() {
     par(mar=c(8, 16, 3, 1))
     image(seq_along(cols), seq_len(nrow(selected)), t(matrix[nrow(matrix):1,,drop=FALSE]),
           col=c("#D1D5DB", "#377EB8"), breaks=c(-.5,.5,1.5), axes=FALSE,
-          xlab="", ylab="", main="Independent evidence checks (reported / unavailable)")
+          xlab="", ylab="", main="Independent review flags (flag reported / no flag recorded)")
     axis(1, at=seq_along(cols), labels=cols, las=2, cex.axis=.7)
     axis(2, at=seq_len(nrow(selected)), labels=rev(label), las=2, cex.axis=.55)
   } else stop("Unknown plot mode")

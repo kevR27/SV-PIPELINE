@@ -41,16 +41,22 @@ def event_rows(rows):
               "FILTER", "QUAL", "POPULATION_AF", "AF_STATUS", "CALLER_COUNT",
               "SV_SIZE_BP")
     events = {}
+    conflicts = set()
     for row in sv_gene_rows(rows):
         ident = row["SV_ID"]
         event = {field: row.get(field, ".") for field in fields}
         if ident in events:
             for field in fields:
                 old, new = events[ident][field], event[field]
+                if (ident, field) in conflicts:
+                    continue
                 if old in MISSING:
                     events[ident][field] = new
                 elif new not in MISSING and old != new:
-                    raise ValueError(f"Conflicting event-level field {field} for {ident}")
+                    if field in {"SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","REF","ALT","RANK_GROUP","SV_RANK","ACMG_CLASS"}:
+                        raise ValueError(f"Conflicting event-level field {field} for {ident}")
+                    events[ident][field] = "."
+                    conflicts.add((ident, field))
         else:
             events[ident] = event
     return list(events.values())

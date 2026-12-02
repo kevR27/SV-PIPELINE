@@ -113,7 +113,7 @@ rule sv_gene_effects:
 
 rule build_results:
     input:
-        rank=rules.sv_review_validation.output.tsv,
+        rank=rules.rank_sv_events.output.tsv,
         evidence=results_evidence,
         gene_effects=rules.sv_gene_effects.output.tsv,
         depth=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",

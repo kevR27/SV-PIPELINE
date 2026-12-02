@@ -107,7 +107,7 @@ def main():
     selected["RELATIONSHIP"] = effects
     save_table_plot(counts(selected, "GENE", "RELATIONSHIP"), prefix("11_sv_gene_associations", "sv_gene_associations"),
                     "SV–gene geometry: direct, proximal and interval context", "Distinct SV–gene associations")
-    # Keep each check independently; a missing check is not a negative result.
+    # Count reported flags only; no flag is not proof of normal evidence.
     summaries = {}
     for name in CHECKS:
         values = series(selected, name)
@@ -125,8 +125,8 @@ def main():
         im = ax.imshow(summary.to_numpy(dtype=float), aspect="auto", interpolation="nearest", cmap="Blues")
         ax.set_xticks(range(len(CHECKS)), CHECKS, rotation=25, ha="right", fontsize=8)
         ax.set_yticks(range(len(summary)), summary.index, fontsize=8)
-        fig.colorbar(im, ax=ax, label="Associations with a reported check")
-    ax.set_title("Evidence-check availability, not pathogenicity")
+        fig.colorbar(im, ax=ax, label="Associations with a review flag")
+    ax.set_title("Evidence review flags, not pathogenicity")
     fig.tight_layout()
     save_figure(fig, prefix2, dpi=300)
     plt.close(fig)

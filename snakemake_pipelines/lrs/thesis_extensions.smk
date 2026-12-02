@@ -338,7 +338,8 @@ rule r_candidate_evidence_heatmap:
         png=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.png",
         svg=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.svg"
     params:
-        top_n=R_TOP_CANDIDATES
+        top_n=R_TOP_CANDIDATES,
+        mode="checks"
     conda:
         CONDAENV + "r_plot.yaml"
     script:
@@ -432,84 +433,8 @@ rule cohort_sv_recurrence:
         """
 
 
-FINAL_THESIS_OUTPUTS = [
-    rules.build_hon_hpo_reference.output.tsv,
-    *expand(
-        PATH + "{sample}/plots/.thesis_plots.done",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv",
-        sample=SNV_SV_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_population_gene_effect.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/gene_discovery/final/{sample}_population_gene_summary.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *((
-        [PATH + "cohort_analysis/sv_recurrence.tsv",
-         PATH + "cohort_analysis/sv_recurrence_members.tsv"]
-    ) if COHORT_ANALYSIS_ENABLED else []),
-    *expand(
-        PATH + "{sample}/qc/{sample}.dorado_qc.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-    *expand(
-        PATH + "{sample}/qc/{sample}.n50.tsv",
-        sample=POSTPROCESS_SAMPLES,
-    ),
-]
-
-
 rule final_thesis_analysis:
     input:
-        FINAL_THESIS_OUTPUTS,
+        rules.all_thesis_plots.input,
+        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
         GENOMISER_TARGETS

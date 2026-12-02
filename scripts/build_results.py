@@ -327,6 +327,12 @@ def main():
         raise ValueError("Unexpected Genomiser variant table columns")
     svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
     add_mt_genes(svs, args.gene_bed, args.panel)
+    from build_integrated_sv_gene_tsv import read_panel
+    panel = read_panel(args.panel)
+    for row in svs:
+        gene = row["GENE"]
+        row["PANEL_STATUS"] = ("UNRESOLVED" if gene == "." else
+                               "PANEL_GENE" if gene in panel else "NONPANEL_GENE")
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)

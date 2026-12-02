@@ -90,17 +90,6 @@ def main():
     if not phenotypes:
         phenotypes = product("_human_gene_phenotypes_not_supplied.tsv")
         Path(phenotypes).write_text("gene_symbol\thpo_id\toptic_neuropathy_anchor\n")
-    hpo_seeds = a.hpo_seeds
-    if not hpo_seeds:
-        hpo_seeds = product("_hpo_seeds_not_supplied.tsv")
-        Path(hpo_seeds).write_text("hpo_id\thpo_label\thon_seed_role\n")
-    monarch_edges = a.monarch_edges
-    if not monarch_edges:
-        monarch_edges = product("_monarch_edges_not_supplied.tsv")
-        Path(monarch_edges).write_text("subject\tobject\tpredicate\tcategory\n")
-    run("rank_sv_gene_candidates.py", "--annotsv", a.annotsv, "--genes", product("_sv_genes.txt"),
-        "--phenotypes", phenotypes, "--panel", a.panel, "--hpo-seeds", hpo_seeds,
-        "--edges", monarch_edges, *(["--allow-empty-hpo-seeds"] if not a.hpo_seeds else []), "--output", product("_ranked_candidates.tsv"))
     run("summarize_sv_caller_support.py", "--vcf", a.vcf, "--caller-order", a.caller_order,
         "--output", product("_caller_support_summary.tsv"))
     caller_args = []
@@ -120,7 +109,7 @@ def main():
         "--annotsv-audit", product("_annotation_availability.json"),
         *(["--annotsv-unannotated", a.unannotated] if a.unannotated else []),
         *(["--needlr", a.needlr] if a.needlr else []),
-        "--ranking", product("_ranked_candidates.tsv"), "--panel", a.panel,
+        "--panel", a.panel,
         "--caller-summary", product("_caller_support_summary.tsv"), *caller_args,
         "--output", product("_integrated_SV_gene_analysis.tsv"))
     run("assess_sv_alleles.py", "--integrated", product("_integrated_SV_gene_analysis.tsv"),
@@ -132,8 +121,7 @@ def main():
                      "GENES", "PANEL_STATUS", "SV_SIZE_SCOPE", "ANNOTSV_RECORD_STATUS", "ANNOTSV_UNANNOTATED_REASON",
                      "ANNOTSV_GENE_MAPPING_STATUS", "ANNOTSV_INVALID_GENE_LABELS", "CALLERS", "CALLER_COUNT",
                      "CALLER_READ_SUPPORT", "NEEDLR_AF", "NEEDLR_STATUS", "NEEDLR_AF_SOURCE_FIELD",
-                     "PHENOTYPE_SCORE", "INTEGRATED_DISCOVERY_SCORE", "GENE_DISEASE_EVIDENCE_SCORE",
-                     "CANDIDATE_CLASS", "OMIM", "OMIM_INHERITANCE", "GENCC_DISEASE", "GENCC_MOI",
+                     "OMIM", "OMIM_INHERITANCE", "GENCC_DISEASE", "GENCC_MOI",
                      "CLINGEN_HI", "CLINGEN_TS", "ACMG_CNV_CLASS", "ACMG_CNV_SCORE",
                      "SV_PATHOGENIC_DB_SOURCE", "SV_PATHOGENIC_DB_STATUS", "SV_BENIGN_DB_SOURCE", "SV_BENIGN_DB_STATUS",
                      "ALLELE_FUNCTIONAL_CONTEXT", "ALLELE_GENOTYPE", "ALLELE_DISRUPTION_STATUS",

@@ -244,6 +244,7 @@ rule all:
     input:
         expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
         GENOMISER_TARGETS,
+        GENOMISER_BENCHMARK_TARGETS,
 
 
 ############################################################
@@ -739,7 +740,5 @@ include: "thesis_extensions.smk"
 
 
 # Optional independently solved-sample benchmark; Genomiser itself is required here.
-GENOMISER_CUSTOM_GENE = PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv"
-GENOMISER_CUSTOM_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv"
 include: "../common/benchmark_genomiser.smk"
 

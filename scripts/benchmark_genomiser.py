@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Evaluate custom SV-gene prioritisation against Genomiser using solved cases.
-
-The custom final TSV is organised by panel status. Reconstruct a genome-wide
-gene order from its documented final sorting keys, ignoring panel status.
-Never treat a Genomiser gene/MOI rank as a separate structural-variant rank.
-"""
+"""Compare native SV review order and Genomiser models against confirmed truth."""
 import argparse
 import csv
 import json
+from results_views import read_results, sv_gene_rows, GROUPS
 from pathlib import Path
 
 TOP_K = (1, 5, 10, 20, 50)
-TIER_PRIORITY = {"HIGH": 3, "MODERATE": 2, "SUPPORTING": 1, "LIMITED": 0}
 
 
 def read_tsv(path):
@@ -55,29 +50,6 @@ def sequential_gene_ranks(data, column):
         if symbol and symbol not in positions:
             positions[symbol] = len(positions) + 1
     return positions
-
-
-def custom_global_gene_ranks(data, fields):
-    """Reconstruct the final tier/event-based order without panel grouping."""
-    if not data:
-        return {}
-    required = {"GENE", "FINAL_GENE_RELEVANCE_TIER",
-                "BEST_EVENT_FINAL_RANK_GLOBAL", "FINAL_GENE_RELEVANCE_DISPLAY_SCORE"}
-    missing = required - fields
-    if missing:
-        raise ValueError("Custom ranked genes need global comparison fields: "
-                         + ", ".join(sorted(missing)))
-
-    def order(row):
-        tier = TIER_PRIORITY.get(get(row, "FINAL_GENE_RELEVANCE_TIER").upper(), 0)
-        best_event = rank_number(row, "BEST_EVENT_FINAL_RANK_GLOBAL") or 10**12
-        try:
-            score = float(get(row, "FINAL_GENE_RELEVANCE_DISPLAY_SCORE"))
-        except ValueError:
-            score = 0.0
-        return (-tier, best_event, -score, gene(get(row, "GENE")))
-
-    return sequential_gene_ranks(sorted(data, key=order), "GENE")
 
 
 def genomiser_global_gene_ranks(data, fields):
@@ -127,166 +99,121 @@ def sv_matches(row, truth, method, tolerance):
     return requested_type == "INS" or abs(end - reference_end) <= tolerance
 
 
-def output_table(path, data):
-    columns = [
-        "sample_id", "gene", "variant_class", "truth_status",
-        "custom_gene_rank_global_reconstructed", "genomiser_gene_rank",
-        "custom_sv_reported", "genomiser_sv_reported",
-        "custom_sv_event_rank", "sv_matching_status"
-    ]
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns,
-                                delimiter="\t", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(data)
+def matched_event(hits):
+    """Report exact event identity or an explicitly ambiguous coordinate match."""
+    by_id = {}
+    for row in hits:
+        by_id[row["SV_ID"]] = row
+    if len(by_id) != 1:
+        return None, "AMBIGUOUS_SV_MATCH" if by_id else "NO_SV_MATCH"
+    return next(iter(by_id.values())), "UNIQUE_SV_MATCH_REVIEW_ALLELE"
 
 
-def fraction(data, predicate):
-    return sum(predicate(row) for row in data) / len(data) if data else None
+def compare(rows, truth, genomiser_genes, genomiser_variants, tolerance=500):
+    """No global SV rank or custom gene rank; keep native model rank separate."""
+    svs = sv_gene_rows(rows)
+    details = []
+    for confirmed in truth:
+        symbol = gene(get(confirmed, "gene"))
+        kind = get(confirmed, "variant_class").upper() or "GENE_ONLY"
+        if not symbol:
+            raise ValueError("Confirmed truth entries must specify a gene")
+        model_ranks = [rank_number(row, "#RANK") for row in genomiser_genes
+                       if gene(get(row, "GENE_SYMBOL")) == symbol]
+        native_rank = min((n for n in model_ranks if n is not None), default=None)
+        result = dict(sample_id=confirmed["sample_id"], gene=symbol, variant_class=kind,
+                      truth_status="CONFIRMED", sv_id=".", rank_group=".", sv_rank=".",
+                      genomiser_gene_model_rank=native_rank if native_rank is not None else ".",
+                      genomiser_matching_model_rank=".", genomiser_sv_reported="NOT_EVALUATED",
+                      sv_matching_status="NOT_COMPARABLE", truth_sv_type=get(confirmed,"svtype") or ".")
+        if kind == "SV":
+            exact_id = get(confirmed, "sv_id", "SV_ID")
+            coords = all(get(confirmed, name) for name in ("chrom", "pos", "end", "svtype"))
+            supported = get(confirmed,"svtype").upper() in {"DEL","DUP","INV","INS"}
+            if exact_id:
+                hits = [row for row in svs if row["SV_ID"] == exact_id and gene(row["GENE"]) == symbol]
+                if coords and supported:
+                    hits = [row for row in hits if sv_matches(row, confirmed, "custom", tolerance)]
+            elif coords and supported:
+                hits = [row for row in svs if sv_matches(row, confirmed, "custom", tolerance)]
+            else:
+                result["sv_matching_status"] = "SV_TRUTH_NOT_EVALUABLE"
+                details.append(result)
+                continue
+            match, status = matched_event(hits)
+            result["sv_matching_status"] = status
+            if match:
+                result.update(sv_id=match["SV_ID"], rank_group=match["RANK_GROUP"],
+                              sv_rank=int(match["SV_RANK"]),
+                              sv_matching_status="EXACT_MASTER_ID" if exact_id else status)
+            if coords and supported:
+                reported = [row for row in genomiser_variants if sv_matches(row, confirmed, "genomiser", tolerance)]
+                result["genomiser_sv_reported"] = "YES" if reported else "NO"
+                ranks = [rank_number(row, "#RANK") for row in reported]
+                result["genomiser_matching_model_rank"] = min((n for n in ranks if n is not None), default=".")
+        elif kind == "GENE_ONLY":
+            result["sv_matching_status"] = "GENE_ONLY_NOT_AN_SV_TRUTH"
+        details.append(result)
+    return details
 
 
-def top_k(data, rank_column, require_sv=None):
-    return {
-        str(k): fraction(data, lambda row: (
-            isinstance(row[rank_column], int)
-            and row[rank_column] <= k
-            and (require_sv is None or row[require_sv] == "YES")
-        ))
-        for k in TOP_K
-    }
+def summary(details):
+    comparable = [row for row in details if row["variant_class"] == "SV"
+                  and row["sv_matching_status"] != "SV_TRUTH_NOT_EVALUABLE"]
+    found = [row for row in comparable if isinstance(row["sv_rank"], int)]
+    groups = {}
+    for group in GROUPS:
+        matched = [row for row in found if row["rank_group"] == group]
+        groups[group] = {"matched_truth_count": len(matched),
+                         "within_group_dense_rank_at_most_k": {str(k):
+                             sum(row["sv_rank"] <= k for row in matched) / len(matched) if matched else None
+                             for k in TOP_K}}
+    evaluated_models = [r for r in comparable if r["genomiser_sv_reported"] in {"YES", "NO"}]
+    return {"confirmed_truth_count": len(details), "comparable_sv_truth_count": len(comparable),
+            "uniquely_matched_sv_count": len(found),
+            "ambiguous_sv_matches": sum(r["sv_matching_status"] == "AMBIGUOUS_SV_MATCH" for r in comparable),
+            "sv_recovery_fraction": len(found)/len(comparable) if comparable else None,
+            "rank_groups": groups,
+            "genomiser_reported_sv_fraction": sum(r["genomiser_sv_reported"] == "YES" for r in evaluated_models)/len(evaluated_models) if evaluated_models else None,
+            "genomiser_model_rank_at_most_k": {str(k):
+                sum(isinstance(r["genomiser_matching_model_rank"],int) and r["genomiser_matching_model_rank"] <= k
+                    for r in evaluated_models)/len(evaluated_models) if evaluated_models else None for k in TOP_K},
+            "limitations": "Dense SV rank within separate groups; group-specific statistics are conditional on unique matches. Genomiser ranks gene/MOI models, not SV events. Coordinate matches are provisional; absence from Genomiser can reflect filtering. No causal inference or global gene rank."}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
     parser.add_argument("--truth", required=True)
-    parser.add_argument("--custom-genes", required=True)
-    parser.add_argument("--custom-sv", required=True)
+    parser.add_argument("--results", required=True)
     parser.add_argument("--genomiser-genes", required=True)
     parser.add_argument("--genomiser-variants", required=True)
     parser.add_argument("--detail-output", required=True)
     parser.add_argument("--summary-output", required=True)
     parser.add_argument("--sv-tolerance", type=int, default=500)
     args = parser.parse_args()
-
-    truth, _ = read_tsv(args.truth)
-    truth = [
-        row for row in truth if get(row, "sample_id") == args.sample
-        and get(row, "truth_status").upper() == "CONFIRMED"
-    ]
+    if args.sv_tolerance < 0:
+        parser.error("SV tolerance must be nonnegative")
+    truth, fields = read_tsv(args.truth)
+    if not {"sample_id","gene","truth_status"}.issubset(fields):
+        raise ValueError("Truth requires sample_id, gene, truth_status")
+    truth = [row for row in truth if get(row, "sample_id") == args.sample and
+             get(row, "truth_status").upper() == "CONFIRMED"]
     if not truth:
         raise ValueError("No independently confirmed truth entries for " + args.sample)
-    if any(not get(row, "gene") for row in truth):
-        raise ValueError("Truth entries must include the confirmed gene")
-
-    custom_genes, custom_fields = read_tsv(args.custom_genes)
-    custom_svs, custom_sv_fields = read_tsv(args.custom_sv)
-    genomiser_genes, genomiser_fields = read_tsv(args.genomiser_genes)
-    genomiser_variants, genomiser_variant_fields = read_tsv(args.genomiser_variants)
-    if not {"GENE", "CHROM", "START", "END", "SVTYPE"}.issubset(custom_sv_fields):
-        raise ValueError("Custom SV results need GENE, CHROM, START, END and SVTYPE")
-    if not {"GENE_SYMBOL", "CONTIG", "START", "END", "ALT"}.issubset(genomiser_variant_fields):
-        raise ValueError("Genomiser variants.tsv is missing required SV comparison columns")
-
-    custom_ranks = custom_global_gene_ranks(custom_genes, custom_fields)
-    genomiser_ranks = genomiser_global_gene_ranks(genomiser_genes, genomiser_fields)
-    details = []
-
-    for confirmed in truth:
-        symbol = gene(get(confirmed, "gene"))
-        variant_class = get(confirmed, "variant_class").upper() or "GENE_ONLY"
-        custom_present = "NOT_EVALUATED"
-        genomiser_present = "NOT_EVALUATED"
-        event_rank = None
-        status = "GENE_LEVEL_ONLY"
-
-        if variant_class == "SV":
-            required = ("chrom", "pos", "end", "svtype")
-            if not all(get(confirmed, field) for field in required):
-                status = "SV_TRUTH_COORDINATES_MISSING"
-            elif get(confirmed, "svtype").upper() not in {"DEL", "DUP", "INV", "INS"}:
-                status = "SV_TYPE_UNSUPPORTED"
-            else:
-                custom_hits = [
-                    row for row in custom_svs
-                    if sv_matches(row, confirmed, "custom", args.sv_tolerance)
-                ]
-                genomiser_hits = [
-                    row for row in genomiser_variants
-                    if sv_matches(row, confirmed, "genomiser", args.sv_tolerance)
-                ]
-                custom_present = "YES" if custom_hits else "NO"
-                genomiser_present = "YES" if genomiser_hits else "NO"
-                event_positions = [
-                    rank_number(row, "FINAL_EVENT_RANK_GLOBAL", "EVENT_RANK_GLOBAL")
-                    for row in custom_hits
-                ]
-                event_rank = min((n for n in event_positions if n is not None),
-                                 default=None)
-                status = "SYMBOLIC_SV_COORDINATE_MATCH"
-        elif variant_class != "GENE_ONLY":
-            status = "CUSTOM_PIPELINE_VARIANT_CLASS_NOT_COMPARABLE"
-
-        details.append({
-            "sample_id": args.sample,
-            "gene": symbol,
-            "variant_class": variant_class,
-            "truth_status": "CONFIRMED",
-            "custom_gene_rank_global_reconstructed": custom_ranks.get(symbol) or "NOT_RANKED",
-            "genomiser_gene_rank": genomiser_ranks.get(symbol) or "NOT_RANKED",
-            "custom_sv_reported": custom_present,
-            "genomiser_sv_reported": genomiser_present,
-            "custom_sv_event_rank": event_rank or "NOT_RANKED",
-            "sv_matching_status": status
-        })
-
-    output_table(args.detail_output, details)
-
-    # Gene-level recovery is meaningful for all independently confirmed
-    # gene diagnoses, but a custom SV-only ranking has a different candidate
-    # universe from Genomiser. Analyse solved SVs separately as primary cohort.
-    comparable_svs = [
-        row for row in details
-        if row["sv_matching_status"] == "SYMBOLIC_SV_COORDINATE_MATCH"
-    ]
-    results = {
-        "sample_id": args.sample,
-        "ground_truth_records": len(details),
-        "gene_rank_note": (
-            "Custom rank reconstructed without PANEL_STATUS using tier, "
-            "best event global rank, phenotype score and gene symbol"
-        ),
-        "all_confirmed_gene_top_k": {
-            "denominator": len(details),
-            "custom": top_k(details, "custom_gene_rank_global_reconstructed"),
-            "genomiser": top_k(details, "genomiser_gene_rank")
-        },
-        "solved_sv_top_k": {
-            "denominator": len(comparable_svs),
-            "custom": top_k(comparable_svs, "custom_gene_rank_global_reconstructed"),
-            "genomiser": top_k(comparable_svs, "genomiser_gene_rank")
-        },
-        "solved_sv_allele_reported_within_top_k_gene": {
-            "denominator": len(comparable_svs),
-            "custom": top_k(comparable_svs, "custom_gene_rank_global_reconstructed",
-                            "custom_sv_reported"),
-            "genomiser": top_k(comparable_svs, "genomiser_gene_rank",
-                               "genomiser_sv_reported")
-        },
-        "sv_tolerance_bp": args.sv_tolerance,
-        "limitations": (
-            "Genomiser ranks gene/MOI models; its #RANK must not be used as an "
-            "independent allele rank. Structural variants require manual match "
-            "review (especially complex BND and variable breakpoint precision). "
-            "Absent Genomiser variants can be filtered rather than uncalled. "
-            "Custom ranking prioritises SV-affected genes, not all SNV-only genes."
-        )
-    }
+    rows, _ = read_results(args.results)
+    genes, gf = read_tsv(args.genomiser_genes)
+    variants, vf = read_tsv(args.genomiser_variants)
+    if not {"GENE_SYMBOL", "#RANK"}.issubset(gf) or not {"GENE_SYMBOL", "#RANK", "CONTIG", "START", "END", "ALT"}.issubset(vf):
+        raise ValueError("Unexpected Genomiser report schema")
+    details = compare(rows, truth, genes, variants, args.sv_tolerance)
+    Path(args.detail_output).parent.mkdir(parents=True, exist_ok=True)
+    with open(args.detail_output, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(details[0]), delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(details)
     Path(args.summary_output).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.summary_output).write_text(
-        json.dumps(results, indent=2) + "\n", encoding="utf-8"
-    )
+    Path(args.summary_output).write_text(json.dumps(summary(details), indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

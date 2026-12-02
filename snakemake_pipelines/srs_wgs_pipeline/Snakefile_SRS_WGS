@@ -343,6 +343,7 @@ rule all:
             expand(PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_with_supporting_evidence.tsv", sample=SAMPLES),
             GENOMISER_TARGETS,
+            GENOMISER_BENCHMARK_TARGETS,
             SV_BENCHMARK_TARGETS,
         ],
         other_variant_classes=[
@@ -1466,7 +1467,5 @@ include: "../common/patient_profiles.smk"
 include: "../common/annotsv_phenotype.smk"
 include: "../common/genomiser.smk"
 include: "srs_interpretation.smk"
-GENOMISER_CUSTOM_GENE = PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv"
-GENOMISER_CUSTOM_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv"
 include: "../common/benchmark_genomiser.smk"
 
