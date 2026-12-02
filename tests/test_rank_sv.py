@@ -64,6 +64,23 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(rows["missing"]["GENE"], ".")
         self.assertEqual(rows["missing"]["ANNOTSV_MATCH"], "NO_MATCH")
 
+    def test_proximity_does_not_override_intact_inversion_span(self):
+        raw = [annotation("span","split","A","0.9",kind="INV",tx_start=120,tx_end=180)]
+        row = rank_events([sv("span","INV")],raw,10000)[0]
+        self.assertEqual(row["SV_GENE_RELATIONSHIP"],"INVERSION_SPANS_INTACT_GENE")
+
+    def test_cross_chromosome_breakend_is_not_an_interval(self):
+        import json
+        from sv_gene_relationship import classify_gene_relationship
+        row = dict(sv("b","BND"),CHR2="chr2",POS2="1000000",
+                   gene_rows=json.dumps([annotation("b","split","A",tx_start=100000,tx_end=101000)]))
+        rel, _ = classify_gene_relationship(row,"A","gene_rows",10000)
+        self.assertEqual(rel,"BREAKPOINT_RELATIONSHIP_UNRESOLVED")
+        row["CHR2"] = "."
+        row["POS2"] = "100500"
+        rel, _ = classify_gene_relationship(row,"A","gene_rows",10000)
+        self.assertEqual(rel,"BREAKPOINT_RELATIONSHIP_UNRESOLVED")
+
     def test_zero_is_valid_and_missing_does_not_inherit_full_score(self):
         raw = [
             annotation("a", "full", "OPA1;B", "0.9", "3"),

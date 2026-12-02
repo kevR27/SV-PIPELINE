@@ -109,13 +109,19 @@ class ResultsIntegration(unittest.TestCase):
             write(truth,[{"sample_id":"SYNTHETIC","gene":"A","truth_status":"CONFIRMED",
                           "variant_class":"SV","sv_id":"del","chrom":"chr1","pos":"100","end":"200","svtype":"DEL"}])
             snake=root/"Snakefile"
+            # Run the production rule's actual command and dependencies with the
+            # test runner's Python environment. Snakemake 8 may query conda even
+            # with deployment disabled, so omit only the conda declaration.
+            production_rule = (ROOT/"snakemake_pipelines/common/benchmark_genomiser.smk").read_text()
+            smoke_rule = root/"benchmark_genomiser.smk"
+            smoke_rule.write_text(production_rule.replace('        conda:\n            CONDAENV + "genomiser.yaml"\n', ''))
             snake.write_text("\n".join([
                 "PATH = "+repr(str(root)+"/"),
                 "SCRIPTS = "+repr(str(ROOT/"scripts")),
                 "CONDAENV = "+repr(str(ROOT/"envs")+"/"),
                 "GENOMISER_ENABLED = True",
                 "config['genomiser_benchmark_truth_tsv'] = "+repr(str(truth)),
-                "include: "+repr(str(ROOT/"snakemake_pipelines/common/benchmark_genomiser.smk"))])+"\n")
+                "include: "+repr(str(smoke_rule))])+"\n")
             target=root/"SYNTHETIC/benchmark/SYNTHETIC.genomiser_vs_custom.json"
             proc=subprocess.run(["snakemake","-s",str(snake),"--cores","1",str(target)],
                                 cwd=root,text=True,capture_output=True)
