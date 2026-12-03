@@ -116,6 +116,29 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(rows[2]["GENOMISER_INPUT_GT"],"./.")
         self.assertNotIn("ALLELE_GENOTYPE",rows[0])
 
+    def test_selected_hypothesis_is_not_duplicated_but_alternatives_are_preserved(self):
+        import csv
+        import tempfile
+        from build_results import add_source
+        selected = dict(SOURCE="SV",SV_ID="v",GENE="A",ALLELE_ASSESSMENT_VERSION="V2",
+                        ALLELE_DISEASE_ID="D:1",ALLELE_DISEASE_MOI="AD",
+                        ALLELE_DISEASE_MECHANISM="LOF",ALLELE_EFFECT="POSSIBLE_LOF")
+        original = {key:val for key,val in selected.items() if key != "SOURCE"}
+        alternative = dict(original, ALLELE_DISEASE_ID="D:2", ALLELE_DISEASE_MOI="AR")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"hypotheses.tsv"
+            with path.open("w") as handle:
+                writer=csv.DictWriter(handle,list(original),delimiter="\t")
+                writer.writeheader()
+                writer.writerows([original,alternative])
+            rows=[selected]
+            add_source(rows,"SV_DISEASE",str(path))
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[1]["SOURCE"],"SV_DISEASE")
+            self.assertEqual(rows[1]["ALLELE_DISEASE_ID"],"D:2")
+            self.assertEqual(rows[1]["ALLELE_EFFECT"],"POSSIBLE_LOF")
+            self.assertNotIn("SV_RANK",rows[1])
+
     def test_unknown_sv_id_fails(self):
         with self.assertRaises(ValueError):
             merge_sv([{"SV_ID": "s1", "GENE": "A"}],

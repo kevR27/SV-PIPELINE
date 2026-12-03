@@ -655,7 +655,7 @@ def main():
             all_hypotheses.append({**base_row, **assessment})
         # No evidence is combined across different diseases. Ties are deterministic.
         best = min(assessments, key=hypothesis_key)
-        enriched.append({**base_row, **best, "ALLELE_DISEASE_HYPOTHESIS_COUNT": len(assessments)})
+        enriched.append({**base_row, **best, "ALLELE_DISEASE_HYPOTHESIS_COUNT": len(by_gene.get(gene, []))})
     all_hypotheses.sort(key=lambda r: (r["SV_ID"], r["GENES"], hypothesis_key(r)))
     original_columns = output_base_columns
     # Stable schema also for an empty master callset.

@@ -14,6 +14,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from build_integrated_sv_gene_tsv import parse_info, normalize_svtype
+from sv_evidence_common import breakend, number
+
 MISSING = {"", ".", "NA", "N/A", "NONE", "NULL", "NAN"}
 EXACT_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
 
@@ -56,24 +59,57 @@ def consensus(row):
     return gt, "PROVISIONAL_CALLER_GT"
 
 
+def event_identity(row):
+    """Check that saved genotype evidence belongs to the same master event."""
+    def chrom(value):
+        contig = str(value).removeprefix("chr").upper()
+        return "MT" if contig in {"M", "MT"} else contig
+    kind = normalize_svtype(row.get("SVTYPE", "."))
+    contig, start = chrom(row.get("CHROM", ".")), number(row.get("START"))
+    if contig in MISSING or start is None or start < 1:
+        raise ValueError("Invalid master event coordinate in genotype evidence")
+    if kind == "BND":
+        _, _, partner, partner_pos, _ = breakend(row)
+        return contig, start, kind, chrom(partner), partner_pos
+    end = number(row.get("END")) if kind in {"DEL", "DUP", "INV", "CNV"} else None
+    return contig, start, kind, end
+
+
+def vcf_identity(fields):
+    info = parse_info(fields[7])
+    alt = fields[4]
+    kind = normalize_svtype(info.get("SVTYPE", "."))
+    if kind == ".":
+        if "[" in alt or "]" in alt:
+            kind = "BND"
+        elif alt.startswith("<") and alt.endswith(">"):
+            kind = normalize_svtype(alt[1:-1])
+    return event_identity({"CHROM":fields[0], "START":fields[1], "SVTYPE":kind,
+                           "END":info.get("END","."), "ALT":alt,
+                           "CHR2":info.get("CHR2","."), "POS2":info.get("POS2",".")})
+
+
 def load_genotypes(path):
     # Literal SV alleles and annotation JSON can exceed csv's default limit.
     csv.field_size_limit(sys.maxsize)
     by_id = {}
     with open_text(path) as handle:
         reader = csv.DictReader(handle, delimiter="\t")
-        required = {"SV_ID", "CALLER_EVIDENCE_MATCH", "CALLER_EVIDENCE_JSON"}
+        required = {"SV_ID", "CHROM", "START", "END", "SVTYPE", "CALLER_EVIDENCE_MATCH", "CALLER_EVIDENCE_JSON"}
         if not required.issubset(reader.fieldnames or []):
             raise ValueError("Integrated evidence lacks original caller ID/genotype evidence; rebuild the upstream evidence table")
         for row in reader:
             ident = row["SV_ID"]
             if ident in MISSING:
                 raise ValueError("Integrated evidence has a missing master SV ID")
-            result = consensus(row)
-            if ident in by_id and by_id[ident] != result:
-                by_id[ident] = ("./.", "CONFLICTING_EVENT_EVIDENCE")
-            else:
-                by_id.setdefault(ident, result)
+            identity, result = event_identity(row), consensus(row)
+            if ident in by_id:
+                previous_identity, previous_result = by_id[ident]
+                if previous_identity != identity:
+                    raise ValueError(f"Different event geometry for genotype evidence ID {ident}")
+                if previous_result != result:
+                    result = ("./.", "CONFLICTING_EVENT_EVIDENCE")
+            by_id[ident] = identity, result
     return by_id
 
 
@@ -111,7 +147,11 @@ def project(source, evidence, output, audit, sample):
             if ident in MISSING or ident in seen:
                 raise ValueError("Master VCF requires unique nonmissing IDs")
             seen.add(ident)
-            gt, status = by_id.get(ident, ("./.", "NO_INTEGRATED_EVIDENCE"))
+            if ident not in by_id:
+                raise ValueError(f"Missing integrated genotype evidence for master ID {ident}")
+            identity, (gt, status) = by_id[ident]
+            if identity != vcf_identity(fields):
+                raise ValueError(f"Integrated genotype evidence does not match master coordinates/type: {ident}")
             if "," in fields[4]:
                 gt, status = "./.", "MULTIALLELIC_GT_UNRESOLVED"
             out.write("\t".join(fields[:8] + ["GT", gt]) + "\n")

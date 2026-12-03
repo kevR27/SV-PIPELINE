@@ -7,6 +7,8 @@ rule genomiser_genome:
         sv=GENOMISER_SV_VCF,
         sv_evidence=PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
         projection=SCRIPTS + "/project_sv_genotypes.py",
+        projection_reader=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
+        projection_common=SCRIPTS + "/sv_evidence_common.py",
         packet=rules.prepare_patient_profile.output.packet,
         analysis=config["genomiser_analysis_yaml"],
         jar=config["genomiser_cli_jar"],

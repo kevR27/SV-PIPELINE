@@ -254,6 +254,8 @@ class CommandTests(unittest.TestCase):
             out=allele.rows(d/'out.tsv');hyp=allele.rows(d/'hyp.tsv')
             self.assertEqual([(r['SV_ID'],r['GENES']) for r in out],[('x','A'),('x','B'),('y','.')])
             self.assertEqual(len(hyp),4)
+            self.assertEqual(out[0]['ALLELE_DISEASE_HYPOTHESIS_COUNT'],'2')
+            self.assertEqual(out[1]['ALLELE_DISEASE_HYPOTHESIS_COUNT'],'0')
             self.assertTrue(json.loads((d/'manifest.json').read_text())['input_sha256']['integrated'])
             # Empty inputs still have all output columns.
             table(d/'input.tsv',[],['SV_ID','GENES'])
@@ -291,6 +293,23 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(out[2]['POS2'],'300')
             self.assertEqual(out[2]['SV_DB_CLINVAR_OVERLAP'],'NOT_APPLICABLE')
             self.assertTrue(json.loads(out[0]['ANNOTSV_GENE_ROWS_JSON']))
+
+    def test_integrator_preserves_vep_only_gene_without_borrowed_annotsv_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            (d/"master.vcf").write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                "chr1\t100\tv\tN\t<DEL>\t.\tPASS\tSVTYPE=DEL;END=200;SVLEN=-100\n")
+            table(d/"ann.tsv",[{"SV_ID":"v","Gene_name":"A","Annotation_mode":"split","HI":"3"}])
+            table(d/"vep.tsv",[{"SV_ID":"v","GENE":"B","VEP_CONSEQUENCES":"intron_variant"}])
+            subprocess.run([sys.executable,str(ROOT/"scripts/build_integrated_sv_gene_tsv.py"),
+                "--vcf",str(d/"master.vcf"),"--annotsv",str(d/"ann.tsv"),
+                "--vep-summary",str(d/"vep.tsv"),"--output",str(d/"out.tsv")],check=True,capture_output=True)
+            out={row["GENES"]:row for row in allele.rows(d/"out.tsv")}
+            self.assertEqual(set(out),{"A","B"})
+            self.assertEqual(out["B"]["GENE_ANNOTATION_SOURCE"],"VEP_ONLY")
+            self.assertEqual(out["B"]["CLINGEN_HI"],".")
+            self.assertEqual(out["B"]["VEP_CONSEQUENCES"],"intron_variant")
+            self.assertEqual(out["B"]["ANNOTSV_GENE_STATUS"],"NO_GENE_SPECIFIC_ROW")
 
     def test_methylation_units(self):
         context=importlib.import_module('integrate_candidate_context')

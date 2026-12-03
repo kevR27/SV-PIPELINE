@@ -110,3 +110,7 @@ The results builder matches Genomiser records by master ID, gene, coordinates an
 ## Genomiser genotype provenance
 
 The results include `GENOMISER_INPUT_GT` and `GENOMISER_GT_STATUS`, recording the projected single-patient input genotype separately from clinical allele assessment. Missing and conflicting caller genotypes are not converted to heterozygotes. See [workflow contracts](WORKFLOW.md).
+
+## Reading the integrated table
+
+`SAMPLE_ID`, native event rank and gene annotation source lead the table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no supplied curated disease model. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. No new VCF filters have been imposed.

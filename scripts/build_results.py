@@ -30,7 +30,8 @@ FIRST = [
     "PRIORITY_GENES", "ACMG_CLASS", "ACMG_STATUS",
     "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
     "GENE_ANNOTATION_SOURCE", "SV_GENE_RELATIONSHIP", "GENE_REGION", "VEP_CONSEQUENCES",
-    "ALLELE_GENOTYPE", "ALLELE_EFFECT", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_MOI",
+    "ALLELE_ASSESSMENT_STATUS", "ALLELE_GENOTYPE", "ALLELE_EFFECT", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_MOI",
+    "ALLELE_DISEASE_HYPOTHESIS_COUNT",
     "ALLELE_DISEASE_VALIDITY", "ALLELE_DISEASE_MECHANISM_STATUS", "ALLELE_INHERITANCE_STATUS",
     "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
     "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
@@ -98,8 +99,10 @@ def merge_sv(ranks, evidence):
                 if not equal:
                     raise ValueError("Different variant coordinates or type for " + str(key))
         row.update(new)
-        if not new and value(old, "GENE_ANNOTATION_SOURCE") == "VEP_ONLY":
-            row["ANNOTSV_MATCH"] = "NO_GENE_SPECIFIC_ANNOTATION"
+        if not old and key[1] != ".":
+            row["GENE_ANNOTATION_SOURCE"] = "NATIVE_ANNOTSV_ONLY"
+        row["ALLELE_ASSESSMENT_STATUS"] = ("AVAILABLE" if value(old,"ALLELE_ASSESSMENT_VERSION") != "."
+                                          else "NOT_EVALUATED")
         row["SV_ID"], row["GENE"] = key
         row["SOURCE"] = "SV"
         row["EVIDENCE_MATCH"] = ("BOTH" if old and new else
@@ -298,9 +301,18 @@ def add_genomiser(svs, variants, genes=()):
     return result + other
 
 
+def hypothesis_identity(row):
+    return (*pair(row), value(row, "ALLELE_DISEASE_ID"),
+            value(row, "ALLELE_DISEASE_MOI"), value(row, "ALLELE_DISEASE_MECHANISM"))
+
+
 def add_source(rows, name, path):
     """Keep native supplemental records without inventing a rank or gene."""
+    selected = ({hypothesis_identity(row) for row in rows if row.get("SOURCE") == "SV"
+                 and value(row,"ALLELE_ASSESSMENT_VERSION") != "."} if name == "SV_DISEASE" else set())
     for original in read_tsv(path):
+        if name == "SV_DISEASE" and hypothesis_identity(original) in selected:
+            continue  # This selected hypothesis is already present on its SV–gene row.
         gene = value(original, "GENE")
         if gene == ".":
             gene = value(original, "GENES")
@@ -315,6 +327,7 @@ def add_source(rows, name, path):
             # Their original source table retains full repeated annotation context.
             record.update({key: val for key, val in clean_evidence(original).items()
                            if key.startswith("ALLELE_") or key == "SVTYPE"})
+            record["ALLELE_ASSESSMENT_STATUS"] = "AVAILABLE"
         else:
             record.update({name + "_" + key: val for key, val in clean_evidence(original).items()})
         if value(original, "SV_ID") != ".":

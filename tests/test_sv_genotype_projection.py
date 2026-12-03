@@ -10,7 +10,8 @@ from build_integrated_sv_gene_tsv import read_vcf, load_caller_evidence, caller_
 
 
 def row(ident, gts, method="IDLIST"):
-    return {"SV_ID":ident,"SVTYPE":"DEL","CALLER_EVIDENCE_MATCH":method,
+    return {"SV_ID":ident,"SVTYPE":"DEL","CHROM":"chr1","START":"500" if ident=="b" else "100",
+            "END":"600" if ident=="b" else "200","CALLER_EVIDENCE_MATCH":method,
             "CALLER_EVIDENCE_JSON":json.dumps([{"CALLER_GT":gt,"EVIDENCE_STATUS":"PASS","EVIDENCE_FLAGS":"."} for gt in gts])}
 
 
@@ -47,6 +48,21 @@ class ProjectionTests(unittest.TestCase):
                 self.assertEqual(data[1][-2:],["GT","0/1"])
                 self.assertEqual(data[2][-2:],["GT","./."])
                 self.assertEqual(master.read_bytes(),original)
+
+    def test_same_id_with_wrong_locus_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            evidence=root/"evidence.tsv"
+            wrong=dict(row("a",["0/1"]),START="101")
+            with evidence.open("w") as handle:
+                writer=csv.DictWriter(handle,list(wrong),delimiter="\t")
+                writer.writeheader()
+                writer.writerow(wrong)
+            master=root/"master.vcf"
+            master.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                              "chr1\t100\ta\tN\t<DEL>\t.\tPASS\tSVTYPE=DEL;END=200\n")
+            with self.assertRaisesRegex(ValueError,"does not match master coordinates"):
+                project(master,evidence,root/"out.vcf",root/"audit.tsv","S")
 
     def test_survivor_original_ids_are_linked_by_caller_index(self):
         with tempfile.TemporaryDirectory() as tmp:
