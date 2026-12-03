@@ -39,7 +39,7 @@ FIRST = [
     "GENOMISER_FUNCTIONAL_CLASS", "GENOMISER_SCORE", "GENOMISER_HPO_SCORE",
     "GENOMISER_GENE_VARIANT_SCORE", "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ",
     "GENOMISER_MAX_PATH_SOURCE", "GENOMISER_MAX_PATH", "GENOMISER_MATCH",
-    "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS",
+    "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
     "CALLERS", "CALLER_COUNT", "FILTER", "POPULATION_AF", "AF_STATUS", "AF_SOURCE",
     "MAX_CALLER_READS", "DEPTH_SUPPORT_CLASS", "INVERSION_SUPPORT",
     "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK",
@@ -255,6 +255,7 @@ def add_genomiser(svs, variants, genes=()):
     """
     lookup = {pair(row): row for row in svs}
     matches = defaultdict(list)
+    reported_ids = {value(variant, "VCF_ID") for variant in variants} - {"."}
     models = defaultdict(list)
     for gene_row in genes:
         models[model_key(gene_row)].append(gene_row)
@@ -290,7 +291,20 @@ def add_genomiser(svs, variants, genes=()):
                 **fields,
             })
     result = []
+    matched_ids = {key[0] for key in matches}
     for row in svs:
+        ident = value(row, "SV_ID")
+        if ident in matched_ids:
+            status = "REPORTED_MATCHED_SV"
+        elif ident in reported_ids:
+            status = "REPORTED_ID_CHECK_ALLELE_OR_GENE"
+        elif value(row, "SVTYPE") in {"BND", "TRA"}:
+            status = "BND_ANNOTATION_UNSUPPORTED_15_1"
+        elif value(row, "GENOMISER_INPUT_GT") in {".", "./.", ".|."} and value(row, "GENOMISER_GT_STATUS") != ".":
+            status = "NOT_REPORTED_INPUT_GT_MISSING"
+        else:
+            status = "NOT_REPORTED_REASON_UNRESOLVED"
+        row = {**row, "GENOMISER_EVENT_REPORT_STATUS": status}
         for fields in matches.get(pair(row), [{"GENOMISER_MATCH": "NOT_MATCHED"}]):
             result.append({**row, **fields})
     for key, items in models.items():
@@ -422,6 +436,13 @@ def main():
     print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")
     print("Genomiser row matching:", dict(Counter(value(row,"GENOMISER_MATCH") for row in rows
                                                    if value(row,"GENOMISER_MATCH") != ".")))
+    events = {row["SV_ID"]: (value(row, "SVTYPE"), value(row, "GENOMISER_EVENT_REPORT_STATUS"))
+              for row in rows if row["SOURCE"] == "SV"}
+    coverage = defaultdict(Counter)
+    for kind, status in events.values():
+        coverage[kind][status] += 1
+    for kind, counts in sorted(coverage.items()):
+        print(f"Genomiser master SV coverage {kind}: {dict(counts)}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,37 @@
+# Optional HON sensitivity analysis, Exomiser 15.1.0.
+# Frequencies are percentages, not fractions. Research thresholds, not diagnostic criteria.
+# Keep the baseline run and known-positive controls for comparison.
+# Genome-wide; no blanket intronic, synonymous, or regulatory exclusion.
+analysisMode: PASS_ONLY
+inheritanceModes:
+  AUTOSOMAL_DOMINANT: 0.05
+  AUTOSOMAL_RECESSIVE_HOM_ALT: 0.1
+  AUTOSOMAL_RECESSIVE_COMP_HET: 1.0
+  X_DOMINANT: 0.05
+  X_RECESSIVE_HOM_ALT: 0.1
+  X_RECESSIVE_COMP_HET: 1.0
+  MITOCHONDRIAL: 0.2
+frequencySources:
+  - UK10K
+  - GNOMAD_E_AFR
+  - GNOMAD_E_AMR
+  - GNOMAD_E_EAS
+  - GNOMAD_E_NFE
+  - GNOMAD_E_SAS
+  - GNOMAD_G_AFR
+  - GNOMAD_G_AMR
+  - GNOMAD_G_EAS
+  - GNOMAD_G_NFE
+  - GNOMAD_G_SAS
+pathogenicitySources: [REVEL, MVP, ALPHA_MISSENSE, REMM, SPLICE_AI]
+steps:
+  - hiPhivePrioritiser: {}
+  - priorityScoreFilter: {priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.501}
+  - geneBlacklistFilter: {}
+  - failedVariantFilter: {}
+  - alleleBalanceFilter: {}
+  - regulatoryFeatureFilter: {}
+  - frequencyFilter: {maxFrequency: 1.0}
+  - pathogenicityFilter: {keepNonPathogenic: false, target: NON_CODING}
+  - inheritanceFilter: {}
+  - omimPrioritiser: {}

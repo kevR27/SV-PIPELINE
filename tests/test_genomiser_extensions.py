@@ -261,6 +261,17 @@ class EditableGenomeAnalysisTests(unittest.TestCase):
         self.assertIn("REMM", config["pathogenicitySources"])
         self.assertIn("SPLICE_AI", config["pathogenicitySources"])
 
+    def test_optional_hon_profile_retains_genome_wide_and_mixed_inheritance_analysis(self):
+        config = validate_analysis(self.baseline().with_name("genome_analysis_hon.yml"))
+        steps = {name: params for step in config["steps"] for name, params in step.items()}
+        self.assertEqual(steps["frequencyFilter"]["maxFrequency"],1.0)
+        self.assertEqual(config["inheritanceModes"]["AUTOSOMAL_DOMINANT"],0.05)
+        self.assertEqual(config["inheritanceModes"]["AUTOSOMAL_RECESSIVE_COMP_HET"],1.0)
+        self.assertIn("GNOMAD_G_NFE",config["frequencySources"])
+        self.assertIn("GNOMAD_G_EAS",config["frequencySources"])
+        self.assertEqual(steps["pathogenicityFilter"]["target"],"NON_CODING")
+        self.assertNotIn("variantEffectFilter",steps)
+
     def test_reject_exome_like_interval_filter(self):
         import yaml
         analysis = validate_analysis(self.baseline())

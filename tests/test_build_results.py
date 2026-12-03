@@ -65,6 +65,24 @@ class ResultsTests(unittest.TestCase):
         self.assertNotIn("CLINICAL_REVIEW_RANK", rows[0])
         self.assertNotIn("CLINICAL_REVIEW_GROUP", rows[0])
 
+    def test_event_reporting_status_distinguishes_unmatched_from_unsupported(self):
+        sv = dict(SV_ID="del", GENE="A", SVTYPE="DEL", CHROM="chr1",
+                  START="100", END="200", REF="N", ALT="<DEL>")
+        report = dict(VCF_ID="del", GENE_SYMBOL="A", CONTIG="1",
+                      START="100", END="200", REF="N", ALT="<DEL>")
+        rows = add_genomiser([sv,dict(sv,GENE="B"),
+            dict(sv,SV_ID="bnd",SVTYPE="BND"),
+            dict(sv,SV_ID="dup",SVTYPE="DUP",GENOMISER_INPUT_GT="./.",GENOMISER_GT_STATUS="CONFLICTING_CALLER_GT"),
+            dict(sv,SV_ID="other"),dict(sv,SV_ID="mismatch")],
+            [report,dict(report,VCF_ID="mismatch",GENE_SYMBOL="C")])
+        self.assertEqual(rows[0]["GENOMISER_EVENT_REPORT_STATUS"],"REPORTED_MATCHED_SV")
+        self.assertEqual(rows[1]["GENOMISER_EVENT_REPORT_STATUS"],"REPORTED_MATCHED_SV")
+        self.assertEqual(rows[1]["GENOMISER_MATCH"],"NOT_MATCHED")
+        self.assertEqual(rows[2]["GENOMISER_EVENT_REPORT_STATUS"],"BND_ANNOTATION_UNSUPPORTED_15_1")
+        self.assertEqual(rows[3]["GENOMISER_EVENT_REPORT_STATUS"],"NOT_REPORTED_INPUT_GT_MISSING")
+        self.assertEqual(rows[4]["GENOMISER_EVENT_REPORT_STATUS"],"NOT_REPORTED_REASON_UNRESOLVED")
+        self.assertEqual(rows[5]["GENOMISER_EVENT_REPORT_STATUS"],"REPORTED_ID_CHECK_ALLELE_OR_GENE")
+
     def test_literal_structural_variants_are_not_small_variants(self):
         sv = dict(SV_ID="ins", GENE="A", SVTYPE="INS", CHROM="chr1",
                   START="100", END="100", REF="A", ALT="A"+"C"*60)
