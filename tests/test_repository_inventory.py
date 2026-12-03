@@ -25,7 +25,7 @@ def inventory():
         if path.is_file() and (path.suffix in TEXT_SUFFIXES or path.name.startswith("Snakefile")) and path.stat().st_size<=5*1024*1024:
             texts[path.relative_to(ROOT).as_posix()]=path.read_text(encoding="utf-8",errors="replace")
     scripts=[p for p in files if p.startswith(("scripts/","plots/","r_plots/")) and Path(p).suffix in CODE_SUFFIXES]
-    resources=[p for p in files if p.startswith(("envs/","reference/","PANEL_OA/","config/"))]
+    resources=[p for p in files if p.startswith(("envs/","reference/","PANEL_OA/","config/")) or "/validation/" in p]
     refs={}
     for p in scripts+resources:
         name=Path(p).name
@@ -64,6 +64,14 @@ class RepositoryInventoryTests(unittest.TestCase):
         known=set(files)
         # Explicit paths embedded in production scripts and workflow files.
         # Historical documentation/tests can deliberately name deleted files.
+        # Resolve the shared directory variables used in the active Snakefiles.
+        directory_map={"SCRIPTS":"scripts","PLOTS":"plots","R_PLOTS":"r_plots","CONDAENV":"envs"}
+        for path,body in texts.items():
+            if not path.startswith("snakemake_pipelines/") or path.endswith(".md"):
+                continue
+            for match in re.finditer(r'\b(SCRIPTS|PLOTS|R_PLOTS|CONDAENV)\s*\+\s*["\']/?([\w.-]+\.(?:py|R|yaml|yml))["\']',body):
+                target=directory_map[match.group(1)]+"/"+match.group(2)
+                self.assertIn(target,known,f"{path} refers to missing {target}")
         for path,body in texts.items():
             if path.startswith(("tests/","docs/","reference/","PANEL_OA/")) or path.endswith(".md"):
                 continue

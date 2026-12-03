@@ -253,8 +253,8 @@ class TestClinicalCandidateTables(unittest.TestCase):
             self.assertNotIn("INTEGRATED_DISCOVERY_SCORE", evidence.columns)
             from rank_sv import rank_events
             from build_integrated_sv_gene_tsv import read_vcf, read_tsv
-            master, _ = read_vcf(folder / "input.vcf")
-            native = rank_events(master, read_tsv(folder / "ann.tsv"))
+            master, _ = read_vcf(str(folder / "input.vcf"))
+            native = rank_events(master, read_tsv(str(folder / "ann.tsv")))
             self.assertEqual(native[0]["GENE"], "OPA1")
             self.assertEqual(float(native[0]["EXOMISER_HPO_SCORE"]), 0.8)
             evidence["EXOMISER_HPO_SCORE"] = native[0]["EXOMISER_HPO_SCORE"]

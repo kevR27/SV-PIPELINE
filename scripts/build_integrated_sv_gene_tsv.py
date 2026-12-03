@@ -51,8 +51,8 @@ NEEDLR_MAX_SIZE = 10_000_000
 SPATIAL_BIN_SIZE = 1_000_000
 
 
-def open_text(path: str):
-    if path.endswith(".gz"):
+def open_text(path: str | Path):
+    if str(path).endswith(".gz"):
         return gzip.open(path, "rt", encoding="utf-8", errors="replace")
     return open(path, "r", encoding="utf-8", errors="replace")
 

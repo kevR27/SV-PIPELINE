@@ -23,7 +23,7 @@ from prepare_genomiser_sv_vcf import simple_deletion_representation
 from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
-from sv_evidence_common import clean_evidence, number
+from sv_evidence_common import clean_evidence, number, gene_symbols
 from sv_gene_relationship import DIRECT_RELATIONSHIPS
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
@@ -72,6 +72,14 @@ def value(row, key):
     raw = row.get(key)
     text = str(raw if raw is not None else "").strip()
     return "." if text.upper() in MISSING else text
+
+
+def panel_status(gene, panel):
+    """Panel membership requires one resolved gene symbol."""
+    symbols = gene_symbols(gene)
+    if len(symbols) != 1 or symbols[0] == "UNKNOWN":
+        return "UNRESOLVED"
+    return "PANEL_GENE" if symbols[0] in panel else "NONPANEL_GENE"
 
 
 def pair(row):
@@ -652,9 +660,7 @@ def main():
     from build_integrated_sv_gene_tsv import read_panel
     panel = read_panel(args.panel)
     for row in svs:
-        gene = row["GENE"]
-        row["PANEL_STATUS"] = ("UNRESOLVED" if gene == "." else
-                               "PANEL_GENE" if gene in panel else "NONPANEL_GENE")
+        row["PANEL_STATUS"] = panel_status(row["GENE"], panel)
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
@@ -668,6 +674,7 @@ def main():
         add_vcf(rows, name, path)
     for row in rows:
         row.pop("SAMPLE_ID", None)
+        row["PANEL_STATUS"] = panel_status(value(row, "GENE"), panel)
         row["CANDIDATE_STATUS"] = candidate_status(row, args.max_af)
         if row["SOURCE"] == "SV":
             row["EVIDENCE_SOURCES"] = evidence_sources(row)

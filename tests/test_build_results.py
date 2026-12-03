@@ -55,6 +55,14 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(candidate_status(dict(SOURCE="GENOMISER_SMALL",GENOMISER_CONTRIBUTING="1"),.01),
                          "GENOMISER_CONTRIBUTING_REVIEW")
 
+    def test_panel_status_and_column_order(self):
+        from build_results import panel_status, FIRST
+        self.assertEqual(FIRST.index("PANEL_STATUS"), FIRST.index("GENE")+1)
+        self.assertEqual(panel_status("opa1", {"OPA1"}), "PANEL_GENE")
+        self.assertEqual(panel_status("NEWGENE", {"OPA1"}), "NONPANEL_GENE")
+        self.assertEqual(panel_status(".", {"OPA1"}), "UNRESOLVED")
+        self.assertEqual(panel_status("OPA1;OTHER", {"OPA1"}), "UNRESOLVED")
+
     def test_numeric_zero_is_not_missing(self):
         self.assertEqual(value({"AF": 0}, "AF"), "0")
         self.assertEqual(value({"AF": None}, "AF"), ".")
