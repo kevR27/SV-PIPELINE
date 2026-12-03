@@ -9,7 +9,7 @@ def allele_input_path(key, sample):
     value = config.get("allele_evidence" if key == "allele_evidence" else "allele_" + key)
     if isinstance(value, dict):
         value = value.get(str(sample))
-    if not value and key == "patient_context" and config.get("patient_profiles_tsv"):
+    if not value and key == "patient_context":
         return [PATH + f"{sample}/clinical/{sample}.allele_patient_context.tsv"]
     return [str(value)] if value else []
 
@@ -28,7 +28,10 @@ rule assess_sv_alleles:
         allele_evidence=lambda wc: allele_input_path("allele_evidence", wc.sample),
         family_genotypes=lambda wc: allele_input_path("family_genotypes", wc.sample),
         script=SCRIPTS + "/assess_sv_alleles.py",
-        common=SCRIPTS + "/sv_evidence_common.py"
+        common=SCRIPTS + "/sv_evidence_common.py",
+        disease_phenotypes=SCRIPTS + "/disease_phenotypes.py",
+        monarch_nodes=config["monarch_nodes"],
+        monarch_edges=config["monarch_edges"]
     output:
         tsv=PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv",
         hypotheses=PATH + "{sample}/gene_discovery/{sample}_allele_disease_hypotheses.tsv",
@@ -47,6 +50,7 @@ rule assess_sv_alleles:
         python {input.script:q} \
             --integrated {input.integrated:q} --sample {wildcards.sample:q} \
             --phenotypes {input.phenotypes:q} {params.optional} \
+            --monarch-nodes {input.monarch_nodes:q} --monarch-edges {input.monarch_edges:q} \
             --rare-af {params.rare_af} --min-support {params.min_support} \
             --min-gq {params.min_gq} --min-dp {params.min_dp} \
             {params.compact_flag} \

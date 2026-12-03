@@ -1,7 +1,7 @@
 # Editable Genomiser 15.1.0 whole-genome analysis settings.
 # Source: https://github.com/exomiser/Exomiser/blob/15.1.0/exomiser-cli/src/main/resources/examples/preset-genome-analysis.yml
-# Baseline copied from the upstream 15.1.0 genome preset, without biological
-# changes, so the first custom-YAML run can be compared with --preset genome.
+# Active HON research settings based on the upstream 15.1.0 genome preset.
+# AF values are percentages. These thresholds need known-positive calibration.
 # Edit this file (and commit your modifications) to change the analysis.
 # Keep it genome-wide: no genePanelFilter or intervalFilter.
 # NOTE: changing this file automatically reruns downstream Genomiser in Snakemake.
@@ -15,10 +15,10 @@ analysisMode: PASS_ONLY
 inheritanceModes: {
   AUTOSOMAL_DOMINANT: 0.1,
   AUTOSOMAL_RECESSIVE_HOM_ALT: 0.1,
-  AUTOSOMAL_RECESSIVE_COMP_HET: 2.0,
+  AUTOSOMAL_RECESSIVE_COMP_HET: 1.0,
   X_DOMINANT: 0.1,
   X_RECESSIVE_HOM_ALT: 0.1,
-  X_RECESSIVE_COMP_HET: 2.0,
+  X_RECESSIVE_COMP_HET: 1.0,
   MITOCHONDRIAL: 0.2
 }
 frequencySources: [
@@ -50,16 +50,17 @@ pathogenicitySources: [ REVEL, MVP, ALPHA_MISSENSE, REMM, SPLICE_AI ]
 # this is the recommended order for a genome-sized analysis.
 steps: [
     hiPhivePrioritiser: { },
+  # Optional sensitivity analysis excluding PPI: {runParams: 'human,mouse,fish'}
   # running the prioritiser followed by a priorityScoreFilter will remove genes
   # which are least likely to contribute to the phenotype defined in hpoIds, this will
   # dramatically reduce the time and memory required to analyse a genome.
-  # 0.501 is a good compromise to select good phenotype matches and the best protein-protein interactions hits from hiPhive
-    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.501 },
+  # HON research threshold; compare recovery to the upstream 0.501 baseline.
+    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.65 },
     geneBlacklistFilter: { },
     failedVariantFilter: { },
     alleleBalanceFilter: { },
     regulatoryFeatureFilter: { },
-    frequencyFilter: { maxFrequency: 2.0 },
+    frequencyFilter: { maxFrequency: 1.0 },
     pathogenicityFilter: { keepNonPathogenic: false, target: NON_CODING },
     inheritanceFilter: { },
     omimPrioritiser: { }

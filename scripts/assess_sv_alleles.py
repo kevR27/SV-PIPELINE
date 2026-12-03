@@ -16,11 +16,13 @@ from collections import defaultdict
 from pathlib import Path
 
 from sv_evidence_common import MISSING, number
+from disease_phenotypes import (load_disease_phenotypes, enrich_models, make_ancestor_lookup,
+                               describe_phenotype, OPTIC_ATROPHY)
 
 # INFO/read-name and transcript JSON fields can exceed the csv default of 128 KiB.
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
-VERSION = "sv-allele-evidence-v2-status-only"
+VERSION = "sv-allele-evidence-v3-disease-phenotypes"
 DOMAINS = ("POPULATION", "TECHNICAL", "DISRUPTION", "INHERITANCE", "PHENOTYPE", "DISEASE_MECHANISM")
 EFFECTS = {"LOF", "COPY_GAIN", "GOF", "DOMINANT_NEGATIVE", "NO_DISRUPTION", "OTHER", "UNKNOWN"}
 MOIS = {"AD", "AR", "XLD", "XLR", "MT", "UNKNOWN"}
@@ -399,20 +401,51 @@ def trans_candidates(row, model, patient, family, args):
     return sorted(set(result))
 
 
-def phenotype(gene, model, patient, gene_hpo):
-    present = terms(patient.get("hpo_present", "."))
+def phenotype_evidence(gene, model, patient, gene_hpo, ancestors=None):
+    """Use disease-specific HPO; gene-level HPO is explicitly contextual only."""
+    ancestors = ancestors or make_ancestor_lookup({})
+    query = terms(patient.get("hpo_present", "."))
     absent = terms(patient.get("hpo_absent", "."))
-    if not present:
-        return domain("UNKNOWN_PATIENT_PHENOTYPES", detail="Generic optic anchors are not patient-specific evidence")
-    disease_terms = terms(model.get("hpo_terms", "."))
-    reference = disease_terms or gene_hpo.get(gene, set())
-    scope = "DISEASE" if disease_terms else "GENE"
-    if not reference:
-        return domain("UNKNOWN_REFERENCE_PHENOTYPES")
-    matched, negative = present & reference, absent & reference
-    status = "PATIENT_TERM_CONFLICT_REVIEW" if negative else ("EXACT_TERM_MATCH" if matched else "NO_EXACT_TERM_MATCH")
-    detail = f"scope={scope};matched={';'.join(sorted(matched)) or '.'};present_count={len(present)};negative_matches={';'.join(sorted(negative)) or '.'};exact matching only, not semantic similarity"
-    return domain(status, detail)
+    oa_fallback = patient.get("source") == "explicit_confirmed_oa_cohort_fallback"
+    observed = query - {OPTIC_ATROPHY} if oa_fallback else query
+    curated_terms = terms(model.get("hpo_terms", "."))
+    fields, positive, matched, excluded = describe_phenotype(
+        model, observed, absent, oa_fallback, ancestors, curated_terms)
+    if not query:
+        status = "UNKNOWN_PATIENT_PHENOTYPES"
+    elif known(model.get("disease_id")):
+        if excluded:
+            status = "DISEASE_EXCLUDES_PATIENT_TERM_REVIEW"
+        elif not positive:
+            status = "UNKNOWN_REFERENCE_PHENOTYPES"
+        elif fields["ALLELE_DISEASE_ABSENT_PATIENT_HPO_REPORTED"] != ".":
+            # A disease may have variable expressivity; this is review, not exclusion.
+            status = "PATIENT_TERM_CONFLICT_REVIEW"
+        elif oa_fallback and fields["ALLELE_DISEASE_OPTIC_ATROPHY_MATCH"] == "YES":
+            status = "CONFIRMED_OA_QUERY_MATCH"
+        elif matched:
+            status = "EXACT_TERM_MATCH" if matched <= positive else "ONTOLOGY_TERM_MATCH"
+        else:
+            status = "NO_EXACT_TERM_MATCH"
+    else:
+        reference = gene_hpo.get(gene, set())
+        if not reference:
+            status = "UNKNOWN_REFERENCE_PHENOTYPES"
+        elif observed & reference:
+            status = "GENE_HPO_MATCH_ONLY"
+        elif oa_fallback and OPTIC_ATROPHY in reference:
+            status = "GENE_HPO_CONFIRMED_OA_QUERY_ONLY"
+        else:
+            status = "GENE_HPO_NO_EXACT_MATCH"
+    detail = ("scope=" + ("DISEASE" if known(model.get("disease_id")) else "GENE_CONTEXT_ONLY")
+              + ";matched=" + fields["ALLELE_DISEASE_MATCHED_PATIENT_HPO"]
+              + ";patient_query_source=" + ("CONFIRMED_OA_FALLBACK" if oa_fallback else "OBSERVED_ONLY")
+              + ";disease_profile=" + fields["ALLELE_DISEASE_PHENOTYPE_SOURCE"])
+    return (status, detail), fields
+
+
+def phenotype(gene, model, patient, gene_hpo):
+    return phenotype_evidence(gene, model, patient, gene_hpo)[0]
 
 
 def disease_mechanism(row, model, effect):
@@ -450,9 +483,12 @@ def assess(row, model, patient, evidence, family, gene_hpo, args):
               "ALLELE_FUNCTIONAL_CONTEXT": functional_context(row),
               "ALLELE_VEP_TRANSCRIPT_CONTEXT_STATUS": vep_status,
               "ALLELE_VEP_TRANSCRIPT_CONTEXT_DETAIL": vep_detail}
+    phenotype_result, disease_fields = model.get("_phenotype_evidence") or phenotype_evidence(
+        gene, model, patient, gene_hpo, getattr(args, "hpo_ancestors", None))
+    result.update(disease_fields)
     components = [population(row, evidence, args.rare_af), technical(row, args.min_support), disruption_result,
                   inheritance(row, model, patient, gt, family, args.min_gq, args.min_dp),
-                  phenotype(gene, model, patient, gene_hpo), disease_mechanism(row, model, effect)]
+                  phenotype_result, disease_mechanism(row, model, effect)]
     # Keep exact, reviewed population evidence in structured columns so the
     # clinical table need not lose it when needLR/gnomAD AF is unavailable.
     verified_af = components[0][0] in {
@@ -487,21 +523,25 @@ def assess(row, model, patient, evidence, family, gene_hpo, args):
 
 def hypothesis_key(row):
     """Categorical priority, never a summed score. Conflicts precede no promotion."""
-    hon = row.get("ALLELE_DISEASE_HON_RELEVANCE", "UNKNOWN")
+    relevance = row.get("ALLELE_DISEASE_PHENOTYPE_RELEVANCE", "UNKNOWN")
     mechanism = row.get("ALLELE_DISEASE_MECHANISM_STATUS", "UNKNOWN")
     inheritance = row.get("ALLELE_INHERITANCE_STATUS", "UNKNOWN")
     phenotype = row.get("ALLELE_PHENOTYPE_STATUS", "UNKNOWN")
-    conflict = any("CONFLICT" in status or "MISMATCH" in status
-                   for status in (mechanism, inheritance, phenotype))
+    conflict = (any("CONFLICT" in status or "MISMATCH" in status for status in (mechanism, inheritance))
+                or phenotype == "DISEASE_EXCLUDES_PATIENT_TERM_REVIEW"
+                or relevance == "CONFLICTING_HON_EVIDENCE")
     return (
         conflict,
-        {"SUPPORTS_HON": 0, "UNKNOWN": 1, "OTHER_DISEASE": 2}.get(hon, 1),
+        {"OPTIC_ATROPHY_AND_OTHER_HPO": 0, "OPTIC_ATROPHY": 1, "CURATED_HON_SUPPORT": 1,
+         "OTHER_PATIENT_HPO": 2, "UNKNOWN": 3, "NO_REPORTED_MATCH": 4,
+         "CONFLICTING_HON_EVIDENCE": 5}.get(relevance, 3),
         {"DISEASE_MECHANISM_COMPATIBLE": 0, "DISEASE_MECHANISM_POSSIBLE": 1,
          "GENE_DOSAGE_SUPPORT_ONLY": 2}.get(mechanism, 3),
         {"DEFINITIVE": 0, "STRONG": 1, "MODERATE": 2, "LIMITED": 3}.get(row.get("ALLELE_DISEASE_VALIDITY"), 4),
         {"BIALLELIC_GENOTYPE_COMPATIBLE": 0, "DOMINANT_GENOTYPE_COMPATIBLE": 0,
          "CANDIDATE_DE_NOVO": 0, "INFERRED_TRANS_CANDIDATE_REVIEW": 1}.get(inheritance, 2),
-        {"EXACT_TERM_MATCH": 0, "NO_EXACT_TERM_MATCH": 2}.get(phenotype, 1),
+        {"EXACT_TERM_MATCH": 0, "ONTOLOGY_TERM_MATCH": 0, "CONFIRMED_OA_QUERY_MATCH": 0,
+         "NO_EXACT_TERM_MATCH": 2}.get(phenotype, 1),
         row.get("ALLELE_DISEASE_ID", "."), row.get("ALLELE_DISEASE_MOI", "."),
         row.get("ALLELE_DISEASE_MECHANISM", "."),
     )
@@ -555,6 +595,8 @@ def main():
     p.add_argument("--phenotypes", help="Human gene phenotype associations")
     p.add_argument("--patient-context", help="Patient-specific HPO/family metadata TSV")
     p.add_argument("--disease-models", help="Curated one gene/disease/MOI/mechanism per row TSV")
+    p.add_argument("--monarch-nodes", help="Local Monarch KG nodes TSV")
+    p.add_argument("--monarch-edges", help="Local Monarch KG edges TSV")
     p.add_argument("--allele-evidence", help="Explicit source-backed allele evidence TSV")
     p.add_argument("--family-genotypes", help="Jointly genotyped exact master SV IDs, with QC/source")
     p.add_argument("--rare-af", type=float, default=0.01)
@@ -589,7 +631,6 @@ def main():
     for model in models:
         model["gene"] = model["gene"].upper()
     unique_index(models, ("gene", "disease_id", "moi", "mechanism"))
-    by_gene = defaultdict(list)
     for model in models:
         if model["moi"] not in MOIS or model["mechanism"] not in MECHANISMS or model["validity"] not in VALIDITY or not known(model["source"]) or not known(model["disease_id"]):
             raise ValueError(f"Invalid curated disease model: {model}")
@@ -601,7 +642,18 @@ def main():
             raise ValueError("hon_relevance must be SUPPORTS_HON, OTHER_DISEASE or UNKNOWN")
         if model["hon_relevance"] != "UNKNOWN" and not known(model.get("hon_relevance_source")):
             raise ValueError("A reviewed disease HON relevance requires hon_relevance_source")
-        by_gene[model["gene"].upper()].append(model)
+    if bool(args.monarch_nodes) != bool(args.monarch_edges):
+        p.error("Supply both Monarch nodes and edges or neither")
+    links, profiles, names, parents = ({}, {}, {}, {})
+    if args.monarch_nodes:
+        genes = {record["GENES"].upper() for record in data if known(record["GENES"])}
+        links, profiles, names, parents = load_disease_phenotypes(genes, args.monarch_nodes, args.monarch_edges)
+        models = enrich_models(models, links, profiles, names)
+        print(f"[INFO] Monarch direct disease associations: {sum(len(x) for x in links.values())}; HPO hierarchy terms: {len(parents)}")
+    args.hpo_ancestors = make_ancestor_lookup(parents)
+    by_gene = defaultdict(list)
+    for model in models:
+        by_gene[model["gene"]].append(model)
     evidence = rows(args.allele_evidence, ("sample_id", "SV_ID", "gene", "disease_id", "source"))
     for r in evidence:
         r["gene"] = r["gene"].upper()
@@ -613,7 +665,9 @@ def main():
     for r in rows(args.phenotypes, ("gene_symbol", "hpo_id")):
         if known(r.get("hpo_id")):
             gene_hpo[r["gene_symbol"].upper()].update(terms(r["hpo_id"]))
-    parameters = vars(args).copy()
+    parameters = {k: v for k, v in vars(args).items() if k != "hpo_ancestors"}
+    for model in models:
+        model["_phenotype_evidence"] = phenotype_evidence(model["gene"], model, patient, gene_hpo, args.hpo_ancestors)
     args.gene_rows = defaultdict(list)
     args.evidence_index = evidence_index
     for record in data:
@@ -666,7 +720,7 @@ def main():
     write_table(args.output, enriched, original_columns + extra + ["ALLELE_DISEASE_HYPOTHESIS_COUNT"])
     write_table(args.hypotheses_output, all_hypotheses, original_columns + extra)
     manifest = {"model": VERSION, "parameters": parameters, "input_sha256": {}}
-    for key in ("integrated", "phenotypes", "patient_context", "disease_models", "allele_evidence", "family_genotypes"):
+    for key in ("integrated", "phenotypes", "patient_context", "disease_models", "allele_evidence", "family_genotypes", "monarch_nodes", "monarch_edges"):
         path = getattr(args, key)
         if path:
             digest = hashlib.sha256()
