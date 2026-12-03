@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import sys
+import csv
+import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -9,6 +12,17 @@ from summarize_large_sv_depth import choose_plot_bin
 
 
 class TestLargeSVDepthBins(unittest.TestCase):
+    def test_unavailable_depth_is_retained_and_alias_is_recognized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            (d/"sv.tsv").write_text("SV_ID\tGENE\tCHROM\tSTART\tEND\tSVTYPE\tSVLEN\na\tA\tchr1\t100000\t200000\tDEL\t-100000\nb\tB\tchr2\t100000\t200000\tDUP\t100000\n")
+            (d/"depth.bed").write_text("1\t0\t100000\t20\n1\t100000\t200000\t10\n1\t200000\t300000\t20\n")
+            subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"scripts/summarize_large_sv_depth.py"),"--candidates",str(d/"sv.tsv"),"--coverage",str(d/"depth.bed"),"--summary-output",str(d/"summary.tsv"),"--bins-output",str(d/"bins.tsv")],check=True,capture_output=True,text=True)
+            with (d/"summary.tsv").open() as f:
+                rows={r["SV_ID"]:r for r in csv.DictReader(f,delimiter="\t")}
+            self.assertEqual(rows["a"]["DEPTH_PATTERN"],"CONSISTENT_WITH_LOSS")
+            self.assertEqual(rows["b"]["DEPTH_PATTERN"],"NOT_EVALUABLE")
+
     def test_adaptive_plot_bins(self):
         # These intentionally coarse display bins smooth local mosdepth peaks.
         # The underlying coverage calculation still uses the original 10 kb

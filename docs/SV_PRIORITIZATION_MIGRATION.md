@@ -228,12 +228,12 @@ not a substitute for breakpoint-local BAM depth. No fixed 10–56x range or
 automatic upper-depth cutoff is imposed, especially for variable 10–30x WGS.
 Use local depth, mapping quality, reference gap/segdup evidence and CNV
 direction to investigate suspicious calls, not to indiscriminately remove real
-duplications. An optional reference-matched blacklist flags difficult regions.
+duplications. A nonempty reference-matched difficult-region mask is mandatory for new SRS/LRS discovery. The configured example path must be replaced with an installed BED matching the FASTA; coordinate validation cannot prove completeness or assembly identity. Breakpoint overlap is a review flag, span-only overlap is separately recorded, and neither is an automatic exclusion.
 Records without an ALT are excluded; reference-only GT with an actual ALT and
 support is flagged as a conflict. A single patient's GT does not establish
 population monomorphism. Missing/partial GT remains unresolved, not 0/0.
 
-CALLER_QUALITY_DEPTH and SAMPLE_AUTOSOMAL_MEAN_DEPTH appear in the final table
+CALLER_QUALITY_DEPTH, BLACKLIST_STATUS and SAMPLE_AUTOSOMAL_MEAN_DEPTH appear in the final table
 for linked caller evidence. Exact per-caller raw and filtered records remain
 available under parsed/. Logs report failure-reason counts and review flags.
 Archived runs must rebuild caller parsing and pre-merge filtering from saved
@@ -252,3 +252,5 @@ provisional. A same-gene pair is not proof of the same disease mechanism,
 pathogenicity, or validated trans phase. The existing PANEL_STATUS column
 supports an established-HON subset; do not hard-filter the genome-wide master
 or Genomiser by panel. Keep candidate selection reversible.
+
+Large DEL/DUP depth assessment is a required workflow dependency. Unusable coverage is reported as NOT_EVALUABLE and REQUIRED_DEPTH_UNRESOLVED, never a negative copy-number result or technical priority. PANEL_STATUS is adjacent to GENE in the final table. Every new master event is assessed against the same mask, including events with no caller link. Historical callsets lacking mask evidence remain explicitly unassessed and are not given technical priority; rerun discovery filtering to obtain it.

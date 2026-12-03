@@ -16,11 +16,11 @@ The analysis is per patient. Caller identity, event identity, gene association, 
 
 ## VCF generation, filtering and merging
 
-Validate the reference assembly, contig names, BAM/index and tool environments before discovery. Keep the unfiltered caller VCFs. Pre-merge filtering is a discovery decision, not a clinical classification. Review caller-specific support and FILTER fields and the configured minimum support and length; a breakend with unknown length is not assigned a fictitious size.
+Validate the reference assembly, contig names, BAM/index and tool environments before discovery. Keep the unfiltered caller VCFs. New discovery requires a nonempty reference-matched difficult-region BED (`evidence_blacklist_bed`), validated against the FASTA index. Supply the actual installed resource before running; the config path is an example, not a bundled mask. Both original caller and merged master events are assessed. Breakpoint overlap or unavailable master-mask assessment prevents technical priority, interval-only overlap is descriptive, and none automatically deletes an SV. Pre-merge filtering is a discovery decision, not a clinical classification. Review caller-specific support and FILTER fields and the configured minimum support and length; a breakend with unknown length is not assigned a fictitious size.
 
 The merge metadata sanitizer validates record identity, sample-column counts and reference coordinates without changing existing alleles. The merged callset remains separate from high-confidence subsets. Caller agreement is evidence, not independent validation. Breakend orientation, paired endpoints, inversion geometry and CNV copy direction must remain explicit.
 
-CNVpytor-only calls have interval-level read-depth evidence, not sequence-confirmed breakpoints or established zygosity. Do not equate coordinate overlap with allelic equivalence.
+Large DEL/DUP depth assessment is mandatory in the normal result DAG (default >=100 kb). If no interpretable interior and flank bins exist, the call stays in the master with unresolved required depth and cannot receive technical priority. Saved runs must supply the archived depth bins to reproduce assessment. CNVpytor-only calls have interval-level read-depth evidence, not sequence-confirmed breakpoints or established zygosity. Do not equate coordinate overlap with allelic equivalence.
 
 ## Genomiser input
 

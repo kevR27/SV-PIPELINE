@@ -39,10 +39,14 @@ def main():
     p.add_argument("--caller-vcf", action="append", default=[], metavar="CALLER=PATH")
     p.add_argument("--caller-order", default="Sniffles2,cuteSV,Delly", help="Exact original merge input order")
     p.add_argument("--sequencing-type", choices=["LRS", "SRS"], default="LRS")
-    p.add_argument("--min-support", type=float, default=2)
+    p.add_argument("--min-support", type=float, default=3)
+    p.add_argument("--blacklist-bed", help="Optional reference mask for historical evidence recheck")
+    p.add_argument("--reference-fai", help="Reference index for validating mask coordinates")
     p.add_argument("--min-svlen", type=float, default=50)
     p.add_argument("--outdir", required=True)
     a = p.parse_args()
+    if a.blacklist_bed and not a.reference_fai:
+        p.error("--blacklist-bed requires --reference-fai")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", a.sample) or a.sample in {".", ".."}:
         p.error("Use a sample ID without slashes or spaces")
     callers = []
@@ -53,7 +57,7 @@ def main():
         if name in [c for c, _ in callers]:
             p.error("Supply only one VCF per caller")
         callers.append((name, path))
-    inputs = {k: v for k, v in vars(a).items() if k in {"vcf", "annotsv", "unannotated", "panel", "phenotypes", "hpo_seeds", "monarch_edges", "needlr", "vep"} and v}
+    inputs = {k: v for k, v in vars(a).items() if k in {"vcf", "annotsv", "unannotated", "panel", "phenotypes", "hpo_seeds", "monarch_edges", "needlr", "vep", "blacklist_bed", "reference_fai"} and v}
     inputs.update({f"caller_{name}": path for name, path in callers})
     for path in inputs.values():
         if not Path(path).is_file():
@@ -99,6 +103,8 @@ def main():
         run("parse_sv_caller_vcf.py", "--vcf", path, "--caller", name, "--output", parsed)
         run("filter_sv_evidence.py", "--caller-tsv", parsed, "--caller", name,
             "--min-support", a.min_support, "--min-svlen", a.min_svlen,
+            *(["--blacklist-bed", a.blacklist_bed] if a.blacklist_bed else []),
+            *(["--reference-fai", a.reference_fai] if a.reference_fai else []),
             "--output-tsv", filtered, "--output-ids", product(f"_{name}_passing_ids.txt"))
         # Do not filter the master with these IDs: it is the original callset.
         caller_args.extend(["--caller-tsv", filtered])
@@ -110,6 +116,7 @@ def main():
         *(["--annotsv-unannotated", a.unannotated] if a.unannotated else []),
         *(["--needlr", a.needlr] if a.needlr else []),
         "--panel", a.panel,
+        *(["--blacklist-bed", a.blacklist_bed, "--reference-fai", a.reference_fai] if a.blacklist_bed else []),
         "--caller-summary", product("_caller_support_summary.tsv"), *caller_args,
         "--output", product("_integrated_SV_gene_analysis.tsv"))
     run("assess_sv_alleles.py", "--integrated", product("_integrated_SV_gene_analysis.tsv"),

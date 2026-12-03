@@ -12,7 +12,7 @@ class ResultsTests(unittest.TestCase):
         from build_results import refine_tied_sv_ranks
         base=dict(SOURCE="SV",SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV",SV_RANK="1",
                   GENE="A",ALLELE_TECHNICAL_STATUS="SINGLE_CALLER_READ_SUPPORTED",
-                  CALLER_EVIDENCE_MATCH="IDLIST",
+                  CALLER_EVIDENCE_MATCH="IDLIST", BLACKLIST_STATUS="NO_OVERLAP",
                   CLINICAL_TECHNICAL_STATUS="READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION")
         rows=[dict(base,SV_ID="weak",ALLELE_TECHNICAL_STATUS="LOW_READ_SUPPORT"),
               dict(base,SV_ID="strong"),dict(base,SV_ID="strong",GENE="B"),
@@ -34,11 +34,15 @@ class ResultsTests(unittest.TestCase):
         from build_results import candidate_status
         base=dict(SOURCE="SV",SV_RANK="1",
                   ALLELE_TECHNICAL_STATUS="SINGLE_CALLER_READ_SUPPORTED",
-                  CALLER_EVIDENCE_MATCH="IDLIST",
+                  CALLER_EVIDENCE_MATCH="IDLIST", BLACKLIST_STATUS="NO_OVERLAP",
                   CLINICAL_TECHNICAL_STATUS="READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION",
                   SV_GENE_RELATIONSHIP="PARTIAL_GENE_OVERLAP",
                   ALLELE_DISRUPTION_STATUS="CDS_LOSS_PREDICTED")
         self.assertEqual(candidate_status(base,.01),"PRIORITY_REVIEW")
+        self.assertEqual(candidate_status(dict(base,BLACKLIST_STATUS="NOT_EVALUATED_NO_MASK"),.01),"TECHNICAL_REVIEW")
+        self.assertEqual(candidate_status(dict(base,BLACKLIST_STATUS="BREAKPOINT_OVERLAP"),.01),"TECHNICAL_REVIEW")
+        self.assertEqual(candidate_status(dict(base,DEPTH_EVALUATION="REQUIRED_DEPTH_UNRESOLVED"),.01),"TECHNICAL_REVIEW")
+        self.assertEqual(candidate_status(dict(base,BLACKLIST_STATUS="INTERVAL_OVERLAP_ONLY"),.01),"PRIORITY_REVIEW")
         self.assertEqual(candidate_status(dict(base,ALLELE_TECHNICAL_STATUS="LOW_READ_SUPPORT"),.01),
                          "TECHNICAL_REVIEW")
         self.assertEqual(candidate_status(dict(base,AF_STATUS="MEASURED_ABOVE_CUTOFF"),.01),

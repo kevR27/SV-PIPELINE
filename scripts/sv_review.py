@@ -314,7 +314,7 @@ def support_class(pattern, svtype=None):
         return "SUPPORTS_CALLED_COPY_CHANGE"
     if value == "NOT_CLEAR":
         return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
-    if value in MISSING:
+    if value in MISSING or value == "NOT_EVALUABLE":
         return "NO_DEPTH_RESULT"
     return "REVIEW"
 

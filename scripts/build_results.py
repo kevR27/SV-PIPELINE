@@ -32,12 +32,13 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Primary SV event rank (only meaningful within its category).
     "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
-    "SOURCE", "SV_ID", "GENE", "SVTYPE", "CANDIDATE_STATUS",
+    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", "SVTYPE", "CANDIDATE_STATUS",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     # Technical validity: original caller, genotype, depth and AF evidence.
     "CALLERS", "CALLER_COUNT", "MAX_CALLER_READS", "FILTER", "CALLER_QUALITY_DEPTH",
-    "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
-    "ALLELE_TECHNICAL_STATUS", "ALLELE_GENOTYPE", "DEPTH_SUPPORT_CLASS",
+    "SAMPLE_AUTOSOMAL_MEAN_DEPTH", "BLACKLIST_STATUS",
+    "ALLELE_TECHNICAL_STATUS", "ALLELE_GENOTYPE", "DEPTH_EVALUATION", "DEPTH_SUPPORT_CLASS",
+    "MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
     "INVERSION_SUPPORT", "QUALITY_CHECK", "POPULATION_AF", "AF_STATUS",
     "AF_SOURCE", "POPULATION_CHECK", "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF",
     # Biological validity: predicted disruption, dosage and mechanism.
@@ -47,7 +48,7 @@ FIRST = [
     "ALLELE_DISEASE_MOI", "ALLELE_DISEASE_MECHANISM", "ALLELE_DISEASE_MECHANISM_STATUS",
     "ALLELE_INHERITANCE_STATUS", "SECOND_HIT_STATUS",
     # Phenotypic relevance: disease-specific and native phenotype evidence.
-    "PANEL_STATUS", "PRIORITY_GENES", "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_ID",
+    "PRIORITY_GENES", "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_ID",
     "ALLELE_DISEASE_PHENOTYPE_RELEVANCE", "ALLELE_DISEASE_OPTIC_ATROPHY_MATCH",
     "ALLELE_DISEASE_MATCHED_PATIENT_HPO", "ALLELE_DISEASE_PHENOTYPE_SOURCE",
     "ALLELE_DISEASE_VALIDITY", "ALLELE_DISEASE_HYPOTHESIS_COUNT",
@@ -187,7 +188,7 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
                 size = None
         large_cnv = value(row, "SVTYPE") in {"DEL", "DUP"} and size is not None and size >= min_depth_size
         pattern = value(row, "DEPTH_PATTERN")
-        row["DEPTH_EVALUATION"] = ("EVALUATED" if pattern != "." else "NO_DEPTH_SUMMARY") if large_cnv else "NOT_APPLICABLE"
+        row["DEPTH_EVALUATION"] = ("EVALUATED" if pattern not in {".", "NOT_EVALUABLE"} else "REQUIRED_DEPTH_UNRESOLVED") if large_cnv else "NOT_APPLICABLE"
         row["DEPTH_SUPPORT_CLASS"] = support_class(pattern, value(row, "SVTYPE")) if large_cnv else "NOT_APPLICABLE"
 
         statuses = pair_status[key]
@@ -208,16 +209,19 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
 
 
 READ_SUPPORTED = {"MULTICALLER_READ_SUPPORTED", "SINGLE_CALLER_READ_SUPPORTED"}
+MASK_ASSESSED = {"NO_OVERLAP", "NO_LISTED_INTERVALS_ON_CONTIG", "INTERVAL_OVERLAP_ONLY"}
 EXACT_CALLER_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
 
 
 def technical_support_for_order(row):
     """True only for interpretable, exact caller-linked read evidence."""
-    return (value(row, "ALLELE_TECHNICAL_STATUS") in READ_SUPPORTED
+    return (value(row, "BLACKLIST_STATUS") in MASK_ASSESSED
+            and value(row, "ALLELE_TECHNICAL_STATUS") in READ_SUPPORTED
             and value(row, "CALLER_EVIDENCE_MATCH") in EXACT_CALLER_LINKS
             and value(row, "CLINICAL_TECHNICAL_STATUS") == "READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION"
             and value(row, "ALLELE_GENOTYPE") not in {"CONFLICT", "HOM_REF"}
-            and value(row, "DEPTH_SUPPORT_CLASS") != "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+            and value(row, "DEPTH_SUPPORT_CLASS") not in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
+            and value(row, "DEPTH_EVALUATION") != "REQUIRED_DEPTH_UNRESOLVED"
             and "EVENT_WIDE_EVIDENCE_CONFLICT" not in value(row, "QUALITY_CHECK"))
 
 
@@ -243,7 +247,8 @@ def refine_tied_sv_ranks(rows):
         # A conflicting genotype or depth result elsewhere in the event
         # must not be hidden by selecting the best gene row.
         if any(value(r,"ALLELE_GENOTYPE") in {"CONFLICT","HOM_REF"}
-               or value(r,"DEPTH_SUPPORT_CLASS") == "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+               or value(r,"DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
+               or value(r,"DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
                or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(r,"QUALITY_CHECK") for r in event):
             supported = False
         keys[ident] = (category, rank, not supported)
@@ -276,10 +281,12 @@ def candidate_status(row, af_cutoff):
         return "EVIDENCE_REVIEW"
     if source != "SV":
         return "NOT_APPLICABLE"
-    if (value(row, "ALLELE_TECHNICAL_STATUS") in {"LOW_READ_SUPPORT", "REVIEW_REQUIRED"}
+    if (value(row, "BLACKLIST_STATUS") not in MASK_ASSESSED
+            or value(row, "ALLELE_TECHNICAL_STATUS") in {"LOW_READ_SUPPORT", "REVIEW_REQUIRED"}
             or value(row, "CLINICAL_TECHNICAL_STATUS") == "REVIEW_REQUIRED"
             or value(row, "ALLELE_GENOTYPE") in {"CONFLICT", "HOM_REF"}
-            or value(row, "DEPTH_SUPPORT_CLASS") == "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+            or value(row, "DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
+            or value(row, "DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
             or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(row,"QUALITY_CHECK")):
         return "TECHNICAL_REVIEW"
     af = number(row.get("ALLELE_POPULATION_AF"))

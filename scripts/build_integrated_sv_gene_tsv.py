@@ -26,6 +26,7 @@ needLR rather than being silently lost.
 from __future__ import annotations
 
 import argparse
+from filter_sv_evidence import load_blacklist, blacklist_status
 import csv
 import gzip
 import json
@@ -744,7 +745,7 @@ ASSESS_ANNOT_FIELDS = ("Gene_name", "Tx", "SV_chrom", "Tx_start", "Tx_end", "Ove
 ASSESS_CALLER_FIELDS = (
     "CALLER", "CALLER_SUPPORT", "EVIDENCE_FLAGS", "EVIDENCE_STATUS",
     "EVIDENCE_FAIL_REASONS", "CALLER_GQ", "CALLER_DP", "CALLER_DP_SOURCE", "CALLER_GT",
-    "CALLER_QUAL_STATUS", "CALLER_GQ_STATUS", "CALLER_DEPTH_STATUS", "CALLER_GT_STATUS",
+    "CALLER_QUAL_STATUS", "CALLER_GQ_STATUS", "CALLER_DEPTH_STATUS", "CALLER_GT_STATUS", "CALLER_BLACKLIST_STATUS",
 )
 
 
@@ -780,7 +781,12 @@ def main() -> int:
                         help="Maximum uncompressed integrated TSV size in GiB (default: 10).")
     parser.add_argument("--max-row-mb", type=float, default=8.0,
                         help="Maximum individual row size in MiB (default: 8).")
+    parser.add_argument("--blacklist-bed", help="Reference-matched mask for every master event")
+    parser.add_argument("--reference-fai", help="FASTA index for mask coordinate checks")
     args = parser.parse_args()
+    if args.blacklist_bed and not args.reference_fai:
+        parser.error("--blacklist-bed requires --reference-fai")
+    mask = load_blacklist(args.blacklist_bed, args.reference_fai)
     if not (math.isfinite(args.max_output_gb) and args.max_output_gb > 0):
         parser.error("--max-output-gb must be positive and finite")
     if not (math.isfinite(args.max_row_mb) and args.max_row_mb > 0):
@@ -865,8 +871,9 @@ def main() -> int:
             f"{first(r, ['CALLER'])}: QUAL={first(r,['QUAL'])} ({first(r,['CALLER_QUAL_STATUS'])}); "
             f"GQ={first(r,['CALLER_GQ'])} ({first(r,['CALLER_GQ_STATUS'])}); "
             f"DP/evidence={first(r,['CALLER_DP'])} ({first(r,['CALLER_DP_SOURCE'])}, {first(r,['CALLER_DEPTH_STATUS'])}); "
-            f"GT={first(r,['CALLER_GT'])} ({first(r,['CALLER_GT_STATUS'])})"
+            f"GT={first(r,['CALLER_GT'])} ({first(r,['CALLER_GT_STATUS'])}); mask={first(r,['CALLER_BLACKLIST_STATUS'])}"
             for r in caller_rows) or MISSING
+        mask_summary = blacklist_status(mask, sv)
         sample_depths = {first(r, ["SAMPLE_AUTOSOMAL_MEAN_DEPTH"]) for r in caller_rows} - {MISSING}
         sample_depth = next(iter(sample_depths)) if len(sample_depths) == 1 else MISSING
 
@@ -920,6 +927,7 @@ def main() -> int:
                     ("CALLER_READ_SUPPORT", support_detail),
                     ("CALLER_EVIDENCE_FLAGS", evidence_flags),
                     ("CALLER_QUALITY_DEPTH", quality_depth),
+                    ("BLACKLIST_STATUS", mask_summary),
                     ("SAMPLE_AUTOSOMAL_MEAN_DEPTH", sample_depth),
                     ("CALLER_EVIDENCE_MATCH", evidence_match_method),
                     ("GENES", gene),
@@ -1378,7 +1386,7 @@ def main() -> int:
         "SUPP_VEC",
         "CALLER_READ_SUPPORT",
         "CALLER_EVIDENCE_FLAGS",
-        "CALLER_QUALITY_DEPTH", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
+        "CALLER_QUALITY_DEPTH", "BLACKLIST_STATUS", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
         "CALLER_EVIDENCE_MATCH",
         "GENES",
         "GENE_ANNOTATION_SOURCE",

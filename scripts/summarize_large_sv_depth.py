@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sv_gene_relationship import normalize_chrom
 
 
 def choose_plot_bin(size_bp: int) -> int:
@@ -43,6 +44,7 @@ def main():
         names=["CHROM", "START", "END", "DEPTH"],
         compression="infer",
     )
+    coverage["CHROM_NORMALIZED"] = coverage["CHROM"].map(normalize_chrom)
     coverage["START"] = pd.to_numeric(coverage["START"], errors="coerce")
     coverage["END"] = pd.to_numeric(coverage["END"], errors="coerce")
     coverage["DEPTH"] = pd.to_numeric(coverage["DEPTH"], errors="coerce")
@@ -118,24 +120,24 @@ def main():
         plot_bin = choose_plot_bin(size)
 
         local = coverage[
-            (coverage["CHROM"] == chrom)
+            (coverage["CHROM_NORMALIZED"] == normalize_chrom(chrom))
             & (coverage["END"] > region_start)
             & (coverage["START"] < region_end)
         ].copy()
-        if local.empty:
-            continue
 
-        local["REGION"] = np.where(
-            local["END"] <= start,
-            "LEFT_FLANK",
-            np.where(local["START"] >= end, "RIGHT_FLANK", "SV"),
-        )
-        flank_depth = local.loc[local["REGION"] != "SV", "DEPTH"].median()
+        # Only complete interior/flank windows support the copy-depth comparison.
+        local["REGION"] = np.where(local["END"] <= start, "LEFT_FLANK",
+            np.where(local["START"] >= end, "RIGHT_FLANK",
+                np.where((local["START"] >= start) & (local["END"] <= end), "SV", "BOUNDARY")))
+        local["DEPTH"] = local["DEPTH"].where(local["DEPTH"] >= 0)
+        flank_depth = local.loc[local["REGION"].isin(["LEFT_FLANK", "RIGHT_FLANK"]), "DEPTH"].median()
         inside_depth = local.loc[local["REGION"] == "SV", "DEPTH"].median()
         depth_ratio = inside_depth / flank_depth if pd.notna(flank_depth) and flank_depth > 0 else np.nan
 
-        if sv["SVTYPE"] == "DEL":
-            pattern = "CONSISTENT_WITH_LOSS" if pd.notna(depth_ratio) and depth_ratio < 0.75 else "NOT_CLEAR"
+        if not np.isfinite(depth_ratio):
+            pattern = "NOT_EVALUABLE"
+        elif sv["SVTYPE"] == "DEL":
+            pattern = "CONSISTENT_WITH_LOSS" if depth_ratio < 0.75 else "NOT_CLEAR"
         else:
             pattern = "CONSISTENT_WITH_GAIN" if pd.notna(depth_ratio) and depth_ratio > 1.25 else "NOT_CLEAR"
 

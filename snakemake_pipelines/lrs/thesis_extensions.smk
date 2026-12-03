@@ -78,6 +78,7 @@ rule summarize_large_sv_depth:
     input:
         candidates=rules.sv_gene_effects.output.tsv,
         coverage=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
+        relationship=SCRIPTS + "/sv_gene_relationship.py",
         script=SCRIPTS + "/summarize_large_sv_depth.py"
     output:
         summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",

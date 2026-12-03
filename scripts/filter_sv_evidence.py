@@ -22,6 +22,8 @@ Outputs:
 from __future__ import annotations
 import argparse
 import csv
+import gzip
+from bisect import bisect_left
 import re
 import sys
 from collections import Counter
@@ -56,10 +58,10 @@ def normalize_chrom(value):
     text = str(value or "").strip()
     if text in {"", MISSING}:
         return None
+    if text in {"MT", "M", "chrMT", "chrM"}:
+        return "chrM"
     if text.startswith("chr"):
         return text
-    if text == "MT":
-        return "chrM"
     return "chr" + text
 
 
@@ -72,39 +74,81 @@ def to_float(v):
         return None
 
 
-def load_blacklist(bed_path):
-    """Minimal BED interval loader: {chrom: [(start,end), ...]} sorted by start."""
-    intervals = {}
+def load_blacklist(bed_path, reference_fai=None):
+    """Load and validate a nonempty BED; merge overlaps for fast queries."""
     if not bed_path:
-        return intervals
-    with open(bed_path, "r", encoding="utf-8", errors="replace") as fh:
-        for line in fh:
+        return {}
+    reference = {}
+    if reference_fai:
+        with open(reference_fai, encoding="utf-8") as handle:
+            for line in handle:
+                fields = line.rstrip("\n").split("\t")
+                if len(fields) >= 2:
+                    chrom, length = normalize_chrom(fields[0]), int(fields[1])
+                    if chrom in reference and reference[chrom] != length:
+                        raise ValueError(f"Conflicting reference aliases: {chrom}")
+                    reference[chrom] = length
+        if not reference:
+            raise ValueError("Empty reference FASTA index")
+    intervals = {}
+    opener = gzip.open if str(bed_path).endswith(".gz") else open
+    with opener(bed_path, "rt", encoding="utf-8") as fh:
+        for i, line in enumerate(fh, 1):
             if not line.strip() or line.startswith(("#", "track", "browser")):
                 continue
-            f = line.rstrip("\n").split("\t")
-            if len(f) < 3:
-                continue
-            chrom, start, end = f[0], int(f[1]), int(f[2])
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) < 3:
+                raise ValueError(f"Invalid blacklist BED line {i}: expected at least 3 columns")
+            chrom, start, end = normalize_chrom(fields[0]), int(fields[1]), int(fields[2])
+            if not chrom or start < 0 or end <= start:
+                raise ValueError(f"Invalid blacklist interval on line {i}")
+            if reference and (chrom not in reference or end > reference[chrom]):
+                raise ValueError(f"Blacklist interval incompatible with reference index on line {i}: {chrom}:{start}-{end}")
             intervals.setdefault(chrom, []).append((start, end))
-    for chrom in intervals:
-        intervals[chrom].sort()
+    if not intervals:
+        raise ValueError("Blacklist BED contains no usable intervals")
+    for chrom, spans in intervals.items():
+        merged = []
+        for start, end in sorted(set(spans)):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        intervals[chrom] = merged
     return intervals
 
 
 def overlaps_blacklist(intervals, chrom, pos, end):
-    ivs = intervals.get(chrom)
-    if not ivs:
-        return False
-    pos, end = int(pos), int(end)
-    lo, hi = min(pos, end) - 1, max(pos, end)
-    # linear scan is fine at panel/sample scale; swap for bisect if this
-    # becomes a bottleneck on genome-wide callsets with a large blacklist
-    for s, e in ivs:
-        if s >= hi:
-            break
-        if e > lo:
-            return True
-    return False
+    """BED is zero-based half-open; VCF positions are one-based."""
+    ivs = intervals.get(normalize_chrom(chrom), [])
+    lo, hi = min(int(pos), int(end)) - 1, max(int(pos), int(end))
+    i = bisect_left(ivs, (hi,))
+    return i > 0 and ivs[i-1][1] > lo
+
+
+def blacklist_status(intervals, row):
+    """Report endpoint and span overlaps separately, never create a BND span."""
+    if not intervals:
+        return "NOT_EVALUATED_NO_MASK"
+    kind = str(row.get("SVTYPE", ".")).upper()
+    c1, p1 = normalize_chrom(row.get("CHROM")), to_float(row.get("START"))
+    if kind in {"BND", "TRA"}:
+        c1, p1, c2, p2, _ = breakend(row)
+        points = [(c1, p1), (c2, p2)]
+    elif kind == "INS":
+        points = [(c1, p1)]
+    else:
+        points = [(c1, p1), (c1, to_float(row.get("END")))]
+    known = [(normalize_chrom(c), p) for c, p in points if normalize_chrom(c) and p is not None and p >= 1]
+    if any(overlaps_blacklist(intervals, c, p, p) for c, p in known):
+        return "BREAKPOINT_OVERLAP"
+    if len(known) != len(points):
+        return "UNRESOLVED_COORDINATES"
+    if kind not in {"BND", "TRA", "INS"} and overlaps_blacklist(intervals, known[0][0], known[0][1], known[-1][1]):
+        return "INTERVAL_OVERLAP_ONLY"
+    if all(c not in intervals for c, _ in known):
+        return "NO_LISTED_INTERVALS_ON_CONTIG"
+    return "NO_OVERLAP"
 
 
 def sample_autosomal_depth(path):
@@ -195,6 +239,8 @@ def main() -> int:
     ap.add_argument("--qual-review", type=float, default=25,
                      help="Describe QUAL at or below this value; no cross-caller QUAL hard filter")
     ap.add_argument("--coverage-summary", help="Sample mosdepth summary, used as context only")
+    ap.add_argument("--require-blacklist", action="store_true", help="Require a nonempty mask for discovery")
+    ap.add_argument("--reference-fai", help="FASTA index to validate mask coordinates")
     ap.add_argument("--blacklist-bed", default=None,
                      help="Optional BED of low-mappability/segdup regions; overlap is "
                           "flagged, not excluded")
@@ -210,7 +256,9 @@ def main() -> int:
     if a.min_support < 1 or a.min_svlen < 1 or a.min_gq < 0 or a.min_dp < 0 or a.qual_review < 0:
         ap.error("Invalid evidence threshold")
     sample_depth = sample_autosomal_depth(a.coverage_summary)
-    blacklist = load_blacklist(a.blacklist_bed)
+    if a.require_blacklist and (not a.blacklist_bed or not a.reference_fai):
+        ap.error("Discovery requires --blacklist-bed and --reference-fai")
+    blacklist = load_blacklist(a.blacklist_bed, a.reference_fai)
     out_tsv = Path(a.output_tsv)
     out_ids = Path(a.output_ids)
     out_tsv.parent.mkdir(parents=True, exist_ok=True)
@@ -240,6 +288,7 @@ def main() -> int:
                 "EVIDENCE_FAIL_REASONS",
                 "EVIDENCE_FLAGS", "CALLER_QUAL_STATUS", "CALLER_GQ_STATUS",
                 "CALLER_DEPTH_STATUS", "CALLER_GT_STATUS", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
+                "CALLER_BLACKLIST_STATUS",
             ]
             writer = csv.DictWriter(
                 out_fh,
@@ -320,29 +369,13 @@ def main() -> int:
                 if "ALT" in row and row["ALT"] in {"", ".", "<NON_REF>", "<*>"}:
                     fail_reasons.append("NO_ALTERNATE_ALLELE")
 
-                if blacklist:
-                    chrom = row.get("CHROM", MISSING)
-                    start = row.get("START", MISSING)
-                    end_pos = row.get("END", MISSING)
-                    end_pos = (
-                        end_pos if end_pos not in (MISSING, "") else start
-                    )
-                    if (
-                        chrom not in (MISSING, "")
-                        and start not in (MISSING, "")
-                    ):
-                        try:
-                            if svtype in {"BND", "TRA"}:
-                                c1, p1, c2, p2, _ = breakend(row)
-                                hit = any(c not in ("", MISSING) and p is not None and
-                                          overlaps_blacklist(blacklist, c, p, p)
-                                          for c, p in ((c1, p1), (c2, p2)))
-                            else:
-                                hit = overlaps_blacklist(blacklist, chrom, start, end_pos)
-                            if hit:
-                                flags.append("BLACKLIST_REGION")
-                        except ValueError:
-                            pass
+                mask_status = blacklist_status(blacklist, row)
+                row["CALLER_BLACKLIST_STATUS"] = mask_status
+                if mask_status == "BREAKPOINT_OVERLAP":
+                    flags.append("BLACKLIST_REGION")
+                # Span-only overlap is visible but is not a genotype failure.
+                if mask_status == "UNRESOLVED_COORDINATES":
+                    flags.append("BLACKLIST_COORDINATES_UNRESOLVED")
 
                 failure_counts.update(set(fail_reasons))
                 flag_counts.update(set(flags))

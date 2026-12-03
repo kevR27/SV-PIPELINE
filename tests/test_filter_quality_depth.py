@@ -7,11 +7,34 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from filter_sv_evidence import assess_quality, sample_autosomal_depth
+from filter_sv_evidence import assess_quality, sample_autosomal_depth, load_blacklist, blacklist_status
 from parse_sv_caller_vcf import parse_format
 from build_snv_sv_candidates import genotype_quality, read_phase
 
 class QualityDepthTests(unittest.TestCase):
+    def test_required_mask_and_reference_coordinates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            bed, fai=d/"mask.bed", d/"ref.fa.fai"
+            fai.write_text("chr1\t1000\nchr2\t1000\n")
+            bed.write_text("1\t199\t250\nchr1\t240\t260\n")
+            intervals=load_blacklist(bed,fai)
+            self.assertEqual(intervals, {"chr1":[(199,260)]})
+            base=dict(CHROM="chr1",START="100",END="300",SVTYPE="DEL")
+            self.assertEqual(blacklist_status(intervals,base),"INTERVAL_OVERLAP_ONLY")
+            self.assertEqual(blacklist_status(intervals,dict(base,START="200")),"BREAKPOINT_OVERLAP")
+            self.assertEqual(blacklist_status({},base),"NOT_EVALUATED_NO_MASK")
+            self.assertEqual(blacklist_status(intervals,dict(base,SVTYPE="BND",ALT="N[chr2:300[")),"NO_OVERLAP")
+            bed.write_text("chr1\t1000\t1001\n")
+            with self.assertRaisesRegex(ValueError,"incompatible"):
+                load_blacklist(bed,fai)
+            bed.write_text("")
+            with self.assertRaisesRegex(ValueError,"no usable intervals"):
+                load_blacklist(bed,fai)
+            run=subprocess.run([sys.executable,str(ROOT/"scripts/filter_sv_evidence.py"),"--caller-tsv",str(d/"in.tsv"),"--caller","Sniffles2","--require-blacklist","--output-tsv",str(d/"out"),"--output-ids",str(d/"ids")],capture_output=True,text=True)
+            self.assertNotEqual(run.returncode,0)
+            self.assertIn("Discovery requires",run.stderr)
+
     def test_depth_source(self):
         self.assertEqual(parse_format("GT:DP:GQ", "0/1:8:25")["CALLER_DP_SOURCE"], "FORMAT_DP")
         self.assertEqual(parse_format("GT:DR:DV", "0/1:4:3")["CALLER_DP_SOURCE"], "REF_ALT_EVIDENCE_COUNT")

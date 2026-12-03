@@ -110,6 +110,13 @@ EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
 EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
 EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
 
+
+def required_evidence_blacklist(wc):
+    if not isinstance(EVIDENCE_BLACKLIST_BED, str) or not EVIDENCE_BLACKLIST_BED.strip():
+        raise ValueError("Set evidence_blacklist_bed to a nonempty reference-matched difficult-region BED")
+    return EVIDENCE_BLACKLIST_BED
+
+
 SURVIVOR_MAX_DISTANCE = config.get("survivor_max_distance", 1000)
 SURVIVOR_MIN_SUPPORT = config.get("survivor_min_support", 1)
 SURVIVOR_REQUIRE_SAME_TYPE = config.get("survivor_require_same_type", 1)
@@ -606,6 +613,8 @@ rule filter_manta_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.manta_sv_calling.output.vcf,
         tsv=rules.manta_caller_parse.output.tsv
@@ -615,8 +624,7 @@ rule filter_manta_sv:
         vcf=PATH + "{sample}/sv/manta/{sample}_manta.filtered.vcf"
     params:
         id_filter=lambda wc, output: "ID=@" + str(output.ids),
-        gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else "",
-        blacklist=lambda wc: "--blacklist-bed " + shlex.quote(str(EVIDENCE_BLACKLIST_BED)) if EVIDENCE_BLACKLIST_BED else ""
+        gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else ""
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -626,7 +634,8 @@ rule filter_manta_sv:
             --min-support {EVIDENCE_MIN_SUPPORT} --min-svlen {EVIDENCE_MIN_SVLEN} \
             --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
             --coverage-summary {input.coverage:q} \
-            --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} {params.blacklist} \
+            --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} \
+            --require-blacklist --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --output-tsv {output.tsv:q} --output-ids {output.ids:q}
         bcftools view -i {params.id_filter:q} -Ov -o {output.vcf:q} {input.vcf:q}
         """
@@ -636,6 +645,8 @@ rule filter_delly_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.delly_sv_calling.output.vcf,
         tsv=rules.delly_caller_parse.output.tsv
@@ -645,8 +656,7 @@ rule filter_delly_sv:
         vcf=PATH + "{sample}/sv/delly/{sample}_delly.filtered.vcf"
     params:
         id_filter=lambda wc, output: "ID=@" + str(output.ids),
-        gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else "",
-        blacklist=lambda wc: "--blacklist-bed " + shlex.quote(str(EVIDENCE_BLACKLIST_BED)) if EVIDENCE_BLACKLIST_BED else ""
+        gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else ""
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -656,7 +666,8 @@ rule filter_delly_sv:
             --min-support {EVIDENCE_MIN_SUPPORT} --min-svlen {EVIDENCE_MIN_SVLEN} \
             --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
             --coverage-summary {input.coverage:q} \
-            --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} {params.blacklist} \
+            --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} \
+            --require-blacklist --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --output-tsv {output.tsv:q} --output-ids {output.ids:q}
         bcftools view -i {params.id_filter:q} -Ov -o {output.vcf:q} {input.vcf:q}
         """
@@ -1057,6 +1068,9 @@ rule integrated_sv_gene_table:
         manta=rules.filter_manta_sv.output.tsv,
         delly=rules.filter_delly_sv.output.tsv,
         script=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
+        mask_script=FILTER_SV_EVIDENCE_SCRIPT,
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         common=SCRIPTS + "/sv_evidence_common.py",
         audit_script=SCRIPTS + "/audit_annotsv_evidence.py",
         reconciliation=SCRIPTS + "/annotsv_reconciliation.py"
@@ -1068,6 +1082,7 @@ rule integrated_sv_gene_table:
         """
         set -euo pipefail
         python {input.script:q} --sequencing-type SRS \
+            --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --annotsv-unannotated {input.unannotated:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
             --vep-summary {input.vep_summary:q} --annotsv-audit {input.audit:q} \
             --panel {input.panel:q} \

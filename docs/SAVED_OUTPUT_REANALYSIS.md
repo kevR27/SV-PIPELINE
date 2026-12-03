@@ -44,10 +44,8 @@ For SRS, use `--sequencing-type SRS --caller-order Manta,Delly` and the two
 corresponding caller VCFs. Omit needLR.
 
 The rebuild checks the old caller records against the current support and size
-settings, but retains every master SV. Defaults are support 2 and size 50 bp;
-use `--min-support` and `--min-svlen` if your study uses other values. It does not
-recreate blacklist flags, COV_VAR rescue decisions or every historical filter
-setting. Use the main workflow with the full study configuration for a new
+settings, but retains every master SV. Defaults are support 3 and size 50 bp;
+use `--min-support` and `--min-svlen` if your study uses other values. Supply --blacklist-bed and --reference-fai to recheck the mask for archived calls; otherwise mask assessment is explicitly unavailable. It does not recreate COV_VAR rescue decisions or every historical filter setting. Use the main workflow with the full study configuration for a new
 callset. A filtered VCF cannot recover variants discarded by an earlier run.
 
 ## What the files contain

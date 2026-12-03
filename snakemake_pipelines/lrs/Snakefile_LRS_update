@@ -93,6 +93,13 @@ EVIDENCE_MIN_GQ = config.get("evidence_min_gq", 20)
 EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
 EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
 EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
+
+
+def required_evidence_blacklist(wc):
+    if not isinstance(EVIDENCE_BLACKLIST_BED, str) or not EVIDENCE_BLACKLIST_BED.strip():
+        raise ValueError("Set evidence_blacklist_bed to a nonempty reference-matched difficult-region BED")
+    return EVIDENCE_BLACKLIST_BED
+
 EVIDENCE_CANONICAL_ONLY = config.get("canonical_chromosomes_only", True)
 EVIDENCE_CANONICAL_FLAG = "--canonical-only" if EVIDENCE_CANONICAL_ONLY else ""
 
@@ -555,6 +562,8 @@ rule filter_sniffles_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.sniffles2_sv.output.vcf,
         caller_tsv=rules.sniffles2_caller_parse.output.tsv
@@ -564,8 +573,7 @@ rule filter_sniffles_sv:
         vcf=PATH + "{sample}/sv/sniffles2/{sample}_sniffles.filtered.vcf"
     params:
         min_gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else "",
-        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else "",
-        blacklist=lambda wc: f"--blacklist-bed {EVIDENCE_BLACKLIST_BED}" if EVIDENCE_BLACKLIST_BED else ""
+        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else ""
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -583,7 +591,7 @@ rule filter_sniffles_sv:
             {SNIFFLES_COV_VAR_RESCUE_FLAG} \
             {params.max_svlen} \
             {params.min_gq} \
-            {params.blacklist} \
+            --require-blacklist --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             {EVIDENCE_CANONICAL_FLAG} \
             --output-tsv {output.tsv:q} \
             --output-ids {output.ids:q}
@@ -596,6 +604,8 @@ rule filter_cutesv_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.cutesv.output.vcf,
         caller_tsv=rules.cutesv_caller_parse.output.tsv
@@ -605,8 +615,7 @@ rule filter_cutesv_sv:
         vcf=PATH + "{sample}/sv/cutesv/{sample}_cutesv.filtered.vcf"
     params:
         min_gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else "",
-        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else "",
-        blacklist=lambda wc: f"--blacklist-bed {EVIDENCE_BLACKLIST_BED}" if EVIDENCE_BLACKLIST_BED else ""
+        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else ""
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -623,7 +632,7 @@ rule filter_cutesv_sv:
             --coverage-summary {input.coverage:q} \
             {params.max_svlen} \
             {params.min_gq} \
-            {params.blacklist} \
+            --require-blacklist --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             {EVIDENCE_CANONICAL_FLAG} \
             --output-tsv {output.tsv:q} \
             --output-ids {output.ids:q}
@@ -636,6 +645,8 @@ rule filter_delly_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.delly_lr.output.vcf,
         caller_tsv=rules.delly_caller_parse.output.tsv
@@ -645,8 +656,7 @@ rule filter_delly_sv:
         vcf=PATH + "{sample}/sv/delly/{sample}_delly.filtered.vcf"
     params:
         min_gq=lambda wc: f"--min-gq {EVIDENCE_MIN_GQ}" if EVIDENCE_MIN_GQ is not None else "",
-        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else "",
-        blacklist=lambda wc: f"--blacklist-bed {EVIDENCE_BLACKLIST_BED}" if EVIDENCE_BLACKLIST_BED else ""
+        max_svlen=lambda wc: f"--max-svlen {EVIDENCE_MAX_SVLEN}" if EVIDENCE_MAX_SVLEN is not None else ""
     conda:
         CONDAENV + "annotsv.yaml"
     shell:
@@ -663,7 +673,7 @@ rule filter_delly_sv:
             --coverage-summary {input.coverage:q} \
             {params.max_svlen} \
             {params.min_gq} \
-            {params.blacklist} \
+            --require-blacklist --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             {EVIDENCE_CANONICAL_FLAG} \
             --output-tsv {output.tsv:q} \
             --output-ids {output.ids:q}
@@ -1031,6 +1041,9 @@ rule integrated_sv_gene_table:
         audit=PATH + "{sample}/sv/annotsv/{sample}_annotation_availability.json",
         audit_script=SCRIPTS + "/audit_annotsv_evidence.py",
         script=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
+        mask_script=FILTER_SV_EVIDENCE_SCRIPT,
+        blacklist=required_evidence_blacklist,
+        reference_fai=REF + ".fai",
         common=SCRIPTS + "/sv_evidence_common.py",
         vcf=rules.jasmine_merge.output.vcf,
         annotsv=rules.annotsv_annotation.output.tsv,
@@ -1052,6 +1065,7 @@ rule integrated_sv_gene_table:
 
         python {SCRIPTS:q}/build_integrated_sv_gene_tsv.py \
             --sequencing-type LRS \
+            --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --annotsv-unannotated {input.unannotated:q} \
             --jasmine-id-prefixes \
             --vcf {input.vcf:q} \

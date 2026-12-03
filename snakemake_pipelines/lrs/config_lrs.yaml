@@ -249,7 +249,9 @@ evidence_max_svlen: null
 evidence_min_gq: 20          # Flag low GQ; missing GQ stays unknown.
 evidence_min_dp: 5           # Review native DP or genotype evidence count, not genomic depth.
 evidence_qual_review: 25     # Descriptive QUAL review threshold, not a hard filter.
-# evidence_blacklist_bed: "/path/to/low_mappability_segdup.bed"
+# REQUIRED for new discovery: install a GRCh38 mask matching your actual FASTA (gaps, false duplications, low-mappability/segmental duplication intervals).
+# Replace this example path with the installed BED; no empty or silent fallback is accepted.
+evidence_blacklist_bed: "/DATA/Reference/hg38_difficult_regions.bed"
 
 # Companion evidence set only.  The complete Jasmine callset remains the
 # source of truth even for single-caller calls.
