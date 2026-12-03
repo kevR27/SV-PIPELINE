@@ -226,7 +226,7 @@ class TestClinicalCandidateTables(unittest.TestCase):
         self.assertEqual(out.loc["positive", "CLINICAL_CNV_CLASS"], "LIKELY_PATHOGENIC")
         self.assertEqual(out.loc["unannotated", "GENE"], ".")
 
-    def test_integrator_carries_core_hon_and_event_classification(self):
+    def test_integrator_preserves_class_and_native_phenotype_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "input.vcf").write_text(
@@ -236,22 +236,29 @@ class TestClinicalCandidateTables(unittest.TestCase):
                 {"SV_ID": "event", "Annotation_mode": "full", "Gene_name": "OPA1",
                  "ACMG_class": "4", "AnnotSV ranking score": "0.90", "AnnotSV ranking criteria": "2C-1"},
                 {"SV_ID": "event", "Annotation_mode": "split", "Gene_name": "OPA1", "ACMG_class": "5",
-                 "Overlapped_CDS_percent": "25"},
+                 "Overlapped_CDS_percent": "25", "Exomiser_gene_pheno_score": "0.8"},
             ]).to_csv(folder / "ann.tsv", sep="\t", index=False)
             pd.DataFrame([{"SV_ID": "Sniffles2.DEL.1", "CALLER": "Sniffles2", "CHROM": "chr3",
                            "START": "1000", "END": "3000", "SVTYPE": "DEL", "SVLEN": "-2000",
                            "CALLER_SUPPORT": "8", "CALLER_GT": "0/1", "CALLER_GQ": "30", "CALLER_DP": "20",
                            "EVIDENCE_STATUS": "PASS", "EVIDENCE_FLAGS": "."}]).to_csv(folder / "caller.tsv", sep="\t", index=False)
-            pd.DataFrame([{"gene": "OPA1", "HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED": "0.8",
-                           "HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_NORMALIZED": "0.1",
-                           "HON_SEMANTIC_SIMILARITY_NORMALIZED": "0.5"}]).to_csv(folder / "rank.tsv", sep="\t", index=False)
             subprocess.run([sys.executable, str(ROOT / "scripts/build_integrated_sv_gene_tsv.py"),
                             "--sequencing-type", "LRS", "--jasmine-id-prefixes",
                             "--vcf", str(folder / "input.vcf"), "--annotsv", str(folder / "ann.tsv"),
                             "--caller-tsv", str(folder / "caller.tsv"),
-                            "--ranking", str(folder / "rank.tsv"), "--output", str(folder / "integrated.tsv")],
+                            "--output", str(folder / "integrated.tsv")],
                            check=True, capture_output=True)
             evidence = pd.read_csv(folder / "integrated.tsv", sep="\t", dtype=str)
+            self.assertNotIn("HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED", evidence.columns)
+            self.assertNotIn("INTEGRATED_DISCOVERY_SCORE", evidence.columns)
+            from rank_sv import rank_events
+            from build_integrated_sv_gene_tsv import read_vcf, read_tsv
+            master, _ = read_vcf(folder / "input.vcf")
+            native = rank_events(master, read_tsv(folder / "ann.tsv"))
+            self.assertEqual(native[0]["GENE"], "OPA1")
+            self.assertEqual(float(native[0]["EXOMISER_HPO_SCORE"]), 0.8)
+            evidence["EXOMISER_HPO_SCORE"] = native[0]["EXOMISER_HPO_SCORE"]
+            evidence["EXOMISER_HPO_STATUS"] = native[0]["EXOMISER_HPO_STATUS"]
             out = build_clinical_table(evidence).iloc[0]
             self.assertEqual(out.CLINICAL_CNV_CLASS, "LIKELY_PATHOGENIC")
             self.assertEqual(out.ANNOTSV_CLASSIFICATION_SOURCE, "FULL_EVENT_ROW")
