@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Combine SV ranks, existing evidence and reported Genomiser variants.
 
-Exactly one primary row per SV–gene pair. The best native reported model
-is displayed there; additional models and disease hypotheses have linked rows.
+Exactly one primary row per SV–gene pair. Native Genomiser model summaries
+are consolidated on that row; full model details remain in the native reports.
+Alternative disease hypotheses retain their own linked rows.
 Original event and model ranks are not recalculated.
 This table is for review, not a new pathogenicity score.
 """
@@ -29,7 +30,6 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Identity and the independent review orders.
     "SAMPLE_ID", "SOURCE", "SV_ID", "GENE", "SVTYPE", "RANK_GROUP", "SV_RANK",
-    "GENOMISER_MODEL_RANK", "GENOMISER_MODEL_ROLE", "GENOMISER_MODEL_COUNT",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     # A compact biological interpretation block.
     "ACMG_CLASS", "PANEL_STATUS", "SV_GENE_RELATIONSHIP", "ALLELE_EFFECT",
@@ -37,8 +37,7 @@ FIRST = [
     "ALLELE_DISEASE_MOI", "ALLELE_GENOTYPE", "ALLELE_INHERITANCE_STATUS",
     "ALLELE_DISEASE_MECHANISM_STATUS", "POPULATION_AF", "AF_STATUS",
     "CALLER_COUNT", "DEPTH_SUPPORT_CLASS", "EXOMISER_HPO_SCORE",
-    "GENOMISER_SCORE", "GENOMISER_CONTRIBUTING", "GENOMISER_FUNCTIONAL_CLASS",
-    "GENOMISER_PHENOTYPE_BASIS",
+    "EVIDENCE_SOURCES",
     # Explicit gene and disease evidence.
     "ACMG_STATUS", "PRIORITY_GENES", "GENE_ANNOTATION_SOURCE",
     "GENE_REGION", "VEP_CONSEQUENCES", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
@@ -48,7 +47,10 @@ FIRST = [
     "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
     "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
     # Native model evidence; this is not an allele-assessment score.
-    "GENOMISER_MOI", "GENOMISER_HPO_SCORE", "GENOMISER_HUMAN_PHENO_SCORE",
+    "GENOMISER_MODEL_COUNT", "GENOMISER_MODEL_SUMMARY", "GENOMISER_MODEL_ROLE",
+    "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_SCORE", "GENOMISER_CONTRIBUTING",
+    "GENOMISER_FUNCTIONAL_CLASS", "GENOMISER_PHENOTYPE_BASIS",
+    "GENOMISER_HPO_SCORE", "GENOMISER_HUMAN_PHENO_SCORE",
     "GENOMISER_MOUSE_PHENO_SCORE", "GENOMISER_FISH_PHENO_SCORE", "GENOMISER_WALKER_SCORE",
     "GENOMISER_GENE_VARIANT_SCORE",
     "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ", "GENOMISER_MAX_PATH_SOURCE",
@@ -308,6 +310,54 @@ def native_model_order(fields):
     return rank, not contributing, value(fields, "GENOMISER_MOI"), tuple(sorted((k, str(v)) for k, v in fields.items()))
 
 
+def model_summary(reports):
+    """Compact native model evidence; do not combine model-specific scores."""
+    summaries = []
+    for fields in reports:
+        summary = ", ".join(f"{label}={value(fields, key)}" for label, key in (
+            ("MOI", "GENOMISER_MOI"), ("rank", "GENOMISER_MODEL_RANK"),
+            ("combined", "GENOMISER_SCORE"), ("contributing", "GENOMISER_CONTRIBUTING"),
+            ("variant_score", "GENOMISER_VARIANT_SCORE")))
+        summaries.append(summary)
+    return " | ".join(dict.fromkeys(summaries)) or "."
+
+
+def evidence_sources(row):
+    """Name sources of available evidence, not a count of independent votes.
+
+    Detailed source-specific fields remain authoritative. A missing or
+    rejected observation is not labelled as support from that source.
+    """
+    sources = []
+    if value(row, "CALLERS") != ".":
+        sources.append("Calls: " + value(row, "CALLERS"))
+    annotations = {
+        "ANNOTSV_AND_VEP": "AnnotSV, VEP",
+        "ANNOTSV_ONLY": "AnnotSV",
+        "VEP_ONLY": "VEP",
+        "NATIVE_ANNOTSV_ONLY": "AnnotSV",
+    }
+    annotation = annotations.get(value(row, "GENE_ANNOTATION_SOURCE"))
+    if annotation:
+        sources.append("Gene annotation: " + annotation)
+    if value(row, "ACMG_CLASS") != ".":
+        sources.append("CNV class: AnnotSV")
+    if value(row, "EXOMISER_HPO_STATUS") == "EVALUATED" and value(row, "EXOMISER_HPO_SCORE") != ".":
+        sources.append("Native phenotype score: AnnotSV/Exomiser")
+    if value(row, "ALLELE_DISEASE_PHENOTYPE_SOURCE") != ".":
+        sources.append("Disease phenotype: " + value(row, "ALLELE_DISEASE_PHENOTYPE_SOURCE"))
+    if value(row, "ALLELE_DISEASE_SOURCE") != ".":
+        sources.append("Disease model: " + value(row, "ALLELE_DISEASE_SOURCE"))
+    if value(row, "POPULATION_AF") != "." and value(row, "AF_SOURCE") != ".":
+        sources.append("Population: " + value(row, "AF_SOURCE"))
+    if value(row, "ALLELE_POPULATION_AF") != "." and value(row, "ALLELE_POPULATION_SOURCE") != ".":
+        sources.append("Allele AF: " + value(row, "ALLELE_POPULATION_SOURCE"))
+    if value(row, "GENOMISER_MATCH") in {"ID_GENE_ALLELE", "ID_GENE_PREPARED_DELETION",
+                                         "REPORTED_SMALL_VARIANT"}:
+        sources.append("Variant/model report: Genomiser")
+    return " | ".join(sources) or "."
+
+
 def add_genomiser(svs, variants, genes=()):
     """Only attach an SV result with matching ID, gene, coordinates and alleles.
 
@@ -353,7 +403,7 @@ def add_genomiser(svs, variants, genes=()):
                                    else match,
                 **fields,
             })
-    result, additional_models = [], []
+    result = []
     matched_ids = {key[0] for key in matches}
     for row in svs:
         ident = value(row, "SV_ID")
@@ -375,21 +425,15 @@ def add_genomiser(svs, variants, genes=()):
         if not reports:
             result.append({**row, "GENOMISER_MATCH": "NOT_MATCHED"})
             continue
-        result.append({**row, **reports[0], "GENOMISER_MODEL_ROLE": "TOP_REPORTED_MODEL"})
-        # Preserve every other distinct native report, including different
-        # reports for a tied model, without duplicating unrelated SV evidence.
-        identity = {key: value(row, key) for key in
-                    ("SV_ID", "GENE", "SVTYPE", "CHROM", "START", "END", "CHR2", "POS2")}
-        for fields in reports[1:]:
-            additional_models.append({**identity, **fields,
-                                      "SOURCE": "SV_GENOMISER_MODEL",
-                                      "GENOMISER_MODEL_ROLE": "ADDITIONAL_MODEL_REPORT"})
+        result.append({**row, **reports[0],
+                       "GENOMISER_MODEL_ROLE": "TOP_REPORTED_MODEL",
+                       "GENOMISER_MODEL_SUMMARY": model_summary(reports)})
     for key, items in models.items():
         if key not in used_models:
             for gene_row in items:
                 other.append({"SOURCE": "GENOMISER_GENE", "GENE": value(gene_row, "GENE_SYMBOL"),
                               **model_fields(gene_row)})
-    return result + additional_models + other
+    return result + other
 
 
 def hypothesis_identity(row):
@@ -514,6 +558,8 @@ def main():
         add_vcf(rows, name, path)
     for row in rows:
         row["SAMPLE_ID"] = args.sample or "."
+        if row["SOURCE"] == "SV":
+            row["EVIDENCE_SOURCES"] = evidence_sources(row)
     rows = list(distinct_rows(rows))
     # Enforce the primary grain even after all supplemental joins.
     primary = [row for row in rows if row["SOURCE"] == "SV"]

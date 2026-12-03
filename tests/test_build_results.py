@@ -106,22 +106,37 @@ class ResultsTests(unittest.TestCase):
         alt = dict(report,**{"#RANK":"7","MOI":"AR","EXOMISER_GENE_COMBINED_SCORE":"0.65"})
         gene_model = {"#RANK":"2","GENE_SYMBOL":"A","MOI":"AD","EXOMISER_GENE_PHENO_SCORE":"0.9"}
         rows = add_genomiser([sv],[alt,top,top],[gene_model,gene_model])
-        self.assertEqual(len(rows),2)
+        self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]["SOURCE"],"SV")
         self.assertEqual(rows[0]["GENOMISER_MODEL_RANK"],"2")
         self.assertEqual(rows[0]["GENOMISER_MODEL_COUNT"],2)
         self.assertEqual(rows[0]["GENOMISER_HPO_SCORE"],"0.9")
         self.assertEqual(rows[0]["SV_RANK"],"3")
-        self.assertEqual(rows[1]["SOURCE"],"SV_GENOMISER_MODEL")
-        self.assertEqual(rows[1]["GENOMISER_MODEL_RANK"],"7")
-        self.assertEqual(rows[1]["SV_ID"],"v")
-        self.assertEqual(rows[1]["GENE"],"A")
-        self.assertNotIn("SV_RANK",rows[1])
-        self.assertNotIn("ALLELE_GENOTYPE",rows[1])
-        self.assertNotIn("ALLELE_DISEASE_NAME",rows[1])
+        self.assertEqual(rows[0]["ALLELE_DISEASE_NAME"],"Disease A")
+        summary = rows[0]["GENOMISER_MODEL_SUMMARY"]
+        self.assertIn("MOI=AD, rank=2, combined=0.92, contributing=1",summary)
+        self.assertIn("MOI=AR, rank=7, combined=0.65, contributing=1",summary)
+        self.assertEqual(summary.count("MOI=AD"),1)
         filtered = [r for r in rows if float(r["GENOMISER_SCORE"]) >= .7]
         self.assertEqual(filtered[0]["GENOMISER_MODEL_RANK"],"2")
         self.assertEqual(filtered[0]["SV_RANK"],"3")
+
+    def test_evidence_sources_only_identify_available_evidence(self):
+        from build_results import evidence_sources, FIRST
+        row = dict(CALLERS="MANTA;DELLY",GENE_ANNOTATION_SOURCE="ANNOTSV_AND_VEP",
+                   ACMG_CLASS="VUS", EXOMISER_HPO_STATUS="EVALUATED",EXOMISER_HPO_SCORE="0",
+                   ALLELE_DISEASE_PHENOTYPE_SOURCE="HPOA",
+                   POPULATION_AF="0",AF_SOURCE="GNOMAD_SV_AF",
+                   GENOMISER_MATCH="ID_GENE_ALLELE")
+        sources = evidence_sources(row)
+        for expected in ("MANTA;DELLY","Gene annotation: AnnotSV, VEP",
+                         "CNV class: AnnotSV","Native phenotype score: AnnotSV/Exomiser",
+                         "Disease phenotype: HPOA","Population: GNOMAD_SV_AF",
+                         "Variant/model report: Genomiser"):
+            self.assertIn(expected,sources)
+        self.assertEqual(evidence_sources({"AF_SOURCE":"NEEDLR_AF","GENOMISER_MATCH":"NOT_MATCHED"}),".")
+        self.assertLess(FIRST.index("SV_RANK"),FIRST.index("ACMG_CLASS"))
+        self.assertGreater(FIRST.index("GENOMISER_MODEL_RANK"),FIRST.index("ALLELE_DISEASE_NAME"))
 
     def test_literal_structural_variants_are_not_small_variants(self):
         sv = dict(SV_ID="ins", GENE="A", SVTYPE="INS", CHROM="chr1",

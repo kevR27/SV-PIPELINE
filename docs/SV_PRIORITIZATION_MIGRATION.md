@@ -9,7 +9,7 @@ or replaced by this table.
 
 - `SOURCE=SV`: each original master SV and associated gene (including
   unresolved/intergenic events); exactly one primary row per SV–gene pair.
-- `SOURCE=SV_GENOMISER_MODEL`: additional native Genomiser model reports linked by SV_ID and GENE. The lowest native model rank is displayed on the main SV row, with the number of matched models. Additional reports do not repeat allele assessment or the SV rank.
+- Matched Genomiser inheritance models are summarized together on the primary SV–gene row. Full model-specific evidence remains in the original Genomiser gene and variant reports. No additional SV rows are generated for matched MOI models.
 - `RANK_GROUP=CLASSIFIED_CNV`: native AnnotSV CNV class, phenotype evidence
   and OMIM ordering. `UNCLASSIFIED_OR_NON_CNV`: separately ordered review
   of other events. `SV_RANK` is dense within its own group only.
@@ -77,7 +77,7 @@ before relying on its scores in the thesis.
 ## Figures and benchmarking
 
 `scripts/results_views.py` derives one SV–gene row per master pair and one
-event row per original master ID without counting additional model or disease hypothesis rows.
+event row per original master ID without counting alternative disease hypothesis or other supplemental rows.
 Python and R result-based plots select from the two native event groups.
 Technical QC, raw callers, repeats, coverage and female-only methylation/XCI
 continue to use their original evidence files. For direct plotting use
@@ -115,27 +115,85 @@ The results include `GENOMISER_INPUT_GT` and `GENOMISER_GT_STATUS`, recording th
 
 `SAMPLE_ID`, native event rank and gene annotation source lead the table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no curated or direct Monarch disease association was available. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. The native ranks are not recalculated by the results builder.
 
-## Reading, filtering and counting
+## Interpretation strategy for hereditary optic neuropathy
 
-Start with `SOURCE=SV`. The first columns contain identity, original ranks,
-coordinates, ACMG class, gene relationship, selected disease, genotype,
-population evidence and Genomiser summary. Longer provenance and source-specific
-fields follow. A single event may affect multiple genes; count distinct SV_ID
-within SOURCE=SV for master-event totals (paired breakends may still represent
-one molecular rearrangement).
+Use three complementary views of the same authoritative sample results. They
+answer different biological questions; they are not competing global rankings.
 
-The main SV row displays the lowest native reported Genomiser model rank.
-`GENOMISER_MODEL_COUNT` is the number of distinct matched (rank, MOI) models.
-Additional native reports use `SOURCE=SV_GENOMISER_MODEL`, linked by SV_ID and
-GENE, without a second copy of allele assessment or the event rank. The selected
-disease hypothesis and the displayed Genomiser model are independent and their
-MOIs need not agree. Identical source records are deduplicated, not distinct
-disease mechanisms or inheritance models. A conflict is not silently resolved.
+| Analysis | Biological question | Primary evidence |
+|---|---|---|
+| Structural variant prioritization | Which called SVs have plausible functional consequences? | Native SV event rank within its group, AnnotSV ACMG class for CNVs, gene disruption, population frequency, caller/read and depth support |
+| Established HON disease hypotheses | Does this specific SV–gene–disease hypothesis explain the patient's phenotype? | Disease-specific optic atrophy association, observed additional HPO terms, curated disease validity, inheritance and mechanism compatibility |
+| Novel candidate discovery | Could a credible variant implicate a less characterized HON gene? | Native Genomiser combined/model scores, direct human/model-organism or PPI phenotype evidence, contributing-variant status, functional consequence, rarity and technical support |
 
-For Genomiser-only review, filter reported records by GENOMISER_SCORE and,
-if relevant, GENOMISER_CONTRIBUTING, retaining native GENOMISER_MODEL_RANK.
-This produces a subset with gaps in ranks, not a new ranking. Do not apply a
-Genomiser score cutoff to the entire master-SV table: unreported SVs (including
-unsupported breakends) must stay available for independent review.
+### 1. Structural variant prioritization
 
-`GENOMISER_PHENOTYPE_BASIS` describes the four rounded native gene-report scores (human, mouse, fish and walker/PPI): PPI_ONLY, PPI_HIGHER, DIRECT_PHENOTYPE_HIGHER, DIRECT_AND_PPI_TIED, NO_POSITIVE_SCORE, or UNKNOWN. This does not assign a new score or establish a disease association. Missing or ambiguous native gene-model matches are not imputed. Use the individual source scores to distinguish network-based prioritization from direct human/model-organism phenotype evidence.
+Start with `SOURCE=SV`, preserving all master SV–gene associations. Interpret
+`SV_RANK` within `RANK_GROUP` only. Review deletion/duplication class separately
+from inversions, insertions and breakends. Require appropriate functional
+and technical context; overlap alone does not establish a disruptive allele.
+Count distinct SV_ID for master call totals, not table rows. Paired breakends
+may still represent one molecular rearrangement.
+
+### 2. Established HON disease hypotheses
+
+Inspect `ALLELE_DISEASE_PHENOTYPE_RELEVANCE`, optic atrophy match, matched
+patient HPO terms, disease validity, genotype, inheritance and molecular
+mechanism. The primary row shows one selected disease hypothesis; alternatives
+are preserved as `SOURCE=SV_DISEASE`. Do not transfer a mechanism from an
+unrelated disease of the same gene. Unreported phenotypes, uncharacterized
+mechanisms and unavailable family genotypes are not negative evidence.
+Do not require every additional symptom to match.
+
+### 3. Novel candidate discovery
+
+Review native Genomiser model evidence, including functional class, individual
+variant score, population frequency, contributing status, and direct versus
+network phenotype basis. PPI is an indirect hypothesis-generating signal,
+not clinical evidence of a disease association. The current hiPhive threshold
+is 0.65; calibrate against known-positive samples before claiming sensitivity.
+Do not require known HON panel membership or a documented disease association
+for every novel candidate. Keep unreported SVs available for independent review.
+
+## Consolidated evidence and independent ranks
+
+Only the native SV rank appears in the main prioritization block. Native
+`GENOMISER_MODEL_RANK` is retained in the separate Genomiser evidence block,
+not compared, averaged or added to SV_RANK. Genomiser ranks gene–inheritance
+models, not master SV events. The scalar Genomiser model fields on a matched
+SV row describe the lowest native reported rank; they are not a consensus
+across inheritance models. `GENOMISER_MODEL_COUNT` counts distinct native
+rank/MOI models and `GENOMISER_MODEL_SUMMARY` records each distinct compact
+report's MOI, rank, combined score, contributing status and variant score.
+Identical summaries are displayed once. Full native details remain in
+`genomiser/<sample>.genomiser.genes.tsv` and
+`genomiser/<sample>.genomiser.variants.tsv`. Genomiser-only variants may
+still have multiple model-specific rows; these are not additional master SVs.
+
+`EVIDENCE_SOURCES` describes which tools and databases supplied available
+evidence by domain. Source-specific match statuses, population sources,
+caller support, native predictions and disease provenance remain authoritative.
+Multiple tools can share reference data and reads; their agreement is not a
+count of independent observations. Distinct disease hypotheses remain separate,
+and the displayed Genomiser MOI need not agree with the selected disease MOI.
+
+`GENOMISER_PHENOTYPE_BASIS` describes the four rounded native gene-report scores
+(human, mouse, fish and walker/PPI): PPI_ONLY, PPI_HIGHER,
+DIRECT_PHENOTYPE_HIGHER, DIRECT_AND_PPI_TIED, NO_POSITIVE_SCORE, or UNKNOWN.
+No new score is computed.
+
+## Filtering and reporting
+
+Filtering a saved result or native report by combined score and contributing
+status preserves its original ranks. A rerun with changed YAML parameters
+can change native ranks. Never renumber a filtered table as if it were the
+original ranking. For all inheritance models, use the native variant report;
+the scalar combined score and contributing flag on a primary SV row describe
+only the displayed model. A high combined model score is not proof of high
+individual variant pathogenicity. Do not apply a Genomiser threshold to the
+entire SV table, because unreported or unsupported SVs would be lost.
+
+For interpretation and thesis reporting, document the evidence from the three
+views, then reconcile candidates by variant and gene identity. Keep discovery,
+prioritization and biological validation separate. Record the pipeline commit,
+reference releases, query phenotype provenance and filtering configuration.

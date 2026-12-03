@@ -81,7 +81,8 @@ class ResultsIntegration(unittest.TestCase):
             self.assertEqual(len(events),5)
             self.assertEqual(len(pairs),6)
             self.assertEqual(sum(r["SOURCE"]=="SV" for r in rows),6)
-            self.assertEqual(sum(r["SOURCE"]=="SV_GENOMISER_MODEL" for r in rows),1)
+            self.assertFalse(any(r["SOURCE"]=="SV_GENOMISER_MODEL" for r in rows))
+            self.assertEqual(len(rows),6)
             self.assertEqual(len({(r["SV_ID"],r["GENE"]) for r in rows if r["SOURCE"]=="SV"}),6)
             by_pair={(r["SV_ID"],r["GENE"]):r for r in pairs}
             self.assertEqual(by_pair["del","B"]["EXOMISER_HPO_SCORE"],"0.0")
@@ -90,7 +91,12 @@ class ResultsIntegration(unittest.TestCase):
             self.assertEqual(by_pair["inv","D"]["ACMG_CLASS"],".")
             self.assertEqual(by_pair["inv","D"]["SV_GENE_RELATIONSHIP"],"INVERSION_SPANS_INTACT_GENE")
             self.assertEqual(by_pair["ins","."]["SV_SIZE_BP"],".")
-            self.assertEqual(sum(r.get("GENOMISER_MATCH")=="ID_GENE_ALLELE" for r in rows),2)
+            self.assertEqual(sum(r.get("GENOMISER_MATCH")=="ID_GENE_ALLELE" for r in rows),1)
+            matched = next(r for r in rows if r.get("GENOMISER_MATCH")=="ID_GENE_ALLELE")
+            self.assertEqual(matched["GENOMISER_MODEL_COUNT"],"2")
+            self.assertIn("MOI=AD",matched["GENOMISER_MODEL_SUMMARY"])
+            self.assertIn("MOI=AR",matched["GENOMISER_MODEL_SUMMARY"])
+            self.assertIn("Variant/model report: Genomiser",matched["EVIDENCE_SOURCES"])
             save=plot_results.save_figure
             out=root/"plots"
             with patch.object(sys,"argv",["plot_results","--input",str(results),"--out-dir",str(out),"--sample","SYNTHETIC"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):

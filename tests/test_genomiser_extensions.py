@@ -270,7 +270,7 @@ class EditableGenomeAnalysisTests(unittest.TestCase):
             "AUTOSOMAL_RECESSIVE_COMP_HET": 1.0, "X_DOMINANT": 0.1,
             "X_RECESSIVE_HOM_ALT": 0.1, "X_RECESSIVE_COMP_HET": 1.0,
             "MITOCHONDRIAL": 0.2})
-        self.assertEqual(steps["priorityScoreFilter"]["minPriorityScore"],0.70)
+        self.assertEqual(steps["priorityScoreFilter"]["minPriorityScore"],0.65)
         self.assertIn("GNOMAD_G_NFE",config["frequencySources"])
         self.assertEqual(steps["pathogenicityFilter"]["target"],"NON_CODING")
         self.assertNotIn("variantEffectFilter",steps)

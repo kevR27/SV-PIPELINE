@@ -55,8 +55,8 @@ steps: [
   # which are least likely to contribute to the phenotype defined in hpoIds, this will
   # dramatically reduce the time and memory required to analyse a genome.
   # HON research threshold: retain PPI but reject weaker overall matches.
-  # Compare known-positive recovery to the upstream 0.501 and previous 0.65.
-    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.70 },
+  # Compare known-positive recovery to the upstream 0.501 baseline.
+    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.65 },
     geneBlacklistFilter: { },
     failedVariantFilter: { },
     alleleBalanceFilter: { },

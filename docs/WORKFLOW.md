@@ -12,7 +12,7 @@ The analysis is per patient. Caller identity, event identity, gene association, 
 | Phenotype | Monarch/HPO and native AnnotSV Exomiser backend | Same | Preserve observed versus reference-derived HPO provenance. |
 | Complementary evidence | Phasing, STR, MEI, methylation where available | GRIDSS, STR, MEI, mtDNA and other configured evidence | Unavailable evidence stays unavailable; support does not prove causation. |
 | Genomiser | Combined small-variant VCF and projected SV VCF | Same | Native gene/model output is not an SV event rank. |
-| Results | Shared builder | Shared builder | One authoritative per-patient TSV, with original SV identities preserved. |
+| Results | Shared builder | Shared builder | One authoritative per-patient TSV; one primary row per SV–gene pair, compact matched Genomiser model summary, original native reports retained. |
 
 ## VCF generation, filtering and merging
 
@@ -38,4 +38,4 @@ Native CNV event classification, gene-level phenotype matches and other SV event
 
 Synthetic regressions and rule parsing verify software contracts, not actual caller accuracy, annotation completeness, resource installation or clinical correctness. For a real patient, dry-run the complete DAG with local paths, check callset counts and exact caller links, inspect genotype projection statuses, verify annotation coverage and phenotype control, and independently inspect representative SVs in the original alignments.
 
-The initial integrated evidence table and native phenotype rank use the same conservative AnnotSV matching rules. VEP-only gene associations from the same master SV ID are retained as evidence-only genes, without copying a native split-gene phenotype score from another gene. The final table places sample identity, event rank, gene context, allele assessment, native Genomiser functional class and individual scores before long allele strings.
+The initial integrated evidence table and native phenotype rank use the same conservative AnnotSV matching rules. VEP-only gene associations from the same master SV ID are retained as evidence-only genes, without copying a native split-gene phenotype score from another gene. The final table places sample identity, event rank, gene context, allele assessment and source attribution first. Genomiser rank and scores appear together in their own evidence section. See the [three-view interpretation strategy](SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy).

@@ -17,7 +17,7 @@ Use the configuration in the corresponding directory. Set the sample selection, 
 
 `<results>/<sample>/<sample>_results.tsv.gz`
 
-The results table preserves master SV identities and associated genes, native AnnotSV classifications and phenotype evidence, independent biological and technical checks, and Genomiser findings. Native Genomiser model ranks and SV event ranks are distinct. A missing value is not a negative result. Review candidates in the context of original VCFs, caller support, phenotype provenance and independent clinical evidence; this is a research pipeline, not a validated diagnostic report.
+The results table preserves master SV identities and associated genes, native AnnotSV classifications and phenotype evidence, independent biological and technical checks, and Genomiser findings. Each primary SV–gene association appears once, with matched Genomiser models summarized and original native reports retained. SV event ranks and Genomiser model ranks are distinct and shown in separate evidence sections. Follow the [three-view HON interpretation strategy](docs/SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy). A missing value is not a negative result. Review candidates in the context of original VCFs, caller support, phenotype provenance and independent clinical evidence; this is a research pipeline, not a validated diagnostic report.
 
 Original callsets and evidence tables remain available. No cross-patient ranking is needed.
 
