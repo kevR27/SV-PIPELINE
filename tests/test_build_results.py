@@ -65,6 +65,19 @@ class ResultsTests(unittest.TestCase):
         self.assertNotIn("CLINICAL_REVIEW_RANK", rows[0])
         self.assertNotIn("CLINICAL_REVIEW_GROUP", rows[0])
 
+    def test_literal_structural_variants_are_not_small_variants(self):
+        sv = dict(SV_ID="ins", GENE="A", SVTYPE="INS", CHROM="chr1",
+                  START="100", END="100", REF="A", ALT="A"+"C"*60)
+        report = dict(VCF_ID="ins", GENE_SYMBOL="A", CONTIG="1",
+                      START="100", END="100", REF=sv["REF"], ALT=sv["ALT"],
+                      FUNCTIONAL_CLASS="intron_variant")
+        result = add_genomiser([sv],[report])
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["GENOMISER_MATCH"],"ID_GENE_ALLELE")
+        self.assertEqual(result[0]["GENOMISER_FUNCTIONAL_CLASS"],"intron_variant")
+        self.assertEqual(add_genomiser([sv],[dict(report,VCF_ID="other")])[1]["SOURCE"],
+                         "GENOMISER_UNMATCHED_SV")
+
     def test_prepared_large_deletion_reconciliation_is_exact(self):
         sv = dict(SV_ID="del", GENE="A", SVTYPE="DEL", CHROM="chr1",
                   START="100", END="1099", SVLEN="-999", REF="A"*1000, ALT="A")

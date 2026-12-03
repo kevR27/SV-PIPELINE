@@ -40,7 +40,14 @@ rule genomiser_genome:
         """
         set -euo pipefail
         mkdir -p "$(dirname {log:q})"
-        python {input.runner:q}                 --sample {wildcards.sample:q}                 --small-vcf {input.small:q} --sv-vcf {input.sv:q} --sv-evidence {input.sv_evidence:q}                 --phenopacket {input.packet:q} --analysis {input.analysis:q}                 --jar {input.jar:q} --data-dir {params.data:q}                 --remm {input.remm:q}                 --genome-version {params.genome_version:q}                 --phenotype-version {params.phenotype_version:q}                 --java {params.java:q} --memory-gb {params.memory}                 --outdir {params.outdir:q} > {log:q} 2>&1
+        python {input.runner:q} \
+            --sample {wildcards.sample:q} --small-vcf {input.small:q} \
+            --sv-vcf {input.sv:q} --sv-evidence {input.sv_evidence:q} \
+            --phenopacket {input.packet:q} --analysis {input.analysis:q} \
+            --jar {input.jar:q} --data-dir {params.data:q} --remm {input.remm:q} \
+            --genome-version {params.genome_version:q} --phenotype-version {params.phenotype_version:q} \
+            --java {params.java:q} --memory-gb {params.memory} \
+            --outdir {params.outdir:q} > {log:q} 2>&1
         test -s {output.genes:q}
         test -s {output.variants:q}
         test -s {output.html:q}

@@ -155,7 +155,7 @@ rule build_results:
     shell:
         """
         set -euo pipefail
-        python {input.script:q} --rank {input.rank:q} --evidence {input.evidence:q} \
+        python {input.script:q} --sample {wildcards.sample:q} --rank {input.rank:q} --evidence {input.evidence:q} \
             --gene-bed {input.gene_bed:q} --panel {input.panel:q} \
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
             --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} --genomiser-gt-audit {input.gt_audit:q} \

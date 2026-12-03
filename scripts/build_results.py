@@ -23,16 +23,26 @@ from sv_evidence_common import clean_evidence
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
+# Primary interpretation first; raw annotation and potentially huge alleles last.
 FIRST = [
-    "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
-    "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
-    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE", "MONARCH_HON_HPO",
+    "SAMPLE_ID", "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
+    "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP", "PANEL_STATUS",
+    "PRIORITY_GENES", "ACMG_CLASS", "ACMG_STATUS",
+    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
+    "GENE_ANNOTATION_SOURCE", "SV_GENE_RELATIONSHIP", "GENE_REGION", "VEP_CONSEQUENCES",
+    "ALLELE_GENOTYPE", "ALLELE_EFFECT", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_MOI",
+    "ALLELE_DISEASE_VALIDITY", "ALLELE_DISEASE_MECHANISM_STATUS", "ALLELE_INHERITANCE_STATUS",
+    "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
+    "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
-    "GENOMISER_SCORE", "GENOMISER_MATCH", "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "SV_GENE_RELATIONSHIP",
-    "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
-    "SV_SIZE_BP", "POPULATION_AF", "GENE_REGION", "INVERSION_SUPPORT",
-    "MAX_CALLER_READS", "QUALITY_CHECK", "CLASSIFICATION_CHECK",
-    "POPULATION_CHECK", "GENE_DISEASE_CHECK",
+    "GENOMISER_FUNCTIONAL_CLASS", "GENOMISER_SCORE", "GENOMISER_HPO_SCORE",
+    "GENOMISER_GENE_VARIANT_SCORE", "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ",
+    "GENOMISER_MAX_PATH_SOURCE", "GENOMISER_MAX_PATH", "GENOMISER_MATCH",
+    "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS",
+    "CALLERS", "CALLER_COUNT", "FILTER", "POPULATION_AF", "AF_STATUS", "AF_SOURCE",
+    "MAX_CALLER_READS", "DEPTH_SUPPORT_CLASS", "INVERSION_SUPPORT",
+    "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK",
+    "EVIDENCE_MATCH", "SVLEN",
 ]
 
 
@@ -88,6 +98,8 @@ def merge_sv(ranks, evidence):
                 if not equal:
                     raise ValueError("Different variant coordinates or type for " + str(key))
         row.update(new)
+        if not new and value(old, "GENE_ANNOTATION_SOURCE") == "VEP_ONLY":
+            row["ANNOTSV_MATCH"] = "NO_GENE_SPECIFIC_ANNOTATION"
         row["SV_ID"], row["GENE"] = key
         row["SOURCE"] = "SV"
         row["EVIDENCE_MATCH"] = ("BOTH" if old and new else
@@ -298,7 +310,13 @@ def add_source(rows, name, path):
                   "END": value(original, "END")}
         if record["START"] == ".":
             record["START"] = value(original, "POS")
-        record.update({name + "_" + key: val for key, val in clean_evidence(original).items()})
+        if name == "SV_DISEASE":
+            # Disease hypotheses share the same readable allele columns as SV rows.
+            # Their original source table retains full repeated annotation context.
+            record.update({key: val for key, val in clean_evidence(original).items()
+                           if key.startswith("ALLELE_") or key == "SVTYPE"})
+        else:
+            record.update({name + "_" + key: val for key, val in clean_evidence(original).items()})
         if value(original, "SV_ID") != ".":
             record["SV_ID"] = value(original, "SV_ID")
         rows.append(record)
@@ -327,7 +345,7 @@ def add_vcf(rows, name, path):
 def write_results(rows, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    columns = list(dict.fromkeys(FIRST + [key for row in rows for key in row]))
+    columns = list(dict.fromkeys(FIRST + [key for row in rows for key in row if key not in {"REF", "ALT"}] + ["REF", "ALT"]))
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".results-")
     os.close(fd)
     try:
@@ -343,6 +361,7 @@ def write_results(rows, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sample", help="Patient sample ID")
     parser.add_argument("--rank", required=True)
     parser.add_argument("--gene-bed", required=True)
     parser.add_argument("--panel", required=True)
@@ -383,6 +402,8 @@ def main():
         add_source(rows, name, path)
     for name, path in args.vcf:
         add_vcf(rows, name, path)
+    for row in rows:
+        row["SAMPLE_ID"] = args.sample or "."
     write_results(rows, args.output)
     from collections import Counter
     print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")

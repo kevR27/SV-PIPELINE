@@ -37,3 +37,5 @@ Native CNV event classification, gene-level phenotype matches and other SV event
 ## Validation boundary
 
 Synthetic regressions and rule parsing verify software contracts, not actual caller accuracy, annotation completeness, resource installation or clinical correctness. For a real patient, dry-run the complete DAG with local paths, check callset counts and exact caller links, inspect genotype projection statuses, verify annotation coverage and phenotype control, and independently inspect representative SVs in the original alignments.
+
+The initial integrated evidence table and native phenotype rank use the same conservative AnnotSV matching rules. VEP-only gene associations from the same master SV ID are retained as evidence-only genes, without copying a native split-gene phenotype score from another gene. The final table places sample identity, event rank, gene context, allele assessment, native Genomiser functional class and individual scores before long allele strings.

@@ -25,8 +25,8 @@ from monarch_human_gene_phenotypes import (
     summarize_associations, SUMMARY_FIELDS,
 )
 from build_integrated_sv_gene_tsv import (
-    acmg_class_label, as_int, coord_tuple_from_annotsv, first,
-    genes_from_annot, normalize_svtype, read_tsv, read_vcf,
+    acmg_class_label, first, genes_from_annot, normalize_svtype, read_tsv, read_vcf,
+    master_coordinate, build_annotsv_indexes, annotsv_matches_for_sv,
 )
 from sv_gene_relationship import classify_gene_relationship, DIRECT_RELATIONSHIPS
 
@@ -36,43 +36,6 @@ CLASS_ORDER = {"PATHOGENIC": 5, "LIKELY_PATHOGENIC": 4, "VUS": 3,
 CLASSIFIED = "CLASSIFIED_CNV"
 UNCLASSIFIED = "UNCLASSIFIED_OR_NON_CNV"
 GROUP_ORDER = {CLASSIFIED: 0, UNCLASSIFIED: 1}
-
-
-def master_coordinate(sv):
-    return (sv["CHROM"], as_int(sv["START"]), as_int(sv["END"]),
-            normalize_svtype(sv["SVTYPE"]))
-
-
-def index_annotations(annotations):
-    """Only original VCF IDs are exact matches; do not borrow another ID's row."""
-    by_id, no_id_by_coord = defaultdict(list), defaultdict(list)
-    for row in annotations:
-        original_id = first(row, ["SV_ID", "ID"])
-        if original_id != MISSING:
-            by_id[original_id].append(row)
-        else:
-            coord = coord_tuple_from_annotsv(row)
-            if coord is not None:
-                no_id_by_coord[coord].append(row)
-    return by_id, no_id_by_coord
-
-
-def match_annotations(sv, indexes, coordinate_counts):
-    by_id, by_coord = indexes
-    rows = by_id.get(sv["SV_ID"], [])
-    if rows:
-        return rows, "EXACT_VCF_ID"
-    coord = master_coordinate(sv)
-    # A primary interval does not uniquely identify a breakend.
-    if coord[3] == "BND":
-        return [], "NO_SAFE_BREAKEND_MATCH"
-    rows = by_coord.get(coord, [])
-    if not rows:
-        return [], "NO_MATCH"
-    native_ids = {first(r, ["AnnotSV_ID", "AnnotSV ID"]) for r in rows}
-    if coordinate_counts[coord] != 1 or len(native_ids) != 1 or MISSING in native_ids:
-        return [], "AMBIGUOUS_COORDINATE"
-    return rows, "UNIQUE_COORDINATE"
 
 
 def full_class(svtype, full):
@@ -135,10 +98,10 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
     if len({r["SV_ID"] for r in master}) != len(master):
         raise ValueError("Master SV IDs must be unique")
     coordinates = Counter(master_coordinate(r) for r in master)
-    indexes = index_annotations(annotations)
+    indexes = build_annotsv_indexes(annotations)
     events = []
     for sv in master:
-        matches, match_status = match_annotations(sv, indexes, coordinates)
+        matches, match_status = annotsv_matches_for_sv(sv, *indexes, coordinates)
         full = [r for r in matches if first(r, ["Annotation_mode"]).lower() == "full"]
         split_by_gene = defaultdict(list)
         genes = set()

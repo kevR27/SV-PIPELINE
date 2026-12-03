@@ -4,13 +4,14 @@
 The output is a report. It does not remove variants or change clinical scores.
 """
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import json
 from pathlib import Path
 
 from annotsv_reconciliation import read_skip_log, record_evidence, summarize
-from build_integrated_sv_gene_tsv import read_vcf, read_tsv, build_annotsv_indexes, annotsv_matches_for_sv
+from build_integrated_sv_gene_tsv import read_vcf, read_tsv, build_annotsv_indexes, annotsv_matches_for_sv, master_coordinate
 
 
 def digest(path):
@@ -32,10 +33,11 @@ def main():
     svs, _ = read_vcf(a.vcf)
     annotations = read_tsv(a.annotsv)
     indexes = build_annotsv_indexes(annotations)
+    coordinate_counts = Counter(master_coordinate(sv) for sv in svs)
     notes = read_skip_log(a.unannotated, svs)
     records = []
     for sv in svs:
-        matches, method = annotsv_matches_for_sv(sv, *indexes)
+        matches, method = annotsv_matches_for_sv(sv, *indexes, coordinate_counts)
         records.append({**record_evidence(sv, matches, notes, bool(a.unannotated)),
                         "CHROM": sv["CHROM"], "START": sv["START"], "SVTYPE": sv["SVTYPE"], "ANNOTSV_MATCH": method})
     Path(a.output_tsv).parent.mkdir(parents=True, exist_ok=True)

@@ -43,7 +43,7 @@ def fixture(root):
           annotation("inv","split","D","0.9",kind="INV",tx_start=120,tx_end=180)]
     ranks=rank_events(master,anns,10000)
     write(root/"rank.tsv",ranks)
-    evidence=[dict(r,GENES=r["GENE"],CALLER_COUNT="2",
+    evidence=[dict(r,GENES=r["GENE"],CALLER_COUNT="2",ALLELE_GENOTYPE="HET",ALLELE_INHERITANCE_STATUS="UNKNOWN",
                    GNOMAD_SV_EXACT_MATCH="YES" if r["SV_ID"]=="del" else "NO",
                    GNOMAD_SV_AF="0" if r["SV_ID"]=="del" else ".")
               for r in ranks]
@@ -61,7 +61,7 @@ def fixture(root):
     write(genes,[{"#RANK":"1","GENE_SYMBOL":"A","MOI":"AD"},{"#RANK":"2","GENE_SYMBOL":"A","MOI":"AR"}])
     results=sample/"SYNTHETIC_results.tsv.gz"
     subprocess.run([sys.executable,str(ROOT/"scripts/build_results.py"),
-                    "--rank",str(root/"rank.tsv"),"--evidence",str(root/"evidence.tsv"),
+                    "--sample","SYNTHETIC","--rank",str(root/"rank.tsv"),"--evidence",str(root/"evidence.tsv"),
                     "--gene-bed",str(root/"genes.bed"),"--panel",str(root/"panel.txt"),
                     "--gene-effects",str(root/"effects.tsv"),"--depth",str(root/"depth.tsv"),
                     "--pairs",str(root/"pairs.tsv"),"--genomiser",str(variants),"--genes",str(genes),
@@ -76,6 +76,8 @@ class ResultsIntegration(unittest.TestCase):
             rows,_=read_results(results)
             pairs=sv_gene_rows(rows)
             events=event_rows(rows)
+            self.assertTrue(all(r["SAMPLE_ID"]=="SYNTHETIC" for r in rows))
+            self.assertEqual(rows[0]["ALLELE_GENOTYPE"],"HET")
             self.assertEqual(len(events),5)
             self.assertEqual(len(pairs),6)
             by_pair={(r["SV_ID"],r["GENE"]):r for r in pairs}

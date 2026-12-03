@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import re
 from results_views import read_results, sv_gene_rows, GROUPS
 from pathlib import Path
 
@@ -69,6 +70,15 @@ def variant_type(row, method):
         return alt[1:-1].split(":")[0].upper()
     if "[" in alt or "]" in alt:
         return "BND"
+    ref = get(row, "REF")
+    # Sequence-resolved indels of SV size are not small variants simply
+    # because the ALT is literal rather than symbolic.
+    if re.fullmatch(r"[ACGTN]+", ref, re.I) and re.fullmatch(r"[ACGTN]+", alt, re.I):
+        delta = len(alt) - len(ref)
+        if delta >= 50:
+            return "INS"
+        if delta <= -50:
+            return "DEL"
     return "SMALL"
 
 

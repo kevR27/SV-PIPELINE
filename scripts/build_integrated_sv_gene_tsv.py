@@ -34,7 +34,7 @@ import os
 import re
 import sys
 import tempfile
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from pathlib import Path
 from sv_evidence_common import breakend, same_breakend, population_frequency, gene_symbols, invalid_gene_labels
 from audit_annotsv_evidence import DATABASES, FIELDS as SOURCE_FIELDS, evidence_availability, load_audit
@@ -379,36 +379,39 @@ def coord_tuple_from_annotsv(row: dict):
     return chrom, start, end, svtype
 
 
+def master_coordinate(sv):
+    return (sv["CHROM"], as_int(sv["START"]), as_int(sv["END"]),
+            normalize_svtype(sv["SVTYPE"]))
+
+
 def build_annotsv_indexes(rows: list[dict]):
-    by_id: dict[str, list[dict]] = defaultdict(list)
-    by_coord: dict[tuple, list[dict]] = defaultdict(list)
+    """Index original VCF IDs and only ID-less records by coordinate."""
+    by_id, by_coord = defaultdict(list), defaultdict(list)
     for row in rows:
-        sv_id = first(row, ["SV_ID", "ID", "AnnotSV_ID", "AnnotSV ID"])
+        sv_id = first(row, ["SV_ID", "ID"])
         if sv_id != MISSING:
-            # Some historical needLR-derived AnnotSV files used a prefix.
-            if sv_id.startswith("needLR."):
-                sv_id = sv_id[len("needLR.") :]
             by_id[sv_id].append(row)
-        coord = coord_tuple_from_annotsv(row)
-        if coord:
-            by_coord[coord].append(row)
+        else:
+            coord = coord_tuple_from_annotsv(row)
+            if coord is not None:
+                by_coord[coord].append(row)
     return by_id, by_coord
 
 
-def annotsv_matches_for_sv(sv: dict, by_id, by_coord):
+def annotsv_matches_for_sv(sv, by_id, by_coord, coordinate_counts):
     exact = by_id.get(sv["SV_ID"], [])
     if exact:
-        return exact, "SV_ID"
-    key = (
-        sv["CHROM"],
-        as_int(sv["START"]),
-        as_int(sv["END"]),
-        normalize_svtype(sv["SVTYPE"]),
-    )
-    coord = by_coord.get(key, [])
-    if coord:
-        return coord, "COORDINATE"
-    return [], "NO_MATCH"
+        return exact, "EXACT_VCF_ID"
+    key = master_coordinate(sv)
+    if key[3] == "BND":
+        return [], "NO_SAFE_BREAKEND_MATCH"
+    candidates = by_coord.get(key, [])
+    if not candidates:
+        return [], "NO_MATCH"
+    native_ids = {first(r, ["AnnotSV_ID", "AnnotSV ID"]) for r in candidates}
+    if coordinate_counts[key] != 1 or len(native_ids) != 1 or MISSING in native_ids:
+        return [], "AMBIGUOUS_COORDINATE"
+    return candidates, "UNIQUE_COORDINATE"
 
 
 def genes_from_annot(row: dict) -> list[str]:
@@ -737,7 +740,7 @@ def annotsv_row_for_gene(matches: list[dict], gene: str, prepared=None):
 
 # Minimal per-gene and per-caller evidence needed by assess_sv_alleles.py.
 # Full transcript/caller rows remain in the supplied AnnotSV and caller TSVs.
-ASSESS_ANNOT_FIELDS = ("SV_chrom", "Tx_start", "Tx_end", "Overlapped_CDS_percent")
+ASSESS_ANNOT_FIELDS = ("Gene_name", "Tx", "SV_chrom", "Tx_start", "Tx_end", "Overlapped_CDS_percent")
 ASSESS_CALLER_FIELDS = (
     "CALLER", "CALLER_SUPPORT", "EVIDENCE_FLAGS", "EVIDENCE_STATUS",
     "EVIDENCE_FAIL_REASONS", "CALLER_GQ", "CALLER_DP", "CALLER_GT",
@@ -790,6 +793,10 @@ def main() -> int:
     annotsv_rows = read_tsv(args.annotsv)
     vep_summary_rows = read_tsv(args.vep_summary)
     vep_summary, vep_event_ids = load_vep_summary(vep_summary_rows)
+    vep_genes_by_event = defaultdict(set)
+    for sv_id, gene in vep_summary:
+        if gene_symbols(gene) == [gene]:
+            vep_genes_by_event[sv_id].add(gene)
     skip_notes = read_skip_log(args.annotsv_unannotated, sv_rows)
     availability_audit = load_audit(args.annotsv_audit, args.annotsv)
     needlr_enabled = bool(args.needlr)
@@ -800,6 +807,7 @@ def main() -> int:
     caller_by_id, caller_spatial_index = load_caller_evidence(args.caller_tsv, args.jasmine_id_prefixes)
 
     annotsv_by_id, annotsv_by_coord = build_annotsv_indexes(annotsv_rows)
+    coordinate_counts = Counter(master_coordinate(sv) for sv in sv_rows)
     needlr_index = build_needlr_index(needlr_rows)
 
     output_rows: list[dict] = []
@@ -821,14 +829,14 @@ def main() -> int:
             )
         sv_id = sv["SV_ID"]
         ann_matches, ann_match_method = annotsv_matches_for_sv(
-            sv, annotsv_by_id, annotsv_by_coord
+            sv, annotsv_by_id, annotsv_by_coord, coordinate_counts
         )
         if ann_matches:
             annotsv_match_count += 1
 
-        genes = sorted(
-            {gene for match in ann_matches for gene in genes_from_annot(match)}
-        )
+        annotsv_genes = {gene for match in ann_matches for gene in genes_from_annot(match)}
+        vep_genes = vep_genes_by_event[sv_id]
+        genes = sorted(annotsv_genes | vep_genes)
         unresolved_rows = [r for r in ann_matches if invalid_gene_labels(r.get("Gene_name"))
                            and first(r, ["Annotation_mode"]).lower() != "full"]
         invalid_labels = any(invalid_gene_labels(r.get("Gene_name")) for r in ann_matches)
@@ -904,6 +912,8 @@ def main() -> int:
                     ("CALLER_EVIDENCE_FLAGS", evidence_flags),
                     ("CALLER_EVIDENCE_MATCH", evidence_match_method),
                     ("GENES", gene),
+                    ("GENE_ANNOTATION_SOURCE", "ANNOTSV_AND_VEP" if gene in annotsv_genes and gene in vep_genes
+                     else "ANNOTSV_ONLY" if gene in annotsv_genes else "VEP_ONLY" if gene in vep_genes else "UNRESOLVED"),
                     ("ANNOTSV_MATCH", ann_match_method),
                     ("VEP_MATCH_STATUS", vep_status),
                     ("VEP_MATCH_METHOD", first(vep_row, ["VEP_MATCH_METHOD"])),
@@ -1359,6 +1369,7 @@ def main() -> int:
         "CALLER_EVIDENCE_FLAGS",
         "CALLER_EVIDENCE_MATCH",
         "GENES",
+        "GENE_ANNOTATION_SOURCE",
         "ANNOTSV_MATCH",
         "VEP_MATCH_STATUS",
         "VEP_MATCH_METHOD",

@@ -48,6 +48,27 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(integrate.annotsv_row_for_gene([full], 'B')['OMIM_phenotype'], '.')
         self.assertEqual(integrate.genes_from_annot({'Gene_name':'A','GeneID':'123'}), ['A'])
 
+    def test_compact_annotation_retains_gene_identity_and_archive_scope(self):
+        from sv_gene_relationship import classify_gene_relationship
+        ann = {"Annotation_mode":"split","Gene_name":"A","SV_chrom":"chr1",
+               "Tx_start":"120","Tx_end":"180","Tx":"T1"}
+        packed = integrate.annotsv_row_for_gene([ann], "A")["_GENE_ROWS"]
+        self.assertEqual(json.loads(packed)[0]["Gene_name"],"A")
+        row = dict(SVTYPE="DEL",CHROM="chr1",START="100",END="200",GENES="A",
+                   ANNOTSV_GENE_STATUS="GENE_SPECIFIC",ANNOTSV_GENE_ROWS_JSON=packed)
+        self.assertEqual(classify_gene_relationship(row,"A","ANNOTSV_GENE_ROWS_JSON",0)[0],
+                         "WHOLE_GENE_DOSAGE_CONTEXT")
+        old = json.loads(packed)
+        old[0].pop("Gene_name")
+        row["ANNOTSV_GENE_ROWS_JSON"] = json.dumps(old)
+        self.assertEqual(classify_gene_relationship(row,"A","ANNOTSV_GENE_ROWS_JSON",0)[0],
+                         "WHOLE_GENE_DOSAGE_CONTEXT")
+        self.assertEqual(classify_gene_relationship(row,"B","ANNOTSV_GENE_ROWS_JSON",0)[0],
+                         "GENE_RELATIONSHIP_UNRESOLVED")
+        row["CHROM"] = "chr2"
+        self.assertEqual(classify_gene_relationship(row,"A","ANNOTSV_GENE_ROWS_JSON",0)[0],
+                         "DOSAGE_RELATIONSHIP_UNRESOLVED")
+
     def test_transcript_disagreement_not_arbitrary(self):
         result=integrate.annotsv_row_for_gene([{'Gene_name':'A','Annotation_mode':'split','Tx':'t1'}, {'Gene_name':'A','Annotation_mode':'split','Tx':'t2'}], 'A')
         self.assertEqual(result['Tx'],'.')
