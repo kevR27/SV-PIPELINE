@@ -153,7 +153,7 @@ def compare(rows, truth, genomiser_genes, genomiser_variants, tolerance=500):
             match, status = matched_event(hits)
             result["sv_matching_status"] = status
             if match:
-                result.update(sv_id=match["SV_ID"], rank_group=match["RANK_GROUP"],
+                result.update(sv_id=match["SV_ID"], rank_group=match["SV_RANK_CATEGORY"],
                               sv_rank=int(match["SV_RANK"]),
                               sv_matching_status="EXACT_MASTER_ID" if exact_id else status)
             if coords and supported:

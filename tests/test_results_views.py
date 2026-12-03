@@ -6,9 +6,9 @@ from results_views import sv_gene_rows, event_rows
 
 class ResultsViewTests(unittest.TestCase):
     def test_sources_models_and_intergenic(self):
-        a = dict(SOURCE="SV", SV_ID="x", GENE="A", RANK_GROUP="CLASSIFIED_CNV", SV_RANK="1", SVTYPE="DEL")
+        a = dict(SOURCE="SV", SV_ID="x", GENE="A", SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV", SV_RANK="1", SVTYPE="DEL")
         rows = [a, {**a, "GENOMISER_MOI":"AD"}, {**a, "GENE":"B"},
-                {**a, "SV_ID":"y", "GENE":".", "RANK_GROUP":"UNCLASSIFIED_OR_NON_CNV"},
+                {**a, "SV_ID":"y", "GENE":".", "SV_RANK_CATEGORY":"OTHER_SV"},
                 {**a, "SOURCE":"SV_PAIR"}, {**a, "SOURCE":"GENOMISER_SMALL"}]
         self.assertEqual(len(sv_gene_rows(rows)), 3)
         self.assertEqual(len(event_rows(rows)), 2)

@@ -5,19 +5,19 @@ top <- as.integer(snakemake@params[["top_n"]])
 stopifnot(length(top) == 1L, !is.na(top), top >= 1L)
 dt <- read.delim(gzfile(input), colClasses="character", check.names=FALSE,
                  na.strings=c("", ".", "NA", "N/A"), quote="\"", comment.char="")
-stopifnot(all(c("SOURCE", "SV_ID", "GENE", "RANK_GROUP", "SV_RANK") %in% names(dt)))
+stopifnot(all(c("SOURCE", "SV_ID", "GENE", "SV_RANK_CATEGORY", "SV_RANK") %in% names(dt)))
 dt <- dt[!is.na(dt$SOURCE) & dt$SOURCE == "SV", , drop=FALSE]
 dt <- dt[, !startsWith(names(dt), "GENOMISER_"), drop=FALSE]
 dt <- unique(dt)
 if (anyDuplicated(dt[, c("SV_ID", "GENE")])) stop("Conflicting SV–gene rows")
 dt <- dt[!is.na(dt$GENE), , drop=FALSE]
-dt <- dt[order(match(dt$RANK_GROUP, c("CLASSIFIED_CNV", "UNCLASSIFIED_OR_NON_CNV")),
+dt <- dt[order(match(dt$SV_RANK_CATEGORY, c("ACMG_CLASSIFIED_CNV", "OTHER_SV")),
                as.numeric(dt$SV_RANK), dt$SV_ID, dt$GENE), , drop=FALSE]
-selected <- do.call(rbind, lapply(split(dt, dt$RANK_GROUP), head, n=top))
+selected <- do.call(rbind, lapply(split(dt, dt$SV_RANK_CATEGORY), head, n=top))
 if (is.null(selected)) selected <- dt
 field <- function(x, col) if (col %in% names(x)) x[[col]] else rep(NA_character_, nrow(x))
 unknown <- function(x) ifelse(is.na(x), "Unavailable", x)
-label <- paste(selected$GENE, selected$SV_ID, paste0(selected$RANK_GROUP, ":", selected$SV_RANK), sep=" | ")
+label <- paste(selected$GENE, selected$SV_ID, paste0(selected$SV_RANK_CATEGORY, ":", selected$SV_RANK), sep=" | ")
 draw <- function() {
   if (nrow(dt) == 0) {
     plot.new(); text(.5, .5, "No SV–gene associations"); return()

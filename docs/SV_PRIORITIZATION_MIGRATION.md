@@ -10,9 +10,9 @@ or replaced by this table.
 - `SOURCE=SV`: each original master SV and associated gene (including
   unresolved/intergenic events); exactly one primary row per SV–gene pair.
 - Matched Genomiser inheritance models are summarized together on the primary SV–gene row. Full model-specific evidence remains in the original Genomiser gene and variant reports. No additional SV rows are generated for matched MOI models.
-- `RANK_GROUP=CLASSIFIED_CNV`: native AnnotSV CNV class, phenotype evidence
-  and OMIM ordering. `UNCLASSIFIED_OR_NON_CNV`: separately ordered review
-  of other events. `SV_RANK` is dense within its own group only.
+- `SV_RANK_CATEGORY=ACMG_CLASSIFIED_CNV`: native AnnotSV CNV class, phenotype evidence
+  and OMIM ordering. `OTHER_SV`: separately ordered review
+  of other events (including DEL/DUP without an applicable class). `SV_RANK` is dense within its own category only. `SV_RANK_TIE_COUNT` is the number of distinct master SV IDs sharing that category and rank; multiple genes of the same event do not inflate it.
 - `EXOMISER_HPO_SCORE` and its status are gene-specific native evidence,
   not pathogenicity probabilities. Missing/unavailable is not zero.
 - Direct Monarch patient/HON HPO evidence, MitoCarta, allele effects,
@@ -129,7 +129,7 @@ answer different biological questions; they are not competing global rankings.
 ### 1. Structural variant prioritization
 
 Start with `SOURCE=SV`, preserving all master SV–gene associations. Interpret
-`SV_RANK` within `RANK_GROUP` only. Review deletion/duplication class separately
+`SV_RANK` within `SV_RANK_CATEGORY` only. Review deletion/duplication class separately
 from inversions, insertions and breakends. Require appropriate functional
 and technical context; overlap alone does not establish a disruptive allele.
 Count distinct SV_ID for master call totals, not table rows. Paired breakends
@@ -157,7 +157,7 @@ for every novel candidate. Keep unreported SVs available for independent review.
 
 ## Consolidated evidence and independent ranks
 
-Only the native SV rank appears in the main prioritization block. Native
+The first column is SV_RANK, followed by SV_RANK_CATEGORY and SV_RANK_TIE_COUNT. Two independent categories can each have rank 1; equal rank across categories is not a tie. True within-category evidence ties are retained, and event IDs only determine stable display order, never biological priority. Rebuild previous results to use the renamed schema. Only the native SV rank appears in the main prioritization block. Native
 `GENOMISER_MODEL_RANK` is retained in the separate Genomiser evidence block,
 not compared, averaged or added to SV_RANK. Genomiser ranks gene–inheritance
 models, not master SV events. The scalar Genomiser model fields on a matched
@@ -197,3 +197,11 @@ For interpretation and thesis reporting, document the evidence from the three
 views, then reconcile candidates by variant and gene identity. Keep discovery,
 prioritization and biological validation separate. Record the pipeline commit,
 reference releases, query phenotype provenance and filtering configuration.
+
+## Technical, biological and phenotype evidence blocks
+
+The integrated table orders existing independent fields into three review blocks after SV identity and coordinates. Technical validity: CALLERS, CALLER_COUNT, MAX_CALLER_READS, FILTER, ALLELE_TECHNICAL_STATUS, ALLELE_GENOTYPE, DEPTH_SUPPORT_CLASS, QUALITY_CHECK, POPULATION_AF and AF_STATUS. Biological validity: ACMG_CLASS, SV_GENE_RELATIONSHIP, VEP_CONSEQUENCES, ALLELE_EFFECT, ALLELE_DISRUPTION_STATUS, ALLELE_DISEASE_MECHANISM_STATUS, ALLELE_INHERITANCE_STATUS and SECOND_HIT_STATUS. Phenotypic relevance: ALLELE_DISEASE_PHENOTYPE_RELEVANCE, ALLELE_DISEASE_OPTIC_ATROPHY_MATCH, ALLELE_DISEASE_MATCHED_PATIENT_HPO, ALLELE_DISEASE_VALIDITY, EXOMISER_HPO_SCORE and its query scope. Native Genomiser evidence follows separately. These are review dimensions, not three new scores or automatic clinical classifications.
+
+## Filtering and initial control/patient validation
+
+Preserve the current sensitive master discovery filters for the first baseline comparison. Per-caller pre-merge QC uses caller FILTER, minimum support and SV size (default 2 supporting reads and 50 bp, with type-specific handling and LRS canonical-contig scope); keep raw caller outputs and QC failure reasons. Technical thresholds must be calibrated for the caller, SV type, coverage and platform. Do not exclude a real allele solely because it is single-caller, small, intronic, intergenic or imprecise. The post-annotation review thresholds are evidence annotations, not a second destructive SV filter. Apply phenotype, mechanism, population AF and disruption criteria after their source annotations are available, preferably as a reversible candidate subset of the full results. Genomiser applies its own filters independently; missing reports are not negative evidence. For an initial control and patient, process both with identical reference and discovery settings, use their actual phenotype context (never assign HON symptoms to an unaffected or technical control), and compare counts, QC, SV-type recovery and known truth where available. Do not subtract shared calls or treat one control as population frequency. Test stricter technical thresholds on copies of the baseline outputs only after checking known-positive retention and call quality.

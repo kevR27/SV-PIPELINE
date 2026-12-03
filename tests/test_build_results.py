@@ -14,7 +14,7 @@ class ResultsTests(unittest.TestCase):
 
     def test_merge_and_keep_unmatched_gene(self):
         ranks = [{"SV_ID": "s1", "GENE": "A", "SV_RANK": "1",
-                  "RANK_GROUP": "CLASSIFIED_CNV", "PRIORITY_GENES": "A",
+                  "SV_RANK_CATEGORY": "ACMG_CLASSIFIED_CNV", "PRIORITY_GENES": "A",
                   "SVTYPE": "DEL", "CHROM": "chr1", "START": "100", "END": "200",
                   "EXOMISER_HPO_SCORE": "0.9"}]
         evidence = [
@@ -49,7 +49,7 @@ class ResultsTests(unittest.TestCase):
 
     def test_evidence_without_old_rank(self):
         ranks = [{"SV_ID": "s1", "GENE": "A", "SV_RANK": "1",
-                  "RANK_GROUP": "CLASSIFIED_CNV", "SVTYPE": "DEL",
+                  "SV_RANK_CATEGORY": "ACMG_CLASSIFIED_CNV", "SVTYPE": "DEL",
                   "SVLEN": "200000"}]
         raw = [{"SV_ID": "s1", "GENES": "A", "CALLER_COUNT": "2"}]
         rows = merge_sv(ranks, raw)
@@ -98,7 +98,7 @@ class ResultsTests(unittest.TestCase):
     def test_multiple_native_models_do_not_repeat_primary_sv_evidence(self):
         sv = dict(SOURCE="SV",SV_ID="v",GENE="A",SVTYPE="DEL",CHROM="chr1",
                   START="100",END="200",REF="N",ALT="<DEL>",
-                  SV_RANK="3",RANK_GROUP="CLASSIFIED_CNV",ALLELE_DISEASE_NAME="Disease A",
+                  SV_RANK="3",SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV",ALLELE_DISEASE_NAME="Disease A",
                   ALLELE_GENOTYPE="HET")
         report = dict(VCF_ID="v",GENE_SYMBOL="A",CONTIG="1",START="100",END="200",
                       REF="N",ALT="<DEL>",CONTRIBUTING_VARIANT="1")
@@ -165,7 +165,7 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(add_genomiser([sv],[dict(report,VCF_ID="other")])[1]["SOURCE"],"GENOMISER_UNMATCHED_SV")
 
     def test_evidence_only_gene_uses_native_event_class_and_geometry(self):
-        rank = dict(SV_ID="v",GENE="A",RANK_GROUP="UNCLASSIFIED_OR_NON_CNV",
+        rank = dict(SV_ID="v",GENE="A",SV_RANK_CATEGORY="OTHER_SV",
                     SV_RANK="1",SVTYPE="DEL",CHROM="chr1",START="100",END="200",
                     ACMG_CLASS=".", ACMG_STATUS="CONFLICTING_FULL_CLASSES")
         old = dict(SV_ID="v",GENE="B",ACMG_CLASS="PATHOGENIC",CHROM="1",START="100",END="200")

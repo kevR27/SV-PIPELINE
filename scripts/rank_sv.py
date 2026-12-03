@@ -33,8 +33,8 @@ from sv_gene_relationship import classify_gene_relationship, DIRECT_RELATIONSHIP
 MISSING = "."
 CLASS_ORDER = {"PATHOGENIC": 5, "LIKELY_PATHOGENIC": 4, "VUS": 3,
                "LIKELY_BENIGN": 2, "BENIGN": 1}
-CLASSIFIED = "CLASSIFIED_CNV"
-UNCLASSIFIED = "UNCLASSIFIED_OR_NON_CNV"
+CLASSIFIED = "ACMG_CLASSIFIED_CNV"
+UNCLASSIFIED = "OTHER_SV"
 GROUP_ORDER = {CLASSIFIED: 0, UNCLASSIFIED: 1}
 
 
@@ -128,7 +128,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
                 relationship, distance = classify_gene_relationship(
                     geometry, gene, "_split_rows", breakpoint_tolerance)
             output_rows.append({
-                "RANK_GROUP": group,
+                "SV_RANK_CATEGORY": group,
                 "SV_ID": sv["SV_ID"],
                 **{k: sv.get(k, MISSING) for k in
                    ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "FILTER", "QUAL")},
@@ -157,6 +157,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
     # Tied events share a dense rank; the ID is only a deterministic display
     # order, never biological evidence. Multiple genes never inflate rank.
     events.sort(key=lambda event: (GROUP_ORDER[event[0]], event[1], event[2]))
+    tied_events = Counter((group, key) for group, key, _, _ in events)
     previous = {}
     ranks = defaultdict(int)
     result = []
@@ -166,6 +167,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
             previous[group] = key
         for row in sorted(rows, key=lambda r: (gene_key(r, group), r["GENE"])):
             row["SV_RANK"] = ranks[group]
+            row["SV_RANK_TIE_COUNT"] = tied_events[(group, key)]
             row.pop("_score")
             row.pop("_split")
             result.append(row)
@@ -173,7 +175,7 @@ def rank_events(master, annotations, breakpoint_tolerance=0):
 
 
 FIELDS = [
-    "RANK_GROUP", "SV_RANK", "SV_ID", "SVTYPE", "CHROM", "START",
+    "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT", "SV_ID", "SVTYPE", "CHROM", "START",
     "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "GENE", "PRIORITY_GENES",
     "SV_GENE_RELATIONSHIP", "BREAKPOINT_DISTANCE_TO_GENE_BP", "ACMG_CLASS", "ACMG_STATUS",
     "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",

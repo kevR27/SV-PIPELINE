@@ -13,7 +13,7 @@ class UnifiedRankingTests(unittest.TestCase):
     def test_comparison_preserves_native_event_rank_and_model_identity(self):
         sv = {"SOURCE":"SV","SV_ID":"a","GENE":"A","CHROM":"chr1",
               "START":"100","END":"200","SVTYPE":"DEL","REF":"N","ALT":"<DEL>",
-              "RANK_GROUP":"CLASSIFIED_CNV","SV_RANK":"2"}
+              "SV_RANK_CATEGORY":"ACMG_CLASSIFIED_CNV","SV_RANK":"2"}
         reported = {"VCF_ID":"a","GENE_SYMBOL":"A","CONTIG":"1","START":"100",
                     "END":"200","REF":"N","ALT":"<DEL>","#RANK":"1","MOI":"AD"}
         rows = add_genomiser([sv],[reported,dict(reported,VCF_ID="c")])

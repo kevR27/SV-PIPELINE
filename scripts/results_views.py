@@ -7,19 +7,19 @@ from pathlib import Path
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
-GROUPS = {"CLASSIFIED_CNV": 0, "UNCLASSIFIED_OR_NON_CNV": 1}
+GROUPS = {"ACMG_CLASSIFIED_CNV": 0, "OTHER_SV": 1}
 
 def read_results(path):
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
-        required = {"SOURCE", "SV_ID", "GENE", "RANK_GROUP", "SV_RANK"}
+        required = {"SOURCE", "SV_ID", "GENE", "SV_RANK_CATEGORY", "SV_RANK"}
         if not required.issubset(reader.fieldnames or []):
             raise ValueError("Expected the authoritative sample results table")
         return list(reader), list(reader.fieldnames)
 
 def event_order(row):
-    return GROUPS[row["RANK_GROUP"]], int(row["SV_RANK"]), row["SV_ID"], row["GENE"]
+    return GROUPS[row["SV_RANK_CATEGORY"]], int(row["SV_RANK"]), row["SV_ID"], row["GENE"]
 
 def sv_gene_rows(rows):
     """One row per master SV–gene pair; retain the explicit no-gene rows."""
@@ -40,7 +40,7 @@ def sv_gene_rows(rows):
 def event_rows(rows):
     """One row per original master ID; select only agreed event-level fields."""
     fields = ("SV_ID", "SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN",
-              "REF", "ALT", "RANK_GROUP", "SV_RANK", "ACMG_CLASS",
+              "REF", "ALT", "SV_RANK_CATEGORY", "SV_RANK", "SV_RANK_TIE_COUNT", "ACMG_CLASS",
               "FILTER", "QUAL", "POPULATION_AF", "AF_STATUS", "CALLER_COUNT",
               "SV_SIZE_BP")
     events = {}
@@ -56,7 +56,7 @@ def event_rows(rows):
                 if old in MISSING:
                     events[ident][field] = new
                 elif new not in MISSING and old != new:
-                    if field in {"SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","REF","ALT","RANK_GROUP","SV_RANK","ACMG_CLASS"}:
+                    if field in {"SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","REF","ALT","SV_RANK_CATEGORY","SV_RANK","SV_RANK_TIE_COUNT","ACMG_CLASS"}:
                         raise ValueError(f"Conflicting event-level field {field} for {ident}")
                     events[ident][field] = "."
                     conflicts.add((ident, field))

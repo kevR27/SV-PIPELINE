@@ -46,7 +46,7 @@ class GenomeContextTests(unittest.TestCase):
             (sample/"coverage/binned").mkdir(parents=True)
             (sample/"coverage/binned/SYNTHETIC.10kb.regions.bed.gz").touch()
             source = root/"master.tsv"
-            events().assign(SOURCE="SV",RANK_GROUP="UNCLASSIFIED_OR_NON_CNV",SV_RANK="1").to_csv(source,sep="\t",index=False)
+            events().assign(SOURCE="SV",SV_RANK_CATEGORY="OTHER_SV",SV_RANK="1").to_csv(source,sep="\t",index=False)
             args = ["launcher","--root",str(root),"--sample","SYNTHETIC","--results",str(source),"--dry-run"]
             with patch.object(sys,"argv",args),patch.object(launcher,"run") as run:
                 launcher.main()

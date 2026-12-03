@@ -53,7 +53,7 @@ def results_fixture(rows):
     frame = pd.DataFrame(rows).copy()
     frame["SOURCE"] = "SV"
     frame["GENE"] = frame["GENES"] if "GENES" in frame else frame["GENE"]
-    frame["RANK_GROUP"] = frame["SVTYPE"].map(lambda kind: "CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+    frame["SV_RANK_CATEGORY"] = frame["SVTYPE"].map(lambda kind: "ACMG_CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "OTHER_SV")
     frame["SV_RANK"] = "1"
     return frame
 
@@ -306,7 +306,7 @@ class CandidateReviewTests(unittest.TestCase):
 
     def test_actual_compact_schema_is_supported(self):
         rows = [dict(r, SOURCE="SV", GENE=r["GENES"], SV_RANK=str(i+1),
-                     RANK_GROUP="CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+                     SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "OTHER_SV")
                 for i, r in enumerate(synthetic_rows())]
         compact = pd.DataFrame(sv_gene_rows(rows))
         self.assertIn("GENE", compact)
@@ -320,7 +320,7 @@ class CandidateReviewTests(unittest.TestCase):
             target = out / "SYNTHETIC"
             target.mkdir(parents=True)
             rows = [dict(r, SOURCE="SV", GENE=r["GENES"], SV_RANK=str(i+1),
-                         RANK_GROUP="CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV")
+                         SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV" if r["SVTYPE"] in {"DEL","DUP"} else "OTHER_SV")
                     for i, r in enumerate(synthetic_rows())]
             pd.DataFrame(rows).to_csv(target / "SYNTHETIC_results.tsv.gz", sep="\t", index=False)
             result = subprocess.run([sys.executable, str(ROOT / "plots" / "run_thesis_plots.py"), "--root", str(out), "--sample", "SYNTHETIC", "--review-only", "--dry-run"], text=True, capture_output=True, env={**os.environ, "MPLBACKEND": "Agg"})

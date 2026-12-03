@@ -46,7 +46,7 @@ def counts(frame, row, col):
     return pd.crosstab(frame[row], frame[col])
 
 def native_hpo(frame, prefix):
-    source = frame[["RANK_GROUP", "SV_RANK", "SV_ID", "GENE"]].copy()
+    source = frame[["SV_RANK_CATEGORY", "SV_RANK", "SV_ID", "GENE"]].copy()
     source["EXOMISER_HPO_SCORE"] = pd.to_numeric(series(frame, "EXOMISER_HPO_SCORE"), errors="coerce")
     source["EXOMISER_HPO_STATUS"] = series(frame, "EXOMISER_HPO_STATUS")
     source["EXOMISER_HPO_QUERY_SCOPE"] = series(frame, "EXOMISER_HPO_QUERY_SCOPE")
@@ -65,7 +65,7 @@ def native_hpo(frame, prefix):
         for i, v in enumerate(values):
             if pd.isna(v):
                 ax.text(.01, i, "Unavailable", va="center", fontsize=7)
-        ax.set_yticks(y, [f"{r.GENE} | {r.SV_ID} | {r.RANK_GROUP}:{r.SV_RANK}" for r in source.itertuples()], fontsize=7)
+        ax.set_yticks(y, [f"{r.GENE} | {r.SV_ID} | {r.SV_RANK_CATEGORY}:{r.SV_RANK}" for r in source.itertuples()], fontsize=7)
         ax.invert_yaxis()
         ax.set_xlim(-.02, 1.02)
         ax.set_xlabel("Native AnnotSV / Exomiser phenotype score (not pathogenicity)")
@@ -86,13 +86,13 @@ def main():
         p.error("--top-n must be positive")
     rows, fields = read_results(args.input)
     raw = pd.DataFrame(sv_gene_rows(rows), columns=[f for f in fields if not f.startswith("GENOMISER_")])
-    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","RANK_GROUP","SV_RANK"])
+    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","SV_RANK_CATEGORY","SV_RANK"])
     frame = raw.loc[known(series(raw, "GENE"))].copy()
     out = Path(args.out_dir)
     def prefix(folder, name):
         return out / folder / (args.sample + "_" + name)
     # Select display genes from both existing event groups, preserving order.
-    selected_genes = list(dict.fromkeys(g for _, group in frame.groupby("RANK_GROUP", sort=False)
+    selected_genes = list(dict.fromkeys(g for _, group in frame.groupby("SV_RANK_CATEGORY", sort=False)
                                        for g in group["GENE"].drop_duplicates().head(args.top_n)))
     selected = frame[frame["GENE"].isin(selected_genes)].copy()
     # No gene is assigned a composite score; counts are distinct associations.
@@ -107,7 +107,7 @@ def main():
     save_table_plot(counts(selected, "GENE", "SIZE_CLASS"), prefix("05_candidate_prioritization", "gene_sv_spectrum"),
                     "SV size spectrum by gene", "Distinct SV–gene associations")
     # Selected associations, not a gene maximum propagated across variants.
-    display = pd.concat([g.head(args.top_n) for _, g in selected.groupby("RANK_GROUP", sort=False)],
+    display = pd.concat([g.head(args.top_n) for _, g in selected.groupby("SV_RANK_CATEGORY", sort=False)],
                         ignore_index=True) if not selected.empty else selected
     native_hpo(display, prefix("06_phenotype", "gene_hpo"))
     effects = series(selected, "SV_GENE_RELATIONSHIP")
@@ -139,7 +139,7 @@ def main():
     plt.close(fig)
     # Large/complex events remain visible even when intergenic.
     large = events.loc[abs_svlen(events).ge(100000) | events["SVTYPE"].isin(["INV", "BND", "TRA"])].copy()
-    save_table_plot(counts(large, "RANK_GROUP", "SVTYPE"), prefix("03_sv_landscape/very_large_sv", "large_complex_candidates"),
+    save_table_plot(counts(large, "SV_RANK_CATEGORY", "SVTYPE"), prefix("03_sv_landscape/very_large_sv", "large_complex_candidates"),
                     "Large and breakpoint-defined master SVs", "Unique SV IDs")
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(by_pair["a", "OTHER"]["SV_RANK"], 3)
         self.assertEqual(by_pair["a", "OTHER"]["EXOMISER_HPO_SCORE"], ".")
         self.assertEqual(by_pair["a", "OTHER"]["PRIORITY_GENES"], "OPA1")
-        self.assertTrue(all(r["RANK_GROUP"] == CLASSIFIED for r in rows))
+        self.assertTrue(all(r["SV_RANK_CATEGORY"] == CLASSIFIED for r in rows))
 
     def test_inversion_spanning_gene_is_not_direct_disruption(self):
         master = [sv("span", "INV"), sv("direct", "INV"), sv("missing", "INS")]
@@ -60,7 +60,7 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(rows["span"]["SV_RANK"], 2)
         self.assertEqual(rows["span"]["SV_GENE_RELATIONSHIP"], "INVERSION_SPANS_INTACT_GENE")
         self.assertEqual(rows["span"]["ACMG_CLASS"], ".")
-        self.assertEqual(rows["span"]["RANK_GROUP"], UNCLASSIFIED)
+        self.assertEqual(rows["span"]["SV_RANK_CATEGORY"], UNCLASSIFIED)
         self.assertEqual(rows["missing"]["GENE"], ".")
         self.assertEqual(rows["missing"]["ANNOTSV_MATCH"], "NO_MATCH")
 
@@ -113,7 +113,7 @@ class SVReviewTests(unittest.TestCase):
         row = rank_events([sv("a")], raw)[0]
         self.assertEqual(row["ACMG_STATUS"], "CONFLICTING_FULL_CLASSES")
         self.assertEqual(row["EXOMISER_HPO_STATUS"], "CONFLICTING_GENE_SCORES")
-        self.assertEqual(row["RANK_GROUP"], UNCLASSIFIED)
+        self.assertEqual(row["SV_RANK_CATEGORY"], UNCLASSIFIED)
 
     def test_query_provenance_separates_reference_terms(self):
         import json
@@ -138,6 +138,16 @@ class SVReviewTests(unittest.TestCase):
                annotation("b", "split", "B", "0.8")]
         rows = rank_events([sv("a"), sv("b")], raw)
         self.assertEqual([r["SV_RANK"] for r in rows], [1, 1])
+        self.assertEqual([r["SV_RANK_TIE_COUNT"] for r in rows], [2, 2])
+
+    def test_equal_ranks_across_categories_are_not_ties(self):
+        raw = [annotation("a", "full", "A", "0.8", "3"),
+               annotation("a", "split", "A", "0.8"),
+               annotation("b", "split", "B", "0.8", kind="INV", tx_start=90, tx_end=150)]
+        rows = rank_events([sv("a"), sv("b", "INV")], raw)
+        self.assertEqual([r["SV_RANK"] for r in rows], [1, 1])
+        self.assertEqual([r["SV_RANK_CATEGORY"] for r in rows], [CLASSIFIED, UNCLASSIFIED])
+        self.assertEqual([r["SV_RANK_TIE_COUNT"] for r in rows], [1, 1])
 
 
 if __name__ == "__main__":

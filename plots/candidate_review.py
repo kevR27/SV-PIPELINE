@@ -102,7 +102,7 @@ def normalise_events(df):
         "PANEL_GENE": "PANEL_GENE", "YES": "PANEL_GENE", "TRUE": "PANEL_GENE", "1": "PANEL_GENE",
         "NONPANEL_GENE": "NONPANEL_GENE", "NON_PANEL": "NONPANEL_GENE", "NO": "NONPANEL_GENE", "FALSE": "NONPANEL_GENE", "0": "NONPANEL_GENE",
     }).fillna("UNRESOLVED_PANEL")
-    if {"RANK_GROUP", "SV_RANK"}.issubset(work.columns):
+    if {"SV_RANK_CATEGORY", "SV_RANK"}.issubset(work.columns):
         work["_rank"] = numeric(work["SV_RANK"])
         work["PLOT_ORDER_SCORE"] = float("nan")
         work["PLOT_ORDER_BASIS"] = "SV_RANK_WITHIN_GROUP"
@@ -123,8 +123,8 @@ def select_events(df, top_n):
     if top_n < 1:
         raise ValueError("top-n must be at least 1")
     work = normalise_events(df)
-    if {"RANK_GROUP", "SV_RANK"}.issubset(work.columns):
-        return work.groupby(["RANK_GROUP", "_panel_group"], sort=False, group_keys=False).head(top_n).reset_index(drop=True)
+    if {"SV_RANK_CATEGORY", "SV_RANK"}.issubset(work.columns):
+        return work.groupby(["SV_RANK_CATEGORY", "_panel_group"], sort=False, group_keys=False).head(top_n).reset_index(drop=True)
     selected = [work[work["_panel_group"].eq(group)].head(top_n) for group in PANEL_GROUPS]
     result = pd.concat(selected, ignore_index=True)
     if result["PLOT_ORDER_BASIS"].eq("SOURCE_ORDER_UNRANKED").all():

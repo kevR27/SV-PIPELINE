@@ -28,37 +28,38 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
 # Primary interpretation first; raw annotation and potentially huge alleles last.
 FIRST = [
-    # Identity and the independent review orders.
-    "SAMPLE_ID", "SOURCE", "SV_ID", "GENE", "SVTYPE", "RANK_GROUP", "SV_RANK",
+    # Primary SV event rank (only meaningful within its category).
+    "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
+    "SAMPLE_ID", "SOURCE", "SV_ID", "GENE", "SVTYPE",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
-    # A compact biological interpretation block.
-    "ACMG_CLASS", "PANEL_STATUS", "SV_GENE_RELATIONSHIP", "ALLELE_EFFECT",
-    "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_PHENOTYPE_RELEVANCE",
-    "ALLELE_DISEASE_MOI", "ALLELE_GENOTYPE", "ALLELE_INHERITANCE_STATUS",
-    "ALLELE_DISEASE_MECHANISM_STATUS", "POPULATION_AF", "AF_STATUS",
-    "CALLER_COUNT", "DEPTH_SUPPORT_CLASS", "EXOMISER_HPO_SCORE",
-    "EVIDENCE_SOURCES",
-    # Explicit gene and disease evidence.
-    "ACMG_STATUS", "PRIORITY_GENES", "GENE_ANNOTATION_SOURCE",
-    "GENE_REGION", "VEP_CONSEQUENCES", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
-    "ALLELE_ASSESSMENT_STATUS", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_OPTIC_ATROPHY_MATCH",
+    # Technical validity: original caller, genotype, depth and AF evidence.
+    "CALLERS", "CALLER_COUNT", "MAX_CALLER_READS", "FILTER",
+    "ALLELE_TECHNICAL_STATUS", "ALLELE_GENOTYPE", "DEPTH_SUPPORT_CLASS",
+    "INVERSION_SUPPORT", "QUALITY_CHECK", "POPULATION_AF", "AF_STATUS",
+    "AF_SOURCE", "POPULATION_CHECK", "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF",
+    # Biological validity: predicted disruption, dosage and mechanism.
+    "ACMG_CLASS", "ACMG_STATUS", "CLASSIFICATION_CHECK",
+    "GENE_ANNOTATION_SOURCE", "SV_GENE_RELATIONSHIP", "GENE_REGION", "VEP_CONSEQUENCES",
+    "ALLELE_ASSESSMENT_STATUS", "ALLELE_EFFECT", "ALLELE_DISRUPTION_STATUS",
+    "ALLELE_DISEASE_MOI", "ALLELE_DISEASE_MECHANISM", "ALLELE_DISEASE_MECHANISM_STATUS",
+    "ALLELE_INHERITANCE_STATUS", "SECOND_HIT_STATUS",
+    # Phenotypic relevance: disease-specific and native phenotype evidence.
+    "PANEL_STATUS", "PRIORITY_GENES", "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_ID",
+    "ALLELE_DISEASE_PHENOTYPE_RELEVANCE", "ALLELE_DISEASE_OPTIC_ATROPHY_MATCH",
     "ALLELE_DISEASE_MATCHED_PATIENT_HPO", "ALLELE_DISEASE_PHENOTYPE_SOURCE",
-    "ALLELE_DISEASE_HYPOTHESIS_COUNT", "ALLELE_DISEASE_VALIDITY",
-    "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
-    "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
-    # Native model evidence; this is not an allele-assessment score.
+    "ALLELE_DISEASE_VALIDITY", "ALLELE_DISEASE_HYPOTHESIS_COUNT",
+    "ALLELE_PHENOTYPE_STATUS", "GENE_DISEASE_CHECK",
+    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
+    "EVIDENCE_SOURCES",
+    # Independent native Genomiser gene/inheritance-model evidence.
     "GENOMISER_MODEL_COUNT", "GENOMISER_MODEL_SUMMARY", "GENOMISER_MODEL_ROLE",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_SCORE", "GENOMISER_CONTRIBUTING",
     "GENOMISER_FUNCTIONAL_CLASS", "GENOMISER_PHENOTYPE_BASIS",
     "GENOMISER_HPO_SCORE", "GENOMISER_HUMAN_PHENO_SCORE",
     "GENOMISER_MOUSE_PHENO_SCORE", "GENOMISER_FISH_PHENO_SCORE", "GENOMISER_WALKER_SCORE",
-    "GENOMISER_GENE_VARIANT_SCORE",
-    "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ", "GENOMISER_MAX_PATH_SOURCE",
-    "GENOMISER_MAX_PATH", "GENOMISER_MATCH", "GENOMISER_INPUT_GT",
-    "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
-    # Technical context and individual checks.
-    "CALLERS", "FILTER", "AF_SOURCE", "MAX_CALLER_READS", "INVERSION_SUPPORT",
-    "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK",
+    "GENOMISER_GENE_VARIANT_SCORE", "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ",
+    "GENOMISER_MAX_PATH_SOURCE", "GENOMISER_MAX_PATH", "GENOMISER_MATCH",
+    "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
     "EVIDENCE_MATCH", "SVLEN",
 ]
 
@@ -95,7 +96,7 @@ def merge_sv(ranks, evidence):
     for row in ranks:
         event = value(row, "SV_ID")
         current = tuple(value(row, name) for name in
-                        ("RANK_GROUP", "SV_RANK", "PRIORITY_GENES"))
+                        ("SV_RANK_CATEGORY", "SV_RANK", "PRIORITY_GENES", "SV_RANK_TIE_COUNT"))
         if event in event_rank and event_rank[event] != current:
             raise ValueError("Different ranks for the same SV: " + event)
         event_rank[event] = current
@@ -124,7 +125,7 @@ def merge_sv(ranks, evidence):
         row["EVIDENCE_MATCH"] = ("BOTH" if old and new else
                                  "RANK_ONLY" if new else "EVIDENCE_ONLY_GENE")
         if not new:
-            row["RANK_GROUP"], row["SV_RANK"], row["PRIORITY_GENES"] = event_rank[key[0]]
+            row["SV_RANK_CATEGORY"], row["SV_RANK"], row["PRIORITY_GENES"], row["SV_RANK_TIE_COUNT"] = event_rank[key[0]]
             row["EXOMISER_HPO_STATUS"] = "NO_MATCHING_GENE"
             event = event_rows[key[0]]
             for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS", "EXOMISER_HPO_QUERY_SCOPE"):
@@ -138,7 +139,7 @@ def merge_sv(ranks, evidence):
             if value(row, column) == "." and value(old, column) != ".":
                 row[column] = old[column]
         result.append(row)
-    result.sort(key=lambda row: (row["RANK_GROUP"] != "CLASSIFIED_CNV",
+    result.sort(key=lambda row: (row["SV_RANK_CATEGORY"] != "ACMG_CLASSIFIED_CNV",
                                  int(row["SV_RANK"]), row["SV_ID"], row["GENE"]))
     return result
 
@@ -333,6 +334,7 @@ def evidence_sources(row):
         sources.append("Calls: " + value(row, "CALLERS"))
     annotations = {
         "ANNOTSV_AND_VEP": "AnnotSV, VEP",
+        "BOTH": "AnnotSV, VEP",
         "ANNOTSV_ONLY": "AnnotSV",
         "VEP_ONLY": "VEP",
         "NATIVE_ANNOTSV_ONLY": "AnnotSV",

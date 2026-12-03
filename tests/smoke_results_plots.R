@@ -5,7 +5,7 @@ dir.create(root)
 fixture <- data.frame(SOURCE=c("SV","SV","SV","GENOMISER_SMALL"),
                       SV_ID=c("del","del","inv","small"),
                       GENE=c("A","A","B","A"),
-                      RANK_GROUP=c("CLASSIFIED_CNV","CLASSIFIED_CNV","UNCLASSIFIED_OR_NON_CNV","."),
+                      SV_RANK_CATEGORY=c("ACMG_CLASSIFIED_CNV","ACMG_CLASSIFIED_CNV","OTHER_SV","."),
                       SV_RANK=c("1","1","1","."),
                       SV_GENE_RELATIONSHIP=c("PARTIAL_GENE_OVERLAP","PARTIAL_GENE_OVERLAP","INVERSION_SPANS_INTACT_GENE","."),
                       POPULATION_AF=c("0","0",".","."),

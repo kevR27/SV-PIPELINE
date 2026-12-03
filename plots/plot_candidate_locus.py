@@ -376,7 +376,7 @@ def main():
         .copy()
     )
 
-    if {"RANK_GROUP", "SV_RANK"}.issubset(df.columns):
+    if {"SV_RANK_CATEGORY", "SV_RANK"}.issubset(df.columns):
         # The input is already ordered by its two separate rank groups.
         order = {(str(r[id_col]), str(r[gene_col])): i for i, (_, r) in enumerate(df.iterrows())}
         work["_results_order"] = [order[(str(r[id_col]), str(r["_gene"]))] for _, r in work.iterrows()]

@@ -18,7 +18,7 @@ class HeatmapLayoutTests(unittest.TestCase):
     def test_native_hpo_plot_has_one_label_per_association(self):
         import tempfile
         data = pd.DataFrame([{"SV_ID":f"sv{i}","GENE":f"G{i}",
-            "RANK_GROUP":"CLASSIFIED_CNV","SV_RANK":str(i+1),
+            "SV_RANK_CATEGORY":"ACMG_CLASSIFIED_CNV","SV_RANK":str(i+1),
             "EXOMISER_HPO_SCORE":"0" if i==0 else ".",
             "EXOMISER_HPO_STATUS":"EVALUATED" if i==0 else "NOT_EVALUATED_OR_INVALID"}
             for i in range(10)])
