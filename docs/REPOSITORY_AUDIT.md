@@ -24,6 +24,8 @@ The pre-cleanup repository at commit `38cc1fe96d9eff203461e82e5c3fa289ced322f4` 
 - `scripts/sanitize_jasmine_vcf.py`: replaced by `scripts/validate_merged_vcf.py`, with SRS, LRS and regression references migrated; removed unused type-inference helper.
 - Legacy `--ranking` option and associated placeholder fields in the integration script: replaced in the active workflow by native annotation ranks and categorical allele/disease evidence. The archived original files remain available through Git history, and existing saved evidence inputs are not overwritten.
 
+- `snakemake_pipelines/srs_wgs_pipeline/validation/candidate_truth.template.tsv`: the final inventory found no references; it uses the retired GENE/SV_ID/CONTROL_ID schema. The shared `reference/benchmark_truth.template.tsv` is the current schema.
+
 ## Deliberately retained
 
 Standalone maintenance tools for auditing archived files, VEP gene coverage and AnnotSV resource reconstruction/install are not discovery steps but have documented or indirect dependencies. Both current VEP summary implementations are used by their platform-specific rules; they have different allele-matching input contracts, so are not deleted without a tested migration. Optional cohort recurrence and plot rules remain disabled by default; their implementation is not orphaned. A single control does not provide population AF. Original clinical and benchmark templates are retained for input provenance; do not treat their illustrative data as patient truth.
@@ -31,3 +33,9 @@ Standalone maintenance tools for auditing archived files, VEP gene coverage and 
 ## Run readiness and limitations
 
 For new discovery set `evidence_blacklist_bed` to an existing nonempty BED of difficult regions matching the configured FASTA. The example config path is not a bundled resource. FASTA-index coordinate validation is required but cannot prove biological completeness or reference-build identity. Both caller and master events are evaluated; overlaps are annotated rather than automatically removed. Large DEL/DUP depth assessment is mandatory in the full results DAG; insufficient depth remains explicit and blocks technical priority. Real samples still require local resource checks, a complete DAG dry run and execution on the analysis server. CI does not contain patient BAMs or installed external annotation databases.
+
+## Final regression checkpoint
+
+The [complete validation of commit `d0c8237`](https://github.com/kevR27/SV-PIPELINE/actions/runs/47185487668) passed 344 Python tests, R rendering, SRS and LRS rule parsing, archived reanalysis and Genomiser-enabled parsing. The inventory found 240 tracked files, 221 scanned text sources, 93 utilities and 56 resources including the last unreferenced retired SRS truth template. That template was removed afterward, with no executable-code changes in the final documentation/template cleanup. The inventory now also verifies the shared SCRIPTS/PLOTS/R_PLOTS/CONDAENV path references in workflow files.
+
+For the required difficult-region BED, a starting resource is the [NIST GIAB stratifications repository](https://github.com/usnistgov/giab-stratifications), which links to versioned GRCh38 BED resources including the difficult-region union, segmental duplications, mappability and other difficult regions. Use the reference-matched release and record the file checksum and scope. These are stratification/review resources, not proof that any overlapping SV is false. Installation on the analysis server is required; the resource has not been downloaded or validated against the patient's FASTA here.
