@@ -100,6 +100,18 @@ def index_pairs(rows):
     return index
 
 
+def check_event_fields(master, evidence, fields, source):
+    for field in fields:
+        expected, observed = value(master, field), value(evidence, field)
+        if "." in (expected, observed):
+            continue
+        if field in {"CHROM", "CHR2"}:
+            expected, observed = chromosome(expected), chromosome(observed)
+        if expected != observed:
+            raise ValueError(f"Different variant coordinates or type for {master['SV_ID']} "
+                             f"in {source}: {field} {observed} vs {expected}")
+
+
 def merge_sv(ranks, evidence):
     """Keep every event and gene, and never join by gene alone."""
     rank_index = index_pairs(ranks)
@@ -122,12 +134,8 @@ def merge_sv(ranks, evidence):
         new = rank_index.get(key, {})
         row = clean_evidence(old)
         master = event_rows[key[0]]
-        for column in ("CHROM", "START", "END", "SVTYPE", "REF", "ALT", "CHR2", "POS2"):
-            a, b = value(old, column), value(master, column)
-            if a != "." and b != ".":
-                equal = chromosome(a) == chromosome(b) if column == "CHROM" else a == b
-                if not equal:
-                    raise ValueError("Different variant coordinates or type for " + str(key))
+        check_event_fields(master, old, ("CHROM", "START", "END", "SVTYPE", "REF", "ALT", "CHR2", "POS2"),
+                           "integrated evidence")
         row.update(new)
         if not old and key[1] != ".":
             row["GENE_ANNOTATION_SOURCE"] = "NATIVE_ANNOTSV_ONLY"
@@ -183,6 +191,8 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
                 row[name] = gene_info[name]
 
         item = depth_by_id.get(key[0], {})
+        if item:
+            check_event_fields(row, item, ("CHROM", "START", "END", "SVTYPE"), "depth summary")
         for name in ("MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
                      "DEPTH_PATTERN", "DEPTH_INTERPRETATION_SCOPE", "PLOT_BIN_BP"):
             row[name] = value(item, name)
@@ -223,6 +233,8 @@ EXACT_CALLER_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
 def event_evidence_needs_review(row):
     """Check genotype, copy depth and conflicting observations for this event."""
     return (value(row, "ALLELE_GENOTYPE") in {"CONFLICT", "HOM_REF"}
+            or value(row, "GENOMISER_GT_STATUS") in {"CONFLICTING_CALLER_GT", "REFERENCE_ONLY_CONFLICT",
+                                                     "CONFLICTING_EVENT_EVIDENCE"}
             or value(row, "DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
             or value(row, "DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
             or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(row, "QUALITY_CHECK"))
@@ -672,9 +684,9 @@ def main():
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
-    refine_tied_sv_ranks(svs)
     if args.genomiser_gt_audit:
         attach_genomiser_genotypes(svs, read_tsv(args.genomiser_gt_audit))
+    refine_tied_sv_ranks(svs)
     rows = add_genomiser(svs, variants, read_tsv(args.genes))
     for name, path in args.source:
         add_source(rows, name, path)

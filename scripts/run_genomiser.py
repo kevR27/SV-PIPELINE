@@ -113,6 +113,11 @@ def prepare_vcf(vcf, sample, target, namefile):
             target.unlink()
         target.symlink_to(Path(vcf).resolve())
     else:
+        if observed[0].isdecimal() and sample.isdecimal():
+            raise ValueError(f"Small-variant VCF belongs to sample {observed[0]}, expected {sample}")
+        # A previous run may have linked this working path to the original VCF.
+        if target.is_symlink():
+            target.unlink()
         Path(namefile).write_text(sample + "\n", encoding="utf-8")
         run(["bcftools", "reheader", "-s", namefile, "-o", target, vcf])
 
@@ -163,6 +168,8 @@ def main():
     parser.add_argument("--small-vcf", required=True)
     parser.add_argument("--sv-vcf", required=True)
     parser.add_argument("--sv-evidence", required=True, help="Integrated original caller evidence for the master SV VCF")
+    parser.add_argument("--min-gq", type=int, default=20)
+    parser.add_argument("--min-dp", type=int, default=5)
     parser.add_argument("--phenopacket", required=True)
     parser.add_argument("--analysis", required=True, help="Editable Genomiser genome analysis YAML")
     parser.add_argument("--jar", required=True)
@@ -177,6 +184,8 @@ def main():
     parser.add_argument("--outdir", required=True)
     args = parser.parse_args()
 
+    if args.min_gq < 0 or args.min_dp < 0:
+        parser.error("--min-gq and --min-dp must be nonnegative")
     if args.memory_gb < 8:
         raise ValueError("A genome-wide run needs sufficient memory (at least 8 GB configured)")
     analysis = validate_analysis(args.analysis)
@@ -216,7 +225,8 @@ def main():
     old_sv = samples(args.sv_vcf)
     projected = out / "sv.patient.vcf"
     genotype_audit = out / "sv.genotype_projection.tsv"
-    genotype_counts = project(args.sv_vcf, args.sv_evidence, projected, genotype_audit, args.sample)
+    genotype_counts = project(args.sv_vcf, args.sv_evidence, projected, genotype_audit,
+                              args.sample, args.min_gq, args.min_dp)
     sv = out / "sv.patient.vcf.gz"
     run(["bcftools", "view", "-Oz", "-o", sv, projected])
     run(["bcftools", "index", "-f", "-t", sv])
@@ -279,6 +289,8 @@ def main():
         "original_sv_vcf_samples": old_sv,
         "sv_genotype_projection": str(genotype_audit.resolve()),
         "sv_genotype_counts": genotype_counts,
+        "sv_min_gq": args.min_gq,
+        "sv_min_dp": args.min_dp,
         "sv_evidence": str(Path(args.sv_evidence).resolve()),
         "combined_vcf": str(combined.resolve()),
         "genomiser_only_sv_normalization": sv_normalization,

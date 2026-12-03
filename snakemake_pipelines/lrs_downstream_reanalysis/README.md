@@ -8,8 +8,10 @@ Use `config.yaml` to set the existing results root, explicit sample IDs and reso
 - `gene_discovery/SAMPLE_integrated_SV_gene_analysis.tsv`
 - `gene_discovery/SAMPLE_human_gene_phenotypes.tsv`
 - `mei/tldr/SAMPLE.tldr.table.txt`
-- `phasing_longphase/SAMPLE.longphase.vcf.gz` and `SAMPLE.longphase_SV.vcf.gz`
+- `phasing_longphase/SAMPLE.longphase.vcf.gz`
 - `coverage/binned/SAMPLE.10kb.regions.bed.gz`
+
+The phased small-variant VCF is required for pairing small variants with SVs. LongPhase SV evidence is optional and can be a plain or compressed VCF. An archived secondary mtDNA table is included when present and enabled.
 
 Set `evidence_blacklist_bed` to the difficult-region BED for the archived reference and supply its FASTA index. The final table checks master breakpoints again, including when the saved table predates mask assessment.
 

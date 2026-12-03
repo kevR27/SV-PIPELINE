@@ -23,8 +23,8 @@ BAM_FREE_DOWNSTREAM = bool(config.get("bam_free_downstream", False))
 # Large intermediate annotation tables are temporary Snakemake outputs.
 # Plotting is intentionally excluded from this Snakefile's rule all.
 
-SAMPLES = list(config["samples"].keys())
-BAMS = config["samples"]
+BAMS = {str(sample): bam for sample, bam in config["samples"].items()}
+SAMPLES = list(BAMS)
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
 
@@ -34,6 +34,7 @@ SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
 from filter_sv_evidence import configured_blacklist
+from audit_saved_lrs_outputs import required_sources
 from female_samples import female_samples, sample_pattern
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
 from benchmark_genomiser import confirmed_benchmark_samples
@@ -99,26 +100,6 @@ PLOT_CONTEXT_ARGS += " " + " ".join("--repeat-bed " + shlex.quote(str(name)+"="+
 PLOT_CONTEXT_ARGS += " --random-draws " + str(int(config.get("genome_plot_random_draws", 200)))
 
 
-def postprocess_required_files(sample):
-    """Upstream files required by the active downstream interpretation DAG."""
-    return [
-        PATH + f"{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
-        PATH + f"{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
-        PATH + f"{sample}/sv/straglr/{sample}_straglr.annotated.tsv",
-        PATH + f"{sample}/mei/tldr/{sample}.tldr.table.txt",
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase_SV.vcf.gz",
-    ]
-
-
-def independent_findings_table(sample):
-    return (
-        PATH
-        + f"{sample}/gene_discovery/"
-        + f"{sample}_independent_complementary_findings.tsv"
-    )
-
-
 def first_existing_path(paths):
     for path in paths:
         if os.path.exists(path):
@@ -166,44 +147,37 @@ def final_integrated_table(sample):
 
 def sample_ready_for_postprocess(sample):
     """A sample is ready only when the current downstream prerequisites exist."""
-    return all(
-        os.path.exists(path)
-        for path in postprocess_required_files(sample)
-    )
+    paths = required_sources(sample, include_depth_bins=BAM_FREE_DOWNSTREAM)
+    if not BAM_FREE_DOWNSTREAM and config.get("lrs_mtdna_secondary_enabled", True):
+        paths["secondary_mtdna"] = f"{sample}/mtDNA/{sample}.clair3.secondary.tsv"
+    return all(os.path.isfile(PATH + path) and os.path.getsize(PATH + path) > 0
+               for path in paths.values())
 
 
-# Optional explicit subset in config_lrs.yaml:
-#
-# postprocess_samples:
-#   - "21930"
-#
-# If omitted/null, automatically use only samples whose upstream LRS outputs
-# required by this independent downstream workflow are already complete.
-CONFIG_POSTPROCESS_SAMPLES = config.get("postprocess_samples")
-
-if CONFIG_POSTPROCESS_SAMPLES:
-    POSTPROCESS_SAMPLES = [str(sample) for sample in CONFIG_POSTPROCESS_SAMPLES]
+requested = config.get("postprocess_samples")
+if requested is None:
+    POSTPROCESS_SAMPLES = [sample for sample in SAMPLES if sample_ready_for_postprocess(sample)]
+    skipped = [sample for sample in SAMPLES if sample not in POSTPROCESS_SAMPLES]
+    if skipped:
+        print("[LRS postprocess] Missing upstream files for " + ", ".join(skipped))
 else:
-    POSTPROCESS_SAMPLES = [
-        sample for sample in SAMPLES
-        if sample_ready_for_postprocess(sample)
-    ]
+    if isinstance(requested, (str, int)) and not isinstance(requested, bool):
+        requested = [requested]
+    if not isinstance(requested, list) or not requested:
+        raise ValueError("postprocess_samples must contain at least one configured sample ID")
+    POSTPROCESS_SAMPLES = [str(sample) for sample in requested]
+    if len(set(POSTPROCESS_SAMPLES)) != len(POSTPROCESS_SAMPLES):
+        raise ValueError("postprocess_samples contains duplicate sample IDs")
+    unknown = set(POSTPROCESS_SAMPLES) - set(SAMPLES)
+    if unknown:
+        raise ValueError("Unknown postprocess_samples: " + ", ".join(sorted(unknown)))
 
-SKIPPED_POSTPROCESS_SAMPLES = [
-    sample for sample in SAMPLES
-    if sample not in POSTPROCESS_SAMPLES
-]
 
-print(
-    "[LRS postprocess] ready samples: "
-    + (", ".join(POSTPROCESS_SAMPLES) if POSTPROCESS_SAMPLES else "none")
-)
-
-if SKIPPED_POSTPROCESS_SAMPLES:
-    print(
-        "[LRS postprocess] skipped incomplete samples: "
-        + ", ".join(SKIPPED_POSTPROCESS_SAMPLES)
-    )
+def sample_result_targets(wc):
+    if not POSTPROCESS_SAMPLES:
+        raise ValueError("No LRS samples are ready. Select a sample with postprocess_samples "
+                         "to see its missing inputs, or finish LRS discovery first.")
+    return expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES)
 
 
 # Every postprocessed patient must also receive genome-wide Genomiser results.
@@ -234,7 +208,7 @@ MASTER_REVIEW_PLATFORM = "lrs"
 rule all:
     default_target: True
     input:
-        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
+        sample_result_targets,
         GENOMISER_TARGETS,
         GENOMISER_BENCHMARK_TARGETS,
 

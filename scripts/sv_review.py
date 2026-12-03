@@ -350,8 +350,13 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
     # Compare observations within each field. A gene row may lack caller or AF evidence.
     observed = defaultdict(dict)
     conflicting_events = set()
-    for check in checks:
+    for row, check in zip(rows, checks):
         event = check["DOWNSTREAM_SV_ID"]
+        genotype = value(row, ["ALLELE_GENOTYPE"])
+        if genotype != ".":
+            previous_gt = observed[event].setdefault("ALLELE_GENOTYPE", genotype)
+            if genotype in {"CONFLICT", "HOM_REF"} or genotype != previous_gt:
+                conflicting_events.add(event)
         for field in shared:
             observation = check[field]
             if observation in {".", "AF_UNKNOWN", "CHROMOSOME_UNKNOWN"}:
