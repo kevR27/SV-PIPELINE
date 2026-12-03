@@ -1261,6 +1261,7 @@ def main() -> int:
         "CALLER_QUALITY_DEPTH", "BLACKLIST_STATUS", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
         "CALLER_EVIDENCE_MATCH",
         "GENES",
+        "PANEL_STATUS",
         "GENE_ANNOTATION_SOURCE",
         "ANNOTSV_MATCH",
         "VEP_MATCH_STATUS",
@@ -1325,7 +1326,6 @@ def main() -> int:
         "ANNotsv_Classification",
         "ANNOTSV_GENERAL_CLASSIFICATION",
         "ANNOTSV_CLASSIFICATION_SCOPE",
-        "PANEL_STATUS",
     ]
     info_columns = []
     extra_columns = ["NEEDLR_AF_SOURCE_FIELD", "NEEDLR_AF_VALUE_STATUS", "NEEDLR_MATCH_SCOPE",

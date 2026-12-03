@@ -43,7 +43,6 @@ def optional_sources(sample):
         "caller_support_summary": prefix + f"sv/merged/{sample}_caller_support_summary.tsv",
         "dorado_qc": prefix + f"qc/{sample}.dorado_qc.tsv",
         "read_length_qc": prefix + f"qc/{sample}.n50.tsv",
-        "read_level_samplot_manifest": prefix + "plots/13_breakpoint_evidence/top_20/samplot_manifest.tsv",
     }
 
 

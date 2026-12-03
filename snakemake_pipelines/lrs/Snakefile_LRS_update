@@ -9,6 +9,7 @@ REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
+from filter_sv_evidence import configured_blacklist
 from female_samples import female_samples, sample_pattern
 CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 
@@ -91,13 +92,6 @@ EVIDENCE_MAX_SVLEN = config.get("evidence_max_svlen")
 EVIDENCE_MIN_GQ = config.get("evidence_min_gq", 20)
 EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
 EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
-EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
-
-
-def required_evidence_blacklist(wc):
-    if not isinstance(EVIDENCE_BLACKLIST_BED, str) or not EVIDENCE_BLACKLIST_BED.strip():
-        raise ValueError("Set evidence_blacklist_bed to a nonempty reference-matched difficult-region BED")
-    return EVIDENCE_BLACKLIST_BED
 
 EVIDENCE_CANONICAL_ONLY = config.get("canonical_chromosomes_only", True)
 EVIDENCE_CANONICAL_FLAG = "--canonical-only" if EVIDENCE_CANONICAL_ONLY else ""
@@ -561,7 +555,7 @@ rule filter_sniffles_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.sniffles2_sv.output.vcf,
@@ -603,7 +597,7 @@ rule filter_cutesv_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.cutesv.output.vcf,
@@ -644,7 +638,7 @@ rule filter_delly_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.delly_lr.output.vcf,
@@ -1041,7 +1035,7 @@ rule integrated_sv_gene_table:
         audit_script=SCRIPTS + "/audit_annotsv_evidence.py",
         script=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
         mask_script=FILTER_SV_EVIDENCE_SCRIPT,
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         common=SCRIPTS + "/sv_evidence_common.py",
         vcf=rules.jasmine_merge.output.vcf,

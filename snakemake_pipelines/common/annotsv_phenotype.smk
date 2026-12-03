@@ -131,6 +131,9 @@ rule build_results:
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py",
         review=SCRIPTS + "/sv_review.py",
+        mask_script=SCRIPTS + "/filter_sv_evidence.py",
+        blacklist=lambda wc: configured_blacklist(config),
+        reference_fai=REF + ".fai",
         mt_genes=SCRIPTS + "/mt_genes.py",
         gene_bed=GENE_BED,
         panel=GENE_LIST,
@@ -158,6 +161,7 @@ rule build_results:
         """
         set -euo pipefail
         python {input.script:q} --sample {wildcards.sample:q} --rank {input.rank:q} --evidence {input.evidence:q} \
+            --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --gene-bed {input.gene_bed:q} --panel {input.panel:q} \
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
             --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} --genomiser-gt-audit {input.gt_audit:q} \

@@ -328,10 +328,10 @@ def evidence_rows(rows, tolerance=10000):
         _, status, _, _ = population_af(row, 0.01)
         row["POPULATION_STATUS"] = status
         # These are evidence fields only; remove any upstream custom rank.
-        keep = ("SV_ID", "GENE", "CHROM", "START", "END", "CHR2", "POS2", "SVTYPE",
+        keep = ("SV_ID", "GENE", "PANEL_STATUS", "CHROM", "START", "END", "CHR2", "POS2", "SVTYPE",
                 "SVLEN", "SV_SPAN_BP", "SV_GENE_RELATIONSHIP", "SV_GENE_EFFECT",
                 "SV_FUNCTIONAL_CONTEXT", "BREAKPOINT_DISTANCE_TO_GENE_BP",
-                "PANEL_STATUS", "MITOCARTA", "CALL_SUPPORT", "POPULATION_STATUS",
+                "MITOCARTA", "CALL_SUPPORT", "POPULATION_STATUS",
                 "GENE_MOI_SET", "GENE_INHERITANCE_CLASS",
                 "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL",
                 "LONGPHASE_GT", "LONGPHASE_PS", "LONGPHASE_PHASED")

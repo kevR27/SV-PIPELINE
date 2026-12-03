@@ -74,12 +74,27 @@ def to_float(v):
         return None
 
 
+def configured_blacklist(config):
+    path = config.get("evidence_blacklist_bed")
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("Set evidence_blacklist_bed to the reference-matched difficult-region BED")
+    return path
+
+
+class DifficultRegions(dict):
+    """BED intervals by contig, with lengths from the matching FASTA index."""
+
+    def __init__(self, reference_lengths):
+        super().__init__()
+        self.reference_lengths = reference_lengths
+
+
 def load_blacklist(bed_path, reference_fai=None):
     """Load and validate a nonempty BED; merge overlaps for fast queries."""
-    if not bed_path:
+    if bed_path is None:
         return {}
     reference = {}
-    if reference_fai:
+    if reference_fai is not None:
         with open(reference_fai, encoding="utf-8") as handle:
             for line in handle:
                 fields = line.rstrip("\n").split("\t")
@@ -90,7 +105,7 @@ def load_blacklist(bed_path, reference_fai=None):
                     reference[chrom] = length
         if not reference:
             raise ValueError("Empty reference FASTA index")
-    intervals = {}
+    intervals = DifficultRegions(reference)
     opener = gzip.open if str(bed_path).endswith(".gz") else open
     with opener(bed_path, "rt", encoding="utf-8") as fh:
         for i, line in enumerate(fh, 1):
@@ -139,7 +154,15 @@ def blacklist_status(intervals, row):
         points = [(c1, p1)]
     else:
         points = [(c1, p1), (c1, to_float(row.get("END")))]
-    known = [(normalize_chrom(c), p) for c, p in points if normalize_chrom(c) and p is not None and p >= 1]
+    known = []
+    reference = getattr(intervals, "reference_lengths", {})
+    for chrom, pos in points:
+        chrom = normalize_chrom(chrom)
+        if not chrom or pos is None or pos < 1 or int(pos) != pos:
+            continue
+        if reference and (chrom not in reference or pos > reference[chrom]):
+            continue
+        known.append((chrom, pos))
     if any(overlaps_blacklist(intervals, c, p, p) for c, p in known):
         return "BREAKPOINT_OVERLAP"
     if len(known) != len(points):

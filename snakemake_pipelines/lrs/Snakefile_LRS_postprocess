@@ -33,6 +33,7 @@ CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
+from filter_sv_evidence import configured_blacklist
 from female_samples import female_samples, sample_pattern
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
 from benchmark_sample_selection import confirmed_benchmark_samples

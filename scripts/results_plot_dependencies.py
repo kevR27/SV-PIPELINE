@@ -22,7 +22,6 @@ PLOT_SCRIPTS = [
     "plot_phasing_qc.py",
     "plot_methylation.py",
     "plot_mitocarta_sv_genes.py",
-    "integrate_candidate_context.py"
 ]
 
 def results_plot_scripts(directory):

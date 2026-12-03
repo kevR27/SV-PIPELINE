@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sv_gene_relationship import normalize_chrom
+from sv_review import event_size
 
 
 def choose_plot_bin(size_bp: int) -> int:
@@ -36,6 +37,9 @@ def main():
     parser.add_argument("--max-flank", type=int, default=5_000_000)
     args = parser.parse_args()
 
+    if args.min_size < 1:
+        parser.error("--min-size must be positive")
+
     candidates = pd.read_csv(args.candidates, sep="\t", dtype=str, low_memory=False)
     coverage = pd.read_csv(
         args.coverage,
@@ -49,36 +53,17 @@ def main():
     coverage["END"] = pd.to_numeric(coverage["END"], errors="coerce")
     coverage["DEPTH"] = pd.to_numeric(coverage["DEPTH"], errors="coerce")
 
-    candidates["SVLEN_NUM"] = pd.to_numeric(candidates["SVLEN"], errors="coerce").abs()
+    candidates = candidates[candidates["SVTYPE"].isin(["DEL", "DUP"])].copy()
     candidates["START_NUM"] = pd.to_numeric(candidates["START"], errors="coerce")
     candidates["END_NUM"] = pd.to_numeric(candidates["END"], errors="coerce")
-
-    if "SV_SPAN_BP" in candidates.columns:
-        candidates["SV_SPAN_NUM"] = pd.to_numeric(
-            candidates["SV_SPAN_BP"],
-            errors="coerce",
-        ).abs()
-    else:
-        candidates["SV_SPAN_NUM"] = np.nan
-
-    interval_span = (candidates["END_NUM"] - candidates["START_NUM"]).abs()
-    candidates["SV_SPAN_NUM"] = (
-        candidates["SV_SPAN_NUM"]
-        .fillna(candidates["SVLEN_NUM"])
-        .fillna(interval_span)
-    )
-
-    large = candidates[
-        candidates["SVTYPE"].isin(["DEL", "DUP"])
-        & candidates["SV_SPAN_NUM"].ge(args.min_size)
-        & candidates["START_NUM"].notna()
-        & candidates["END_NUM"].notna()
-    ].copy()
-
     summary_rows = []
     bin_rows = []
 
-    for sv_id, event_rows in large.groupby("SV_ID", sort=False):
+    for sv_id, event_rows in candidates.groupby("SV_ID", sort=False):
+        event = event_rows.iloc[0]
+        size, _ = event_size(event)
+        if size is None or size < args.min_size or pd.isna(event["START_NUM"]) or pd.isna(event["END_NUM"]):
+            continue
         event_rows = event_rows.copy()
         panel = (
             event_rows.get("PANEL_STATUS", pd.Series("", index=event_rows.index))
@@ -129,7 +114,7 @@ def main():
         local["REGION"] = np.where(local["END"] <= start, "LEFT_FLANK",
             np.where(local["START"] >= end, "RIGHT_FLANK",
                 np.where((local["START"] >= start) & (local["END"] <= end), "SV", "BOUNDARY")))
-        local["DEPTH"] = local["DEPTH"].where(local["DEPTH"] >= 0)
+        local["DEPTH"] = local["DEPTH"].where(np.isfinite(local["DEPTH"]) & (local["DEPTH"] >= 0))
         flank_depth = local.loc[local["REGION"].isin(["LEFT_FLANK", "RIGHT_FLANK"]), "DEPTH"].median()
         inside_depth = local.loc[local["REGION"] == "SV", "DEPTH"].median()
         depth_ratio = inside_depth / flank_depth if pd.notna(flank_depth) and flank_depth > 0 else np.nan

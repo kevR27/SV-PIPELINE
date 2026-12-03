@@ -69,6 +69,7 @@ CONDAENV = ENV_DIR + "/"
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
+from filter_sv_evidence import configured_blacklist
 from benchmark_sample_selection import confirmed_benchmark_samples
 PLOTS = os.path.join(REPO_ROOT, "plots")
 # LRS and SRS use the same central folders. The Snakefiles remain separated,
@@ -108,13 +109,6 @@ EVIDENCE_MAX_SVLEN = config.get("evidence_max_svlen", 250000000)
 EVIDENCE_MIN_GQ = config.get("evidence_min_gq", 20)
 EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
 EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
-EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
-
-
-def required_evidence_blacklist(wc):
-    if not isinstance(EVIDENCE_BLACKLIST_BED, str) or not EVIDENCE_BLACKLIST_BED.strip():
-        raise ValueError("Set evidence_blacklist_bed to a nonempty reference-matched difficult-region BED")
-    return EVIDENCE_BLACKLIST_BED
 
 
 SURVIVOR_MAX_DISTANCE = config.get("survivor_max_distance", 1000)
@@ -613,7 +607,7 @@ rule filter_manta_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.manta_sv_calling.output.vcf,
@@ -645,7 +639,7 @@ rule filter_delly_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.delly_sv_calling.output.vcf,
@@ -1069,7 +1063,7 @@ rule integrated_sv_gene_table:
         delly=rules.filter_delly_sv.output.tsv,
         script=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
         mask_script=FILTER_SV_EVIDENCE_SCRIPT,
-        blacklist=required_evidence_blacklist,
+        blacklist=lambda wc: configured_blacklist(config),
         reference_fai=REF + ".fai",
         common=SCRIPTS + "/sv_evidence_common.py",
         audit_script=SCRIPTS + "/audit_annotsv_evidence.py",
