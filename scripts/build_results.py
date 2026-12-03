@@ -144,7 +144,6 @@ def merge_sv(ranks, evidence):
             for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS", "EXOMISER_HPO_QUERY_SCOPE"):
                 if field in event:
                     row[field] = value(event, field)
-        if not new:
             row.pop("EXOMISER_HPO_SCORE", None)
         # Preserve evidence from the original annotation if the new value is
         # missing. Never replace a missing native phenotype score with another score.
@@ -221,16 +220,21 @@ MASK_ASSESSED = {"NO_OVERLAP", "NO_LISTED_INTERVALS_ON_CONTIG", "INTERVAL_OVERLA
 EXACT_CALLER_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
 
 
+def event_evidence_needs_review(row):
+    """Check genotype, copy depth and conflicting observations for this event."""
+    return (value(row, "ALLELE_GENOTYPE") in {"CONFLICT", "HOM_REF"}
+            or value(row, "DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
+            or value(row, "DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
+            or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(row, "QUALITY_CHECK"))
+
+
 def technical_support_for_order(row):
     """True only for interpretable, exact caller-linked read evidence."""
     return (value(row, "BLACKLIST_STATUS") in MASK_ASSESSED
             and value(row, "ALLELE_TECHNICAL_STATUS") in READ_SUPPORTED
             and value(row, "CALLER_EVIDENCE_MATCH") in EXACT_CALLER_LINKS
             and value(row, "CLINICAL_TECHNICAL_STATUS") == "READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION"
-            and value(row, "ALLELE_GENOTYPE") not in {"CONFLICT", "HOM_REF"}
-            and value(row, "DEPTH_SUPPORT_CLASS") not in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
-            and value(row, "DEPTH_EVALUATION") != "REQUIRED_DEPTH_UNRESOLVED"
-            and "EVENT_WIDE_EVIDENCE_CONFLICT" not in value(row, "QUALITY_CHECK"))
+            and not event_evidence_needs_review(row))
 
 
 def refine_tied_sv_ranks(rows):
@@ -254,10 +258,7 @@ def refine_tied_sv_ranks(rows):
         supported = bool(assessed) and all(technical_support_for_order(r) for r in assessed)
         # A conflicting genotype or depth result elsewhere in the event
         # must not be hidden by selecting the best gene row.
-        if any(value(r,"ALLELE_GENOTYPE") in {"CONFLICT","HOM_REF"}
-               or value(r,"DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
-               or value(r,"DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
-               or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(r,"QUALITY_CHECK") for r in event):
+        if any(event_evidence_needs_review(row) for row in event):
             supported = False
         keys[ident] = (category, rank, not supported)
     ties = Counter(keys.values())
@@ -292,10 +293,7 @@ def candidate_status(row, af_cutoff):
     if (value(row, "BLACKLIST_STATUS") not in MASK_ASSESSED
             or value(row, "ALLELE_TECHNICAL_STATUS") in {"LOW_READ_SUPPORT", "REVIEW_REQUIRED"}
             or value(row, "CLINICAL_TECHNICAL_STATUS") == "REVIEW_REQUIRED"
-            or value(row, "ALLELE_GENOTYPE") in {"CONFLICT", "HOM_REF"}
-            or value(row, "DEPTH_SUPPORT_CLASS") in {"DOES_NOT_SHOW_EXPECTED_COPY_CHANGE", "NO_DEPTH_RESULT", "REVIEW"}
-            or value(row, "DEPTH_EVALUATION") == "REQUIRED_DEPTH_UNRESOLVED"
-            or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(row,"QUALITY_CHECK")):
+            or event_evidence_needs_review(row)):
         return "TECHNICAL_REVIEW"
     af = number(row.get("ALLELE_POPULATION_AF"))
     verified_common = (af is not None and af_cutoff < af <= 1

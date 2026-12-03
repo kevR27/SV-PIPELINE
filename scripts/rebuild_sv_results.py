@@ -31,8 +31,6 @@ def main():
     p.add_argument("--unannotated")
     p.add_argument("--panel", required=True)
     p.add_argument("--phenotypes", help="Previously saved human gene/HPO table; no network lookup")
-    p.add_argument("--hpo-seeds", help="HON/phenotype HPO seed TSV used by the current ranker")
-    p.add_argument("--monarch-edges", help="Monarch edge TSV used for semantic HPO ranking")
     p.add_argument("--needlr")
     p.add_argument("--vep", help="Saved VEP text output, for a gene coverage comparison")
     p.add_argument("--annotations-dir", help="Optional installed AnnotSV resources")
@@ -45,8 +43,9 @@ def main():
     p.add_argument("--min-svlen", type=float, default=50)
     p.add_argument("--outdir", required=True)
     a = p.parse_args()
-    if a.blacklist_bed and not a.reference_fai:
-        p.error("--blacklist-bed requires --reference-fai")
+    if bool(a.blacklist_bed) != bool(a.reference_fai):
+        p.error("Supply --blacklist-bed and --reference-fai together")
+    mask_args = ["--blacklist-bed", a.blacklist_bed, "--reference-fai", a.reference_fai] if a.blacklist_bed else []
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", a.sample) or a.sample in {".", ".."}:
         p.error("Use a sample ID without slashes or spaces")
     callers = []
@@ -57,7 +56,7 @@ def main():
         if name in [c for c, _ in callers]:
             p.error("Supply only one VCF per caller")
         callers.append((name, path))
-    inputs = {k: v for k, v in vars(a).items() if k in {"vcf", "annotsv", "unannotated", "panel", "phenotypes", "hpo_seeds", "monarch_edges", "needlr", "vep", "blacklist_bed", "reference_fai"} and v}
+    inputs = {k: v for k, v in vars(a).items() if k in {"vcf", "annotsv", "unannotated", "panel", "phenotypes", "needlr", "vep", "blacklist_bed", "reference_fai"} and v}
     inputs.update({f"caller_{name}": path for name, path in callers})
     for path in inputs.values():
         if not Path(path).is_file():
@@ -90,10 +89,6 @@ def main():
         *(["--annotations-dir", a.annotations_dir] if a.annotations_dir else []),
         "--output-json", product("_annotation_availability.json"), "--output-tsv", product("_annotation_availability.tsv"))
     run("extract_annotsv_genes.py", "--annotsv", a.annotsv, "--output", product("_sv_genes.txt"))
-    phenotypes = a.phenotypes
-    if not phenotypes:
-        phenotypes = product("_human_gene_phenotypes_not_supplied.tsv")
-        Path(phenotypes).write_text("gene_symbol\thpo_id\toptic_neuropathy_anchor\n")
     run("summarize_sv_caller_support.py", "--vcf", a.vcf, "--caller-order", a.caller_order,
         "--output", product("_caller_support_summary.tsv"))
     caller_args = []
@@ -103,8 +98,7 @@ def main():
         run("parse_sv_caller_vcf.py", "--vcf", path, "--caller", name, "--output", parsed)
         run("filter_sv_evidence.py", "--caller-tsv", parsed, "--caller", name,
             "--min-support", a.min_support, "--min-svlen", a.min_svlen,
-            *(["--blacklist-bed", a.blacklist_bed] if a.blacklist_bed else []),
-            *(["--reference-fai", a.reference_fai] if a.reference_fai else []),
+            *mask_args,
             "--output-tsv", filtered, "--output-ids", product(f"_{name}_passing_ids.txt"))
         # Do not filter the master with these IDs: it is the original callset.
         caller_args.extend(["--caller-tsv", filtered])
@@ -116,11 +110,12 @@ def main():
         *(["--annotsv-unannotated", a.unannotated] if a.unannotated else []),
         *(["--needlr", a.needlr] if a.needlr else []),
         "--panel", a.panel,
-        *(["--blacklist-bed", a.blacklist_bed, "--reference-fai", a.reference_fai] if a.blacklist_bed else []),
+        *mask_args,
         "--caller-summary", product("_caller_support_summary.tsv"), *caller_args,
         "--output", product("_integrated_SV_gene_analysis.tsv"))
     run("assess_sv_alleles.py", "--integrated", product("_integrated_SV_gene_analysis.tsv"),
-        "--sample", a.sample, "--phenotypes", phenotypes,
+        "--sample", a.sample,
+        *(["--phenotypes", a.phenotypes] if a.phenotypes else []),
         "--output", product("_allele_assessment.tsv"),
         "--hypotheses-output", product("_allele_hypotheses.tsv"), "--manifest", product("_allele_manifest.json"))
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))

@@ -42,6 +42,9 @@ For the required difficult-region BED, a starting resource is the [NIST GIAB str
 
 ## Follow-up check of the results workflow
 
-The inventory covers 239 tracked files, including 65 files in `scripts/`. Sixty scripts are referenced by the workflows or their dependencies. The other five support archived LRS input checks, saved evidence recovery and VEP comparison, or AnnotSV gene-resource repair and installation. The plot dependency list no longer includes the LRS annotation script, and the archive inventory no longer looks for the retired Samplot manifest.
+At the mask and depth update, the inventory covered 239 tracked files, including 65 files in `scripts/`. Sixty scripts are referenced by the workflows or their dependencies. The other five support archived LRS input checks, saved evidence recovery and VEP comparison, or AnnotSV gene-resource repair and installation. The plot dependency list no longer includes the LRS annotation script, and the archive inventory no longer looks for the retired Samplot manifest.
 
 The final results workflow now requires the configured difficult-region BED and FASTA index, including for archived LRS samples. It checks each master SV once and copies that assessment to each associated gene. Endpoints outside the reference remain unresolved. The depth summary and results table use the same event-size function, including the coordinate fallback when SVLEN is zero or missing. A large deletion or duplication without a current depth result stays in technical review. The evidence recovery utility can still inventory historical inputs without a mask and records that assessment as unavailable.
+
+
+The subsequent source review consolidated benchmark sample selection in `benchmark_genomiser.py`, bringing the inventory to 238 tracked files and 64 files in `scripts/`. The saved evidence rebuild now passes the phenotype table only when supplied. Its former `--hpo-seeds` and `--monarch-edges` options only recorded file hashes. The native phenotype and ranking workflows still use their configured resources.

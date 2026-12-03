@@ -200,21 +200,6 @@ def save_figure(fig, out_prefix: str | Path, dpi: int = 600) -> list[Path]:
     return outputs
 
 
-def safe_log10(values: pd.Series) -> pd.Series:
-    values = numeric(values)
-    values = values.where(values > 0)
-    return np.log10(values)
-
-
-def split_tokens(value) -> list[str]:
-    if value in MISSING_VALUES:
-        return []
-    text = str(value)
-    for sep in [";", "|", ","]:
-        text = text.replace(sep, " ")
-    return [x for x in text.split() if x]
-
-
 def parse_semicolon_numeric(value) -> list[float]:
     if value in MISSING_VALUES:
         return []

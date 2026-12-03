@@ -262,8 +262,6 @@ def clinical_row(row):
     technical = technical_summary(row)
     allele_technical = value(row, "ALLELE_TECHNICAL_STATUS")
     read_supported = allele_technical in {"MULTICALLER_READ_SUPPORTED", "SINGLE_CALLER_READ_SUPPORTED"}
-    if not known(allele_technical):
-        read_supported = technical["tier"] in {"STRONG", "MODERATE"} and number(technical["max_read_support"]) is not None
     technical_supported = read_supported
     technical_status = "READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION" if read_supported else "REVIEW_REQUIRED"
     depth_status = clinical_depth_status(row, kind)

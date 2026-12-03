@@ -347,9 +347,18 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
     shared = ("DOWNSTREAM_SVTYPE", "DOWNSTREAM_SIZE_BP", "DOWNSTREAM_CHROMOSOME_SCOPE",
               "DOWNSTREAM_MAX_AF", "DOWNSTREAM_AF_STATUS", "DOWNSTREAM_CALLER_COUNT",
               "DOWNSTREAM_MAX_READ_SUPPORT")
-    events = defaultdict(set)
+    # Compare observations within each field. A gene row may lack caller or AF evidence.
+    observed = defaultdict(dict)
+    conflicting_events = set()
     for check in checks:
-        events[check["DOWNSTREAM_SV_ID"]].add(tuple(check[k] for k in shared))
+        event = check["DOWNSTREAM_SV_ID"]
+        for field in shared:
+            observation = check[field]
+            if observation in {".", "AF_UNKNOWN", "CHROMOSOME_UNKNOWN"}:
+                continue
+            previous = observed[event].setdefault(field, observation)
+            if observation != previous:
+                conflicting_events.add(event)
     for row, check in zip(rows, checks):
         reasons = []
         # Retain all checks but separate them by their biological meaning.
@@ -362,7 +371,7 @@ def add_review_flags(rows, cutoff=1000, af_cutoff=0.01, inv_min=3, inv_strong=5)
                 reasons.extend(check[field].split(";"))
         # Do not mark Y or mitochondrial variants as excluded in a genome-wide report.
         reasons = [reason for reason in reasons if reason not in {"EXCLUDE_Y", "EXCLUDE_MITOGENOME"}]
-        if len(events[check["DOWNSTREAM_SV_ID"]]) > 1:
+        if check["DOWNSTREAM_SV_ID"] in conflicting_events:
             reasons.append("EVENT_WIDE_EVIDENCE_CONFLICT")
         groups = {name: set() for name in (
             "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK")}
