@@ -83,6 +83,18 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(rows[4]["GENOMISER_EVENT_REPORT_STATUS"],"NOT_REPORTED_REASON_UNRESOLVED")
         self.assertEqual(rows[5]["GENOMISER_EVENT_REPORT_STATUS"],"REPORTED_ID_CHECK_ALLELE_OR_GENE")
 
+    def test_phenotype_basis_reports_network_and_direct_scores_without_ranking(self):
+        from build_results import phenotype_basis, model_fields
+        row = dict(HUMAN_PHENO_SCORE="0", MOUSE_PHENO_SCORE="0", FISH_PHENO_SCORE="0", WALKER_SCORE="0.72")
+        self.assertEqual(phenotype_basis(row),"PPI_ONLY")
+        self.assertEqual(phenotype_basis(dict(row,MOUSE_PHENO_SCORE="0.6")),"PPI_HIGHER")
+        self.assertEqual(phenotype_basis(dict(row,HUMAN_PHENO_SCORE="0.8")),"DIRECT_PHENOTYPE_HIGHER")
+        self.assertEqual(phenotype_basis(dict(row,FISH_PHENO_SCORE="0.72")),"DIRECT_AND_PPI_TIED")
+        self.assertEqual(phenotype_basis(dict(row,WALKER_SCORE=".")),"UNKNOWN")
+        self.assertEqual(phenotype_basis(dict(row,WALKER_SCORE="0")),"NO_POSITIVE_SCORE")
+        self.assertEqual(model_fields(row)["GENOMISER_PHENOTYPE_BASIS"],"PPI_ONLY")
+        self.assertNotIn("GENOMISER_PHENOTYPE_BASIS",model_fields({"#RANK":"1"}))
+
     def test_multiple_native_models_do_not_repeat_primary_sv_evidence(self):
         sv = dict(SOURCE="SV",SV_ID="v",GENE="A",SVTYPE="DEL",CHROM="chr1",
                   START="100",END="200",REF="N",ALT="<DEL>",

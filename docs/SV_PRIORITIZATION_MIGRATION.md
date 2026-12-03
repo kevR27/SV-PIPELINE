@@ -137,3 +137,5 @@ if relevant, GENOMISER_CONTRIBUTING, retaining native GENOMISER_MODEL_RANK.
 This produces a subset with gaps in ranks, not a new ranking. Do not apply a
 Genomiser score cutoff to the entire master-SV table: unreported SVs (including
 unsupported breakends) must stay available for independent review.
+
+`GENOMISER_PHENOTYPE_BASIS` describes the four rounded native gene-report scores (human, mouse, fish and walker/PPI): PPI_ONLY, PPI_HIGHER, DIRECT_PHENOTYPE_HIGHER, DIRECT_AND_PPI_TIED, NO_POSITIVE_SCORE, or UNKNOWN. This does not assign a new score or establish a disease association. Missing or ambiguous native gene-model matches are not imputed. Use the individual source scores to distinguish network-based prioritization from direct human/model-organism phenotype evidence.

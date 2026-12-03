@@ -10,6 +10,7 @@ import argparse
 from collections import defaultdict
 import csv
 import gzip
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -37,6 +38,7 @@ FIRST = [
     "ALLELE_DISEASE_MECHANISM_STATUS", "POPULATION_AF", "AF_STATUS",
     "CALLER_COUNT", "DEPTH_SUPPORT_CLASS", "EXOMISER_HPO_SCORE",
     "GENOMISER_SCORE", "GENOMISER_CONTRIBUTING", "GENOMISER_FUNCTIONAL_CLASS",
+    "GENOMISER_PHENOTYPE_BASIS",
     # Explicit gene and disease evidence.
     "ACMG_STATUS", "PRIORITY_GENES", "GENE_ANNOTATION_SOURCE",
     "GENE_REGION", "VEP_CONSEQUENCES", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
@@ -46,7 +48,9 @@ FIRST = [
     "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
     "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
     # Native model evidence; this is not an allele-assessment score.
-    "GENOMISER_MOI", "GENOMISER_HPO_SCORE", "GENOMISER_GENE_VARIANT_SCORE",
+    "GENOMISER_MOI", "GENOMISER_HPO_SCORE", "GENOMISER_HUMAN_PHENO_SCORE",
+    "GENOMISER_MOUSE_PHENO_SCORE", "GENOMISER_FISH_PHENO_SCORE", "GENOMISER_WALKER_SCORE",
+    "GENOMISER_GENE_VARIANT_SCORE",
     "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ", "GENOMISER_MAX_PATH_SOURCE",
     "GENOMISER_MAX_PATH", "GENOMISER_MATCH", "GENOMISER_INPUT_GT",
     "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
@@ -208,8 +212,32 @@ def model_fields(row):
         "EXOMISER_GENE_VARIANT_SCORE": "GENOMISER_GENE_VARIANT_SCORE",
         "EXOMISER_VARIANT_SCORE": "GENOMISER_VARIANT_SCORE",
     }
-    return {columns.get(key, "GENOMISER_" + key.lstrip("#")): val
-            for key, val in row.items()}
+    fields = {columns.get(key, "GENOMISER_" + key.lstrip("#")): val
+              for key, val in row.items()}
+    if all(key in row for key in ("HUMAN_PHENO_SCORE", "MOUSE_PHENO_SCORE", "FISH_PHENO_SCORE", "WALKER_SCORE")):
+        fields["GENOMISER_PHENOTYPE_BASIS"] = phenotype_basis(row)
+    return fields
+
+
+def phenotype_basis(row):
+    """Describe native reported hiPhive evidence, without recomputing a score."""
+    try:
+        human, mouse, fish, ppi = (float(row[key]) for key in
+            ("HUMAN_PHENO_SCORE", "MOUSE_PHENO_SCORE", "FISH_PHENO_SCORE", "WALKER_SCORE"))
+    except (ValueError, KeyError, TypeError):
+        return "UNKNOWN"
+    if not all(math.isfinite(n) and n >= 0 for n in (human, mouse, fish, ppi)):
+        return "UNKNOWN"
+    direct = max(human, mouse, fish)
+    if direct == 0 and ppi == 0:
+        return "NO_POSITIVE_SCORE"
+    if direct == 0:
+        return "PPI_ONLY"
+    if ppi > direct:
+        return "PPI_HIGHER"
+    if ppi == direct:
+        return "DIRECT_AND_PPI_TIED"
+    return "DIRECT_PHENOTYPE_HIGHER"
 
 
 def model_key(row):
