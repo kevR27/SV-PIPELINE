@@ -21,6 +21,25 @@ The results table preserves master SV identities and associated genes, native An
 
 Original callsets and evidence tables remain available. No cross-patient ranking is needed.
 
+## Clean up a completed BAM run
+
+Wait for the requested discovery, interpretation and plot jobs to finish. For LRS this includes the postprocessing workflow that writes `<sample>_results.tsv.gz`. From the repository root, preview the selected paths and estimated space for one sample, then repeat with `--delete` to remove them.
+
+```bash
+python scripts/cleanup_sample_outputs.py --platform lrs /path/to/results/11446
+python scripts/cleanup_sample_outputs.py --platform lrs /path/to/results/11446 --delete
+```
+
+Use `--platform srs` for short reads. Pass the individual sample folder. Each listed work directory is removed with its contents, so keep personal review files outside those directories. Only use the deletion command once all jobs writing to this sample have stopped.
+
+| Selected working files | Retained for interpretation |
+|---|---|
+| Genomiser staging VCFs and sort files, SV merge scratch and redundant DELLY BCF | Final patient table, original callsets, filtered caller evidence, exact combined Genomiser input, reports and genotype audit |
+| LRS Clair3 temporary directory and byte-identical copy of its VCF, cuteSV work directory | Sample-named Clair3 VCF and index, phased BAM and VCFs, depth bins, methylation, repeat evidence and archived interpretation inputs |
+| SRS DeepVariant intermediate directory, Manta workspace, completed MELT family work directories, plain copies of the GRIDSS and integrated SV VCFs | Caller VCFs and indexes, Manta results, GRIDSS assemblies, CNVpytor database, population annotations, QC and plots |
+
+The script reads the compressed results through to the end and checks the sample and analysis platform in the Genomiser manifest. It skips work whose expected saved output is absent or whose contents are newer than the results table. Skipped paths appear in the preview. Rerunning a caller can recreate its working files.
+
 ## Current guides
 
 - [Workflow stages and evidence contracts](docs/WORKFLOW.md)
