@@ -1,0 +1,33 @@
+# Repository-wide audit
+
+## Scope and reproducibility
+
+The pre-cleanup repository at commit `38cc1fe96d9eff203461e82e5c3fa289ced322f4` contained 243 tracked files, 223 scanned text sources, 94 utilities and 58 reference/configuration/environment resources. The [full CI run](https://github.com/kevR27/SV-PIPELINE/actions/runs/47183161454) passed 343 Python tests, R rendering, SRS/LRS and archived workflow parsing including Genomiser. The repository inventory test traverses all tracked text files, identifies explicit dependency references and reports utility/resource reachability. It is conservative, not proof of semantic correctness, runtime coverage, or the completeness of external reference data.
+
+| Area | Audit outcome |
+|---|---|
+| scripts/ | All standalone scripts have workflow or documented maintenance dependencies, directly or indirectly. Removed unused legacy ranking input and placeholder score fields inside the active integration script. Renamed the shared merged-VCF validator for both callers' merge systems. |
+| plots/ and r_plots/ | Active result, QC, functional and optional cohort plotting retained. Unreferenced standalone Truvari comparison plot removed. |
+| envs/ | Removed unused Exomiser-only and RepeatMasker environments; Genomiser environment retained. UCSC converter environment retained and documented for reference repair. |
+| PANEL_OA/ | Preserve source workbook and active panel resources; remove unused cuteSV-specific panel BED/config because cuteSV operates genome-wide. |
+| reference/ and config/ | Preserve clinical/input templates, benchmark truth schema, HPO/reference data, XCI masks, and the active Genomiser configuration. No patient data or external reference installation modified. |
+| snakemake_pipelines/ | Preserve discovery, postprocessing, SRS and archived entry points and their shared includes; ensure difficult-region mask is a tracked DAG input for new discovery. |
+| tests/ and .github/ | Preserve regression coverage; repository-wide inventory and explicit mask/depth contracts are tested. |
+| docs/ and README | Explain current single-patient interpretation, reference resources, archives, and distinction between clinical evidence and prioritization. |
+
+## Deleted or replaced
+
+- `plots/plot_lrs_vs_srs.py`: no workflow, documentation or test reference; required an external Truvari summary not produced by the current pipeline.
+- `envs/exomiser.yaml`: no active reference; Genomiser already supplies Java and required dependencies.
+- `envs/repeatmasker.yaml`: no active reference or rule.
+- `PANEL_OA/optic_neuropathy_panel_cutesv.bed`: unused targeted caller resource; active panel annotation uses the retained panel files.
+- `scripts/sanitize_jasmine_vcf.py`: replaced by `scripts/validate_merged_vcf.py`, with SRS, LRS and regression references migrated; removed unused type-inference helper.
+- Legacy `--ranking` option and associated placeholder fields in the integration script: replaced in the active workflow by native annotation ranks and categorical allele/disease evidence. The archived original files remain available through Git history, and existing saved evidence inputs are not overwritten.
+
+## Deliberately retained
+
+Standalone maintenance tools for auditing archived files, VEP gene coverage and AnnotSV resource reconstruction/install are not discovery steps but have documented or indirect dependencies. Both current VEP summary implementations are used by their platform-specific rules; they have different allele-matching input contracts, so are not deleted without a tested migration. Optional cohort recurrence and plot rules remain disabled by default; their implementation is not orphaned. A single control does not provide population AF. Original clinical and benchmark templates are retained for input provenance; do not treat their illustrative data as patient truth.
+
+## Run readiness and limitations
+
+For new discovery set `evidence_blacklist_bed` to an existing nonempty BED of difficult regions matching the configured FASTA. The example config path is not a bundled resource. FASTA-index coordinate validation is required but cannot prove biological completeness or reference-build identity. Both caller and master events are evaluated; overlaps are annotated rather than automatically removed. Large DEL/DUP depth assessment is mandatory in the full results DAG; insufficient depth remains explicit and blocks technical priority. Real samples still require local resource checks, a complete DAG dry run and execution on the analysis server. CI does not contain patient BAMs or installed external annotation databases.

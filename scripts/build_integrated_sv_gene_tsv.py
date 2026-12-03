@@ -430,15 +430,6 @@ def genes_from_annot(row: dict) -> list[str]:
     return sorted(set(genes))
 
 
-def load_ranking(rows: list[dict]) -> dict[str, dict]:
-    index: dict[str, dict] = {}
-    for row in rows:
-        gene = first(row, ["gene", "Gene", "GENE", "SYMBOL"])
-        if gene != MISSING:
-            index[gene.upper()] = row
-    return index
-
-
 def load_vep_summary(rows: list[dict]):
     by_key: dict[tuple[str, str], dict] = {}
     event_ids: set[str] = set()
@@ -765,7 +756,6 @@ def main() -> int:
     parser.add_argument("--annotsv-unannotated", help="Skip log from the same, unchanged master VCF")
     parser.add_argument("--needlr", help="needLR RESULTS TSV")
     parser.add_argument("--sequencing-type", choices=["LRS", "SRS", "UNKNOWN"], default="UNKNOWN")
-    parser.add_argument("--ranking", help="Genome-wide candidate ranking TSV")
     parser.add_argument("--panel", help="Candidate gene panel list")
     parser.add_argument("--caller-summary", help="Summary produced from the same merged VCF")
     parser.add_argument(
@@ -808,7 +798,6 @@ def main() -> int:
     availability_audit = load_audit(args.annotsv_audit, args.annotsv)
     needlr_enabled = bool(args.needlr)
     needlr_rows = read_tsv(args.needlr)
-    ranking = load_ranking(read_tsv(args.ranking))
     panel = read_panel(args.panel)
     caller_summary = load_caller_summary(read_tsv(args.caller_summary))
     caller_by_id, caller_spatial_index = load_caller_evidence(args.caller_tsv, args.jasmine_id_prefixes)
@@ -892,7 +881,6 @@ def main() -> int:
 
         for gene in genes:
             ann_row = annotsv_row_for_gene(ann_matches, gene, prepared_gene_views)
-            ranking_row = ranking.get(gene, {}) if gene != MISSING else {}
             sv_db = sv_database_evidence(ann_row, sv["SVTYPE"])
 
             if args.vep_summary:
@@ -1004,46 +992,6 @@ def main() -> int:
                     (
                         "GENCC_MOI",
                         first(ann_row, ["GenCC_moi", "GENCC_moi"]),
-                    ),
-                    (
-                        "GENE_DISEASE_EVIDENCE_SCORE",
-                        first(
-                            ranking_row,
-                            [
-                                "gene_disease_evidence_score",
-                                "GENE_DISEASE_EVIDENCE_SCORE",
-                            ],
-                        ),
-                    ),
-                    (
-                        "GENE_DISEASE_EVIDENCE_LEVEL",
-                        first(
-                            ranking_row,
-                            [
-                                "gene_disease_evidence_level",
-                                "GENE_DISEASE_EVIDENCE_LEVEL",
-                            ],
-                        ),
-                    ),
-                    (
-                        "GENE_DISEASE_EVIDENCE_SOURCE",
-                        first(
-                            ranking_row,
-                            [
-                                "gene_disease_evidence_source",
-                                "GENE_DISEASE_EVIDENCE_SOURCE",
-                            ],
-                        ),
-                    ),
-                    (
-                        "GENE_DISEASE_EVIDENCE_CONFLICT",
-                        first(
-                            ranking_row,
-                            [
-                                "gene_disease_evidence_conflict",
-                                "GENE_DISEASE_EVIDENCE_CONFLICT",
-                            ],
-                        ),
                     ),
                     ("CLINGEN_HI", first(ann_row, ["HI"])),
                     ("CLINGEN_TS", first(ann_row, ["TS"])),
@@ -1221,82 +1169,6 @@ def main() -> int:
                         if gene in panel
                         else ("UNRESOLVED" if gene == MISSING else "NONPANEL_GENE"),
                     ),
-                    (
-                        "HON_SEMANTIC_SIMILARITY_NORMALIZED",
-                        first(
-                            ranking_row,
-                            [
-                                "HON_SEMANTIC_SIMILARITY_NORMALIZED",
-                                "hon_semantic_similarity_normalized",
-                            ],
-                        ),
-                    ),
-                    ("HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED",
-                     first(ranking_row, ["HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED"])),
-                    ("HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_NORMALIZED",
-                     first(ranking_row, ["HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_NORMALIZED"])),
-                    ("HON_SEMANTIC_METHOD", first(ranking_row, ["HON_SEMANTIC_METHOD"])),
-                    (
-                        "GENE_RELEVANCE_TIER",
-                        first(ranking_row, ["GENE_RELEVANCE_TIER"]),
-                    ),
-                    (
-                        "GENE_RELEVANCE_TIER_RANK",
-                        first(ranking_row, ["GENE_RELEVANCE_TIER_RANK"]),
-                    ),
-                    (
-                        "GENE_RELEVANCE_DISPLAY_SCORE",
-                        first(ranking_row, ["GENE_RELEVANCE_DISPLAY_SCORE"]),
-                    ),
-                    (
-                        "GENE_INHERITANCE_CLASS",
-                        first(ranking_row, ["GENE_INHERITANCE_CLASS"]),
-                    ),
-                    (
-                        "GENE_MOI_SET",
-                        first(ranking_row, ["GENE_MOI_SET"]),
-                    ),
-                    (
-                        "GENE_DISEASE_EVIDENCE_RAW_SCORE",
-                        first(
-                            ranking_row,
-                            ["gene_disease_evidence_raw_score"],
-                        ),
-                    ),
-                    (
-                        "GENE_DISEASE_HON_CONTEXT_FACTOR",
-                        first(
-                            ranking_row,
-                            ["GENE_DISEASE_HON_CONTEXT_FACTOR"],
-                        ),
-                    ),
-                    (
-                        "GENE_DISEASE_CONTEXT_SCOPE",
-                        first(ranking_row, ["GENE_DISEASE_CONTEXT_SCOPE"]),
-                    ),
-                    (
-                        "GENE_RANK_WITHIN_PANEL_STATUS",
-                        first(
-                            ranking_row,
-                            ["GENE_RANK_WITHIN_PANEL_STATUS"],
-                        ),
-                    ),
-                    ("PHENOTYPE_SCORE", first(ranking_row, ["phenotype_score", "PHENOTYPE_SCORE"])),
-                    (
-                        "SV_EVIDENCE_SCORE",
-                        first(ranking_row, ["SV_evidence_score", "SV_EVIDENCE_SCORE"]),
-                    ),
-                    (
-                        "INTEGRATED_DISCOVERY_SCORE",
-                        first(
-                            ranking_row,
-                            [
-                                "integrated_discovery_score",
-                                "INTEGRATED_DISCOVERY_SCORE",
-                            ],
-                        ),
-                    ),
-                    ("CANDIDATE_CLASS", first(ranking_row, ["classification", "CANDIDATE_CLASS"])),
                 ]
             )
 
@@ -1422,10 +1294,6 @@ def main() -> int:
         "GENCC",
         "GENCC_DISEASE",
         "GENCC_MOI",
-        "GENE_DISEASE_EVIDENCE_SCORE",
-        "GENE_DISEASE_EVIDENCE_LEVEL",
-        "GENE_DISEASE_EVIDENCE_SOURCE",
-        "GENE_DISEASE_EVIDENCE_CONFLICT",
         "CLINGEN_HI",
         "CLINGEN_TS",
         "GNOMAD_PLI",
@@ -1458,23 +1326,6 @@ def main() -> int:
         "ANNOTSV_GENERAL_CLASSIFICATION",
         "ANNOTSV_CLASSIFICATION_SCOPE",
         "PANEL_STATUS",
-        "HON_SEMANTIC_SIMILARITY_NORMALIZED",
-        "HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED",
-        "HON_MITO_SYNDROMIC_CONTEXT_SIMILARITY_NORMALIZED",
-        "HON_SEMANTIC_METHOD",
-        "GENE_RELEVANCE_TIER",
-        "GENE_RELEVANCE_TIER_RANK",
-        "GENE_RELEVANCE_DISPLAY_SCORE",
-        "GENE_INHERITANCE_CLASS",
-        "GENE_MOI_SET",
-        "GENE_DISEASE_EVIDENCE_RAW_SCORE",
-        "GENE_DISEASE_HON_CONTEXT_FACTOR",
-        "GENE_DISEASE_CONTEXT_SCOPE",
-        "GENE_RANK_WITHIN_PANEL_STATUS",
-        "PHENOTYPE_SCORE",
-        "SV_EVIDENCE_SCORE",
-        "INTEGRATED_DISCOVERY_SCORE",
-        "CANDIDATE_CLASS",
     ]
     info_columns = []
     extra_columns = ["NEEDLR_AF_SOURCE_FIELD", "NEEDLR_AF_VALUE_STATUS", "NEEDLR_MATCH_SCOPE",

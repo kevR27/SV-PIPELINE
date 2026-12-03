@@ -273,3 +273,5 @@ The results expose `ALLELE_DISEASE_NAME`, `ALLELE_DISEASE_OPTIC_ATROPHY_MATCH`, 
 ### Single-patient filtering update
 
 The active interpretation does not assign de novo status. Dominant genotype compatibility does not establish segregation. Optional family evidence remains available for explicitly supported trans candidate assessment, but an unrelated control is not a family member. Pre-merge GQ below 20 and low native DP or reference/alternate evidence count are marked for technical review. SNV–SV pairing records GQ, DP and their QC status separately from phase and rejects explicit genotype-QC failures as second-hit support.
+
+Reference templates: `reference/allele_assessment/allele_evidence.tsv`, `reference/allele_assessment/family_genotypes.tsv`, `reference/allele_assessment/disease_models.tsv` and `reference/allele_assessment/patient_context.tsv`. Family genotypes are optional historical/explicit external evidence, not required for the single-patient workflow. No de novo candidate is assigned.

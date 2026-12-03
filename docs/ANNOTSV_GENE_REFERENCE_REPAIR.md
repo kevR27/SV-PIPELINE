@@ -25,6 +25,8 @@ a valid gene symbol. A missing symbol does not imply a novel disease gene.
 - Python 3.10 or later and UCSC `gtfToGenePred` with `-includeVersion` and
   `-infoOut` support.
 
+The retained standalone environment `envs/ucsc_gtftogenepred.yaml` installs the required converter (for example, `conda env create -f envs/ucsc_gtftogenepred.yaml`). It is not a per-patient workflow environment.
+
 Keep the GTF on the server; there is no need to upload it. To locate an existing
 copy, run this from the repository root:
 

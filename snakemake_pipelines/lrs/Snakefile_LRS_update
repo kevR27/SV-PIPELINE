@@ -21,7 +21,6 @@ THREADS = config["threads"]
 
 BED = config["bed"]
 GENEBED = config["gene_bed"]
-BEDCUTESV = config.get("bedcutesv")  # legacy/reference only; cuteSV is genome-wide
 GENE_LIST = config["candidate_genes_list"]
 
 MODKIT = config.get("modkitenv", "modkit")
@@ -691,7 +690,7 @@ rule jasmine_merge:
         sniffles=rules.filter_sniffles_sv.output.vcf,
         cutesv=rules.filter_cutesv_sv.output.vcf,
         delly=rules.filter_delly_sv.output.vcf,
-        sanitizer=SCRIPTS + "/sanitize_jasmine_vcf.py",
+        sanitizer=SCRIPTS + "/validate_merged_vcf.py",
         fai=REF + ".fai"
     output:
         list_file=PATH + "{sample}/sv/merged/{sample}_vcf_list.txt",

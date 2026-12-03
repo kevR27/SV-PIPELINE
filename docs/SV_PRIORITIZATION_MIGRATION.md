@@ -84,7 +84,7 @@ continue to use their original evidence files. For direct plotting use
 `plots/run_thesis_plots.py --root ROOT --sample SAMPLE --platform lrs`;
 the authoritative results file is required.
 
-Configure `genomiser_benchmark_truth_tsv` with independently confirmed truth
+Use `reference/benchmark_truth.template.tsv` as the schema (replace the illustrative row with actual independently confirmed truth). Configure `genomiser_benchmark_truth_tsv` with independently confirmed truth
 (`sample_id`, `gene`, `truth_status=CONFIRMED`, `variant_class`; for an SV,
 an exact `sv_id` or `chrom,pos,end,svtype`). Coordinate matches are provisional
 and ambiguous matches are not credited. Native SV rank groups and Genomiser

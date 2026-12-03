@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-SCRIPT=ROOT/"scripts/sanitize_jasmine_vcf.py"
+SCRIPT=ROOT/"scripts/validate_merged_vcf.py"
 HEADER="##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
 ROW="chr1\t100\ta\tN\t<DEL>\t.\tPASS\tSVTYPE=DEL;END=200;CUSTOM=1\n"
 

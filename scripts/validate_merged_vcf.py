@@ -50,14 +50,6 @@ def header_ids(lines: list[str], kind: str) -> set[str]:
     return out
 
 
-def infer_scalar_type(value: str) -> str:
-    if re.fullmatch(r"-?\d+", value or ""):
-        return "Integer"
-    if re.fullmatch(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", value or ""):
-        return "Float"
-    return "String"
-
-
 def info_definition(key: str, values: list[str], is_flag: bool) -> str:
     known = {
         "END": ('Number=1,Type=Integer', "End position of the structural variant"),

@@ -39,3 +39,7 @@ Historical implementations are available in Git history, not in the active workf
 ## Validation
 
 Run `python -m unittest discover -s tests -v` from the repository root. CI covers synthetic integration, Python/R plots and workflow parsing. A real-sample dry run, resource installation checks, a known-positive AnnotSV phenotype control, and execution on the analysis server are required before relying on biological results.
+
+## Repository maintenance
+
+See [repository-wide dependency audit](docs/REPOSITORY_AUDIT.md) for active workflows, retained maintenance utilities, removed artifacts and resource requirements. The original source panel workbook `PANEL_OA/gene_panel.xlsx` is retained for provenance; analysis uses the text/BED panel resources. New discovery requires a real reference-matched difficult-region mask configured in `evidence_blacklist_bed`.

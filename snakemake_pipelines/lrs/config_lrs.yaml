@@ -22,9 +22,6 @@ threads: 32
 
 bed: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/PANEL_OA/optic_neuropathy_panel.bed"
 
-# Retained for backward compatibility/reference only; cuteSV is now called
-# genome-wide and does not use this BED in Snakefile_LRS_update.
-bedcutesv: "/DATA/casadei7/tools/SV-PIPELINE-main_v3__v3/PANEL_OA/optic_neuropathy_panel_cutesv.bed"
 
 gene_bed: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/reference/gencode.genes.hg38.sorted.bed"
 candidate_genes_list: "/DATA/casadei7/tools/SV-PIPELINE-main_v3/PANEL_OA/optic_neuropathy_genes.txt"
