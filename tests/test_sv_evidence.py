@@ -322,7 +322,7 @@ class CommandTests(unittest.TestCase):
     def test_panel_and_unknown_evidence_is_preserved_in_results(self):
         from build_results import merge_sv
         rank = [{"SV_ID": key, "GENE": gene, "SV_RANK": str(i),
-                 "RANK_GROUP": "CLASSIFIED_CNV"}
+                 "SV_RANK_CATEGORY": "ACMG_CLASSIFIED_CNV"}
                 for i, (key, gene) in enumerate([("v", "A"), ("w", "B")], 1)]
         evidence = [
             {"SV_ID": "v", "GENES": "A", "PANEL_STATUS": "NONPANEL_GENE",

@@ -4,11 +4,12 @@
 Exactly one primary row per SV–gene pair. Native Genomiser model summaries
 are consolidated on that row; full model details remain in the native reports.
 Alternative disease hypotheses retain their own linked rows.
-Original event and model ranks are not recalculated.
+The original annotation order is refined only within equal-rank events using
+technical evidence. Native Genomiser ranks remain unchanged.
 This table is for review, not a new pathogenicity score.
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
 import gzip
 import math
@@ -22,7 +23,8 @@ from prepare_genomiser_sv_vcf import simple_deletion_representation
 from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
-from sv_evidence_common import clean_evidence
+from sv_evidence_common import clean_evidence, number
+from sv_gene_relationship import DIRECT_RELATIONSHIPS
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -30,7 +32,7 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Primary SV event rank (only meaningful within its category).
     "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
-    "SAMPLE_ID", "SOURCE", "SV_ID", "GENE", "SVTYPE",
+    "SOURCE", "SV_ID", "GENE", "SVTYPE", "CANDIDATE_STATUS",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     # Technical validity: original caller, genotype, depth and AF evidence.
     "CALLERS", "CALLER_COUNT", "MAX_CALLER_READS", "FILTER",
@@ -202,6 +204,103 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
         # and similarity-based fields; the native SV rank is not changed.
         row.update(clean_evidence(clinical_row(row)))
     return rows
+
+
+READ_SUPPORTED = {"MULTICALLER_READ_SUPPORTED", "SINGLE_CALLER_READ_SUPPORTED"}
+EXACT_CALLER_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
+
+
+def technical_support_for_order(row):
+    """True only for interpretable, exact caller-linked read evidence."""
+    return (value(row, "ALLELE_TECHNICAL_STATUS") in READ_SUPPORTED
+            and value(row, "CALLER_EVIDENCE_MATCH") in EXACT_CALLER_LINKS
+            and value(row, "CLINICAL_TECHNICAL_STATUS") == "READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION"
+            and value(row, "ALLELE_GENOTYPE") not in {"CONFLICT", "HOM_REF"}
+            and value(row, "DEPTH_SUPPORT_CLASS") != "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+            and "EVENT_WIDE_EVIDENCE_CONFLICT" not in value(row, "QUALITY_CHECK"))
+
+
+def refine_tied_sv_ranks(rows):
+    """Refine native annotation ties only, once per master event.
+
+    Unknown and flagged evidence do not break ties with each other. A
+    supplementary gene without an assessment cannot override event evidence.
+    If assessed rows disagree, do not claim reliable technical support.
+    The original annotation rank remains in the upstream rank TSV.
+    """
+    by_event = defaultdict(list)
+    for row in rows:
+        by_event[value(row, "SV_ID")].append(row)
+    keys = {}
+    for ident, event in by_event.items():
+        native = {(value(r, "SV_RANK_CATEGORY"), int(r["SV_RANK"])) for r in event}
+        if len(native) != 1:
+            raise ValueError("Inconsistent original rank for " + ident)
+        category, rank = next(iter(native))
+        assessed = [r for r in event if value(r, "ALLELE_TECHNICAL_STATUS") != "."]
+        supported = bool(assessed) and all(technical_support_for_order(r) for r in assessed)
+        # A conflicting genotype or depth result elsewhere in the event
+        # must not be hidden by selecting the best gene row.
+        if any(value(r,"ALLELE_GENOTYPE") in {"CONFLICT","HOM_REF"}
+               or value(r,"DEPTH_SUPPORT_CLASS") == "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+               or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(r,"QUALITY_CHECK") for r in event):
+            supported = False
+        keys[ident] = (category, rank, not supported)
+    ties = Counter(keys.values())
+    next_rank, previous = defaultdict(int), {}
+    for ident in sorted(keys, key=lambda i: (keys[i][0] != "ACMG_CLASSIFIED_CNV", *keys[i][1:], i)):
+        key = keys[ident]
+        category = key[0]
+        if previous.get(category) != key:
+            next_rank[category] += 1
+            previous[category] = key
+        for row in by_event[ident]:
+            row["SV_RANK"] = next_rank[category]
+            row["SV_RANK_TIE_COUNT"] = ties[key]
+    rows.sort(key=lambda r: (r["SV_RANK_CATEGORY"] != "ACMG_CLASSIFIED_CNV",
+                             int(r["SV_RANK"]), r["SV_ID"], r["GENE"]))
+
+
+def candidate_status(row, af_cutoff):
+    """Reversible selection aid, not a pathogenicity or clinical QC label."""
+    source = value(row, "SOURCE")
+    if source == "GENOMISER_SMALL":
+        if value(row, "GENOMISER_FILTER") not in {"PASS", "."}:
+            return "TECHNICAL_REVIEW"
+        contributing = value(row, "GENOMISER_CONTRIBUTING").upper()
+        if contributing in {"0", "FALSE", "NO"}:
+            return "NONCONTRIBUTING_MODEL"
+        if contributing in {"1", "TRUE", "YES"}:
+            return "GENOMISER_CONTRIBUTING_REVIEW"
+        return "EVIDENCE_REVIEW"
+    if source != "SV":
+        return "NOT_APPLICABLE"
+    if (value(row, "ALLELE_TECHNICAL_STATUS") in {"LOW_READ_SUPPORT", "REVIEW_REQUIRED"}
+            or value(row, "CLINICAL_TECHNICAL_STATUS") == "REVIEW_REQUIRED"
+            or value(row, "ALLELE_GENOTYPE") in {"CONFLICT", "HOM_REF"}
+            or value(row, "DEPTH_SUPPORT_CLASS") == "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
+            or "EVENT_WIDE_EVIDENCE_CONFLICT" in value(row,"QUALITY_CHECK")):
+        return "TECHNICAL_REVIEW"
+    af = number(row.get("ALLELE_POPULATION_AF"))
+    verified_common = (af is not None and af_cutoff < af <= 1
+                       and value(row, "ALLELE_POPULATION_MATCH") in {"EXACT_ALLELE", "SEQUENCE_VALIDATED"}
+                       and value(row, "ALLELE_POPULATION_SOURCE") != "."
+                       and "CONFLICT" not in value(row, "POPULATION_CHECK"))
+    benign = (value(row, "ACMG_CLASS") in {"BENIGN", "LIKELY_BENIGN"}
+              and value(row, "CLINICAL_CNV_CLASS_AUDIT") ==
+                  "REPORTED_CLASS_POINTS_CONSISTENT_MANUAL_REVIEW_STILL_REQUIRED")
+    if verified_common or benign:
+        return "LOW_PRIORITY"
+    if (value(row,"AF_STATUS") in {"MEASURED_ABOVE_CUTOFF", "INVALID_AF_REVIEW"}
+            or "CONFLICT" in value(row,"POPULATION_CHECK")
+            or "MISMATCH" in value(row,"ALLELE_DISEASE_MECHANISM_STATUS")
+            or "CONFLICT" in value(row,"ALLELE_DISEASE_MECHANISM_STATUS")):
+        return "EVIDENCE_REVIEW"
+    if (technical_support_for_order(row)
+            and value(row,"SV_GENE_RELATIONSHIP") in DIRECT_RELATIONSHIPS
+            and value(row,"ALLELE_DISRUPTION_STATUS") not in {".", "UNKNOWN", "PREDICTED_NO_DISRUPTION", "VALIDATED_NO_DISRUPTION"}):
+        return "PRIORITY_REVIEW"
+    return "EVIDENCE_REVIEW"
 
 
 def model_fields(row):
@@ -551,6 +650,7 @@ def main():
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
+    refine_tied_sv_ranks(svs)
     if args.genomiser_gt_audit:
         attach_genomiser_genotypes(svs, read_tsv(args.genomiser_gt_audit))
     rows = add_genomiser(svs, variants, read_tsv(args.genes))
@@ -559,7 +659,8 @@ def main():
     for name, path in args.vcf:
         add_vcf(rows, name, path)
     for row in rows:
-        row["SAMPLE_ID"] = args.sample or "."
+        row.pop("SAMPLE_ID", None)
+        row["CANDIDATE_STATUS"] = candidate_status(row, args.max_af)
         if row["SOURCE"] == "SV":
             row["EVIDENCE_SOURCES"] = evidence_sources(row)
     rows = list(distinct_rows(rows))
@@ -567,7 +668,8 @@ def main():
     primary = [row for row in rows if row["SOURCE"] == "SV"]
     index_pairs(primary)
     write_results(rows, args.output)
-    from collections import Counter
+    print("Sample:", args.sample or "not supplied")
+    print("Candidate statuses:", dict(Counter(row["CANDIDATE_STATUS"] for row in rows)))
     print("Results:", len(rows), "rows;", len(primary), "distinct SV–gene associations;",
           len({row["SV_ID"] for row in primary}), "master SV IDs.")
     print("Results rows by source:", dict(Counter(row["SOURCE"] for row in rows)))

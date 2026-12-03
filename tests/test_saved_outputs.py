@@ -151,7 +151,7 @@ class SavedOutputTests(unittest.TestCase):
 
     def test_rank_counts_master_id_once_across_model_annotations(self):
         from results_views import event_rows, sv_gene_rows
-        row = dict(SOURCE="SV", SV_ID="v", GENE="A", RANK_GROUP="CLASSIFIED_CNV", SV_RANK="1")
+        row = dict(SOURCE="SV", SV_ID="v", GENE="A", SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV", SV_RANK="1")
         rows = [dict(row, GENOMISER_MOI=m) for m in ("AD", "AR")]
         self.assertEqual(len(event_rows(rows)), 1)
         self.assertEqual(len(sv_gene_rows(rows)), 1)

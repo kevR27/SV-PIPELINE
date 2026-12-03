@@ -136,6 +136,8 @@ rule build_results:
         panel=GENE_LIST,
         clinical_checks=SCRIPTS + "/check_sv_evidence.py",
         biology=SCRIPTS + "/sv_biology.py",
+        relationship=SCRIPTS + "/sv_gene_relationship.py",
+        evidence_common=SCRIPTS + "/sv_evidence_common.py",
         sv_normalizer=SCRIPTS + "/prepare_genomiser_sv_vcf.py",
         benchmark_helpers=SCRIPTS + "/benchmark_genomiser.py",
         results_reader=SCRIPTS + "/results_views.py",

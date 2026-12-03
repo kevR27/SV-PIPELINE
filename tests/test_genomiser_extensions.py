@@ -225,8 +225,8 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_sv_groups_are_separate_from_genomiser_model_rank(self):
         base = {"SOURCE": "SV", "GENE": "OPA1", "SV_RANK": "1"}
-        rows = [{**base, "SV_ID": "a", "RANK_GROUP": "CLASSIFIED_CNV"},
-                {**base, "SV_ID": "b", "RANK_GROUP": "UNCLASSIFIED_OR_NON_CNV"}]
+        rows = [{**base, "SV_ID": "a", "SV_RANK_CATEGORY": "ACMG_CLASSIFIED_CNV"},
+                {**base, "SV_ID": "b", "SV_RANK_CATEGORY": "OTHER_SV"}]
         truth = [{"sample_id": "S", "gene": "OPA1", "variant_class": "SV", "sv_id": x}
                  for x in ("a", "b")]
         result = compare(rows, truth, [{"GENE_SYMBOL": "OPA1", "#RANK": "7"}], [])

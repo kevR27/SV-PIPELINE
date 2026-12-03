@@ -8,6 +8,49 @@ from build_results import merge_sv, add_genomiser, add_evidence, value, genomise
 
 
 class ResultsTests(unittest.TestCase):
+    def test_tie_break_only_refines_equal_native_ranks_and_counts_events(self):
+        from build_results import refine_tied_sv_ranks
+        base=dict(SOURCE="SV",SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV",SV_RANK="1",
+                  GENE="A",ALLELE_TECHNICAL_STATUS="SINGLE_CALLER_READ_SUPPORTED",
+                  CALLER_EVIDENCE_MATCH="IDLIST",
+                  CLINICAL_TECHNICAL_STATUS="READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION")
+        rows=[dict(base,SV_ID="weak",ALLELE_TECHNICAL_STATUS="LOW_READ_SUPPORT"),
+              dict(base,SV_ID="strong"),dict(base,SV_ID="strong",GENE="B"),
+              dict(base,SV_ID="unknown",ALLELE_TECHNICAL_STATUS="UNKNOWN_READ_SUPPORT"),
+              dict(base,SV_ID="later",SV_RANK="2"),
+              dict(base,SV_ID="inv",SV_RANK_CATEGORY="OTHER_SV")]
+        refine_tied_sv_ranks(rows)
+        by_id={r["SV_ID"]:r for r in rows}
+        self.assertEqual(by_id["strong"]["SV_RANK"],1)
+        self.assertEqual(by_id["strong"]["SV_RANK_TIE_COUNT"],1)
+        self.assertEqual(by_id["weak"]["SV_RANK"],2)
+        self.assertEqual(by_id["unknown"]["SV_RANK"],2)
+        self.assertEqual(by_id["weak"]["SV_RANK_TIE_COUNT"],2)
+        self.assertEqual(by_id["later"]["SV_RANK"],3)
+        self.assertEqual(by_id["inv"]["SV_RANK"],1)
+        self.assertEqual(len(rows),6)
+
+    def test_candidate_status_not_based_on_native_rank(self):
+        from build_results import candidate_status
+        base=dict(SOURCE="SV",SV_RANK="1",
+                  ALLELE_TECHNICAL_STATUS="SINGLE_CALLER_READ_SUPPORTED",
+                  CALLER_EVIDENCE_MATCH="IDLIST",
+                  CLINICAL_TECHNICAL_STATUS="READ_SUPPORTED_NOT_INDEPENDENT_VALIDATION",
+                  SV_GENE_RELATIONSHIP="PARTIAL_GENE_OVERLAP",
+                  ALLELE_DISRUPTION_STATUS="CDS_LOSS_PREDICTED")
+        self.assertEqual(candidate_status(base,.01),"PRIORITY_REVIEW")
+        self.assertEqual(candidate_status(dict(base,ALLELE_TECHNICAL_STATUS="LOW_READ_SUPPORT"),.01),
+                         "TECHNICAL_REVIEW")
+        self.assertEqual(candidate_status(dict(base,AF_STATUS="MEASURED_ABOVE_CUTOFF"),.01),
+                         "EVIDENCE_REVIEW")
+        self.assertEqual(candidate_status(dict(base,ALLELE_POPULATION_AF="0.02",ALLELE_POPULATION_MATCH="EXACT_ALLELE",
+                                               ALLELE_POPULATION_SOURCE="reviewed"),.01),"LOW_PRIORITY")
+        self.assertEqual(candidate_status(dict(base,ALLELE_DISRUPTION_STATUS="UNKNOWN"),.01),"EVIDENCE_REVIEW")
+        self.assertEqual(candidate_status(dict(SOURCE="GENOMISER_SMALL",GENOMISER_CONTRIBUTING="0"),.01),
+                         "NONCONTRIBUTING_MODEL")
+        self.assertEqual(candidate_status(dict(SOURCE="GENOMISER_SMALL",GENOMISER_CONTRIBUTING="1"),.01),
+                         "GENOMISER_CONTRIBUTING_REVIEW")
+
     def test_numeric_zero_is_not_missing(self):
         self.assertEqual(value({"AF": 0}, "AF"), "0")
         self.assertEqual(value({"AF": None}, "AF"), ".")

@@ -24,7 +24,7 @@ class TestGeneSvSpectrum(unittest.TestCase):
                 ("INV",1000000),("DEL",-10000000),("BND","."),("INS",".")]):
             rows.append(dict(SOURCE="SV",SV_ID=str(i),GENE="OPA1",
                 CHROM="chr3",START="100",END="200",SVTYPE=kind,SVLEN=str(size),
-                RANK_GROUP="CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "UNCLASSIFIED_OR_NON_CNV",
+                SV_RANK_CATEGORY="ACMG_CLASSIFIED_CNV" if kind in {"DEL","DUP"} else "OTHER_SV",
                 SV_RANK=str(i+1)))
         rows.append(dict(rows[0], GENOMISER_MOI="AD"))
         rows.append(dict(rows[0], SOURCE="GENOMISER_SMALL"))
@@ -47,7 +47,7 @@ class TestGeneSvSpectrum(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out=Path(folder)
             source=out/"empty.tsv"
-            pd.DataFrame(columns=["SOURCE","SV_ID","GENE","RANK_GROUP","SV_RANK","SVTYPE"]).to_csv(source,sep="\t",index=False)
+            pd.DataFrame(columns=["SOURCE","SV_ID","GENE","SV_RANK_CATEGORY","SV_RANK","SVTYPE"]).to_csv(source,sep="\t",index=False)
             save=plot_results.save_figure
             with patch.object(sys,"argv",["plot_results","--input",str(source),"--out-dir",str(out),"--sample","EMPTY"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):
                 plot_results.main()
