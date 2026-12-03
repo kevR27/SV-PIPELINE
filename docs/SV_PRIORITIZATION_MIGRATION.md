@@ -8,7 +8,8 @@ upstream read-based discovery stage. The original master VCF is never filtered
 or replaced by this table.
 
 - `SOURCE=SV`: each original master SV and associated gene (including
-  unresolved/intergenic events); multiple Genomiser MOI models can repeat a pair.
+  unresolved/intergenic events); exactly one primary row per SV–gene pair.
+- `SOURCE=SV_GENOMISER_MODEL`: additional native Genomiser model reports linked by SV_ID and GENE. The lowest native model rank is displayed on the main SV row, with the number of matched models. Additional reports do not repeat allele assessment or the SV rank.
 - `RANK_GROUP=CLASSIFIED_CNV`: native AnnotSV CNV class, phenotype evidence
   and OMIM ordering. `UNCLASSIFIED_OR_NON_CNV`: separately ordered review
   of other events. `SV_RANK` is dense within its own group only.
@@ -76,13 +77,12 @@ before relying on its scores in the thesis.
 ## Figures and benchmarking
 
 `scripts/results_views.py` derives one SV–gene row per master pair and one
-event row per original master ID without counting MOI model repetitions.
+event row per original master ID without counting additional model or disease hypothesis rows.
 Python and R result-based plots select from the two native event groups.
 Technical QC, raw callers, repeats, coverage and female-only methylation/XCI
 continue to use their original evidence files. For direct plotting use
 `plots/run_thesis_plots.py --root ROOT --sample SAMPLE --platform lrs`;
-the new results file is required by default. Explicit legacy table arguments
-are for historical standalone reproduction only.
+the authoritative results file is required.
 
 Configure `genomiser_benchmark_truth_tsv` with independently confirmed truth
 (`sample_id`, `gene`, `truth_status=CONFIRMED`, `variant_class`; for an SV,
@@ -113,4 +113,27 @@ The results include `GENOMISER_INPUT_GT` and `GENOMISER_GT_STATUS`, recording th
 
 ## Reading the integrated table
 
-`SAMPLE_ID`, native event rank and gene annotation source lead the table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no supplied curated disease model. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. No new VCF filters have been imposed.
+`SAMPLE_ID`, native event rank and gene annotation source lead the table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no curated or direct Monarch disease association was available. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. The native ranks are not recalculated by the results builder.
+
+## Reading, filtering and counting
+
+Start with `SOURCE=SV`. The first columns contain identity, original ranks,
+coordinates, ACMG class, gene relationship, selected disease, genotype,
+population evidence and Genomiser summary. Longer provenance and source-specific
+fields follow. A single event may affect multiple genes; count distinct SV_ID
+within SOURCE=SV for master-event totals (paired breakends may still represent
+one molecular rearrangement).
+
+The main SV row displays the lowest native reported Genomiser model rank.
+`GENOMISER_MODEL_COUNT` is the number of distinct matched (rank, MOI) models.
+Additional native reports use `SOURCE=SV_GENOMISER_MODEL`, linked by SV_ID and
+GENE, without a second copy of allele assessment or the event rank. The selected
+disease hypothesis and the displayed Genomiser model are independent and their
+MOIs need not agree. Identical source records are deduplicated, not distinct
+disease mechanisms or inheritance models. A conflict is not silently resolved.
+
+For Genomiser-only review, filter reported records by GENOMISER_SCORE and,
+if relevant, GENOMISER_CONTRIBUTING, retaining native GENOMISER_MODEL_RANK.
+This produces a subset with gaps in ranks, not a new ranking. Do not apply a
+Genomiser score cutoff to the entire master-SV table: unreported SVs (including
+unsupported breakends) must stay available for independent review.

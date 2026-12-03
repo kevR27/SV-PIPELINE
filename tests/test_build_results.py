@@ -83,6 +83,34 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(rows[4]["GENOMISER_EVENT_REPORT_STATUS"],"NOT_REPORTED_REASON_UNRESOLVED")
         self.assertEqual(rows[5]["GENOMISER_EVENT_REPORT_STATUS"],"REPORTED_ID_CHECK_ALLELE_OR_GENE")
 
+    def test_multiple_native_models_do_not_repeat_primary_sv_evidence(self):
+        sv = dict(SOURCE="SV",SV_ID="v",GENE="A",SVTYPE="DEL",CHROM="chr1",
+                  START="100",END="200",REF="N",ALT="<DEL>",
+                  SV_RANK="3",RANK_GROUP="CLASSIFIED_CNV",ALLELE_DISEASE_NAME="Disease A",
+                  ALLELE_GENOTYPE="HET")
+        report = dict(VCF_ID="v",GENE_SYMBOL="A",CONTIG="1",START="100",END="200",
+                      REF="N",ALT="<DEL>",CONTRIBUTING_VARIANT="1")
+        top = dict(report,**{"#RANK":"2","MOI":"AD","EXOMISER_GENE_COMBINED_SCORE":"0.92"})
+        alt = dict(report,**{"#RANK":"7","MOI":"AR","EXOMISER_GENE_COMBINED_SCORE":"0.65"})
+        gene_model = {"#RANK":"2","GENE_SYMBOL":"A","MOI":"AD","EXOMISER_GENE_PHENO_SCORE":"0.9"}
+        rows = add_genomiser([sv],[alt,top,top],[gene_model,gene_model])
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["SOURCE"],"SV")
+        self.assertEqual(rows[0]["GENOMISER_MODEL_RANK"],"2")
+        self.assertEqual(rows[0]["GENOMISER_MODEL_COUNT"],2)
+        self.assertEqual(rows[0]["GENOMISER_HPO_SCORE"],"0.9")
+        self.assertEqual(rows[0]["SV_RANK"],"3")
+        self.assertEqual(rows[1]["SOURCE"],"SV_GENOMISER_MODEL")
+        self.assertEqual(rows[1]["GENOMISER_MODEL_RANK"],"7")
+        self.assertEqual(rows[1]["SV_ID"],"v")
+        self.assertEqual(rows[1]["GENE"],"A")
+        self.assertNotIn("SV_RANK",rows[1])
+        self.assertNotIn("ALLELE_GENOTYPE",rows[1])
+        self.assertNotIn("ALLELE_DISEASE_NAME",rows[1])
+        filtered = [r for r in rows if float(r["GENOMISER_SCORE"]) >= .7]
+        self.assertEqual(filtered[0]["GENOMISER_MODEL_RANK"],"2")
+        self.assertEqual(filtered[0]["SV_RANK"],"3")
+
     def test_literal_structural_variants_are_not_small_variants(self):
         sv = dict(SV_ID="ins", GENE="A", SVTYPE="INS", CHROM="chr1",
                   START="100", END="100", REF="A", ALT="A"+"C"*60)

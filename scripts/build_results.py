@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Combine SV ranks, existing evidence and reported Genomiser variants.
 
-One row per SV–gene pair, or per reported Genomiser variant and model.
-Matched model rows share the original SV rank. Unmatched records are kept.
+Exactly one primary row per SV–gene pair. The best native reported model
+is displayed there; additional models and disease hypotheses have linked rows.
+Original event and model ranks are not recalculated.
 This table is for review, not a new pathogenicity score.
 """
 import argparse
@@ -25,25 +26,32 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
 # Primary interpretation first; raw annotation and potentially huge alleles last.
 FIRST = [
-    "SAMPLE_ID", "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
-    "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP", "PANEL_STATUS",
-    "PRIORITY_GENES", "ACMG_CLASS", "ACMG_STATUS",
-    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
-    "GENE_ANNOTATION_SOURCE", "SV_GENE_RELATIONSHIP", "GENE_REGION", "VEP_CONSEQUENCES",
-    "ALLELE_ASSESSMENT_STATUS", "ALLELE_GENOTYPE", "ALLELE_EFFECT", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_MOI",
-    "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_OPTIC_ATROPHY_MATCH",
-    "ALLELE_DISEASE_MATCHED_PATIENT_HPO", "ALLELE_DISEASE_PHENOTYPE_RELEVANCE",
-    "ALLELE_DISEASE_PHENOTYPE_SOURCE", "ALLELE_DISEASE_HYPOTHESIS_COUNT",
-    "ALLELE_DISEASE_VALIDITY", "ALLELE_DISEASE_MECHANISM_STATUS", "ALLELE_INHERITANCE_STATUS",
+    # Identity and the independent review orders.
+    "SAMPLE_ID", "SOURCE", "SV_ID", "GENE", "SVTYPE", "RANK_GROUP", "SV_RANK",
+    "GENOMISER_MODEL_RANK", "GENOMISER_MODEL_ROLE", "GENOMISER_MODEL_COUNT",
+    "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
+    # A compact biological interpretation block.
+    "ACMG_CLASS", "PANEL_STATUS", "SV_GENE_RELATIONSHIP", "ALLELE_EFFECT",
+    "ALLELE_DISEASE_NAME", "ALLELE_DISEASE_PHENOTYPE_RELEVANCE",
+    "ALLELE_DISEASE_MOI", "ALLELE_GENOTYPE", "ALLELE_INHERITANCE_STATUS",
+    "ALLELE_DISEASE_MECHANISM_STATUS", "POPULATION_AF", "AF_STATUS",
+    "CALLER_COUNT", "DEPTH_SUPPORT_CLASS", "EXOMISER_HPO_SCORE",
+    "GENOMISER_SCORE", "GENOMISER_CONTRIBUTING", "GENOMISER_FUNCTIONAL_CLASS",
+    # Explicit gene and disease evidence.
+    "ACMG_STATUS", "PRIORITY_GENES", "GENE_ANNOTATION_SOURCE",
+    "GENE_REGION", "VEP_CONSEQUENCES", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
+    "ALLELE_ASSESSMENT_STATUS", "ALLELE_DISEASE_ID", "ALLELE_DISEASE_OPTIC_ATROPHY_MATCH",
+    "ALLELE_DISEASE_MATCHED_PATIENT_HPO", "ALLELE_DISEASE_PHENOTYPE_SOURCE",
+    "ALLELE_DISEASE_HYPOTHESIS_COUNT", "ALLELE_DISEASE_VALIDITY",
     "ALLELE_DISRUPTION_STATUS", "ALLELE_PHENOTYPE_STATUS", "ALLELE_TECHNICAL_STATUS",
     "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF", "SECOND_HIT_STATUS",
-    "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
-    "GENOMISER_FUNCTIONAL_CLASS", "GENOMISER_SCORE", "GENOMISER_HPO_SCORE",
-    "GENOMISER_GENE_VARIANT_SCORE", "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ",
-    "GENOMISER_MAX_PATH_SOURCE", "GENOMISER_MAX_PATH", "GENOMISER_MATCH",
-    "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
-    "CALLERS", "CALLER_COUNT", "FILTER", "POPULATION_AF", "AF_STATUS", "AF_SOURCE",
-    "MAX_CALLER_READS", "DEPTH_SUPPORT_CLASS", "INVERSION_SUPPORT",
+    # Native model evidence; this is not an allele-assessment score.
+    "GENOMISER_MOI", "GENOMISER_HPO_SCORE", "GENOMISER_GENE_VARIANT_SCORE",
+    "GENOMISER_VARIANT_SCORE", "GENOMISER_MAX_FREQ", "GENOMISER_MAX_PATH_SOURCE",
+    "GENOMISER_MAX_PATH", "GENOMISER_MATCH", "GENOMISER_INPUT_GT",
+    "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
+    # Technical context and individual checks.
+    "CALLERS", "FILTER", "AF_SOURCE", "MAX_CALLER_READS", "INVERSION_SUPPORT",
     "QUALITY_CHECK", "CLASSIFICATION_CHECK", "POPULATION_CHECK", "GENE_DISEASE_CHECK",
     "EVIDENCE_MATCH", "SVLEN",
 ]
@@ -249,13 +257,38 @@ def attach_genomiser_genotypes(svs, audit):
         row["GENOMISER_INPUT_GT"], row["GENOMISER_GT_STATUS"] = by_id[value(row,"SV_ID")]
 
 
+def distinct_rows(rows):
+    """Remove only identical records, including equivalent missing-value spellings."""
+    seen = set()
+    for row in rows:
+        signature = tuple(sorted((key, value(row, key)) for key in row if value(row, key) != "."))
+        if signature not in seen:
+            seen.add(signature)
+            yield row
+
+
+def native_model_order(fields):
+    """Choose the first native rank for display, not a new calculated score."""
+    try:
+        rank = int(value(fields, "GENOMISER_MODEL_RANK"))
+        if rank < 1:
+            rank = float("inf")
+    except ValueError:
+        rank = float("inf")
+    # Prefer a contributing variant only when the native rank ties.
+    contributing = value(fields, "GENOMISER_CONTRIBUTING").upper() in {"1", "TRUE", "YES"}
+    return rank, not contributing, value(fields, "GENOMISER_MOI"), tuple(sorted((k, str(v)) for k, v in fields.items()))
+
+
 def add_genomiser(svs, variants, genes=()):
     """Only attach an SV result with matching ID, gene, coordinates and alleles.
 
     Do not copy gene scores to all SVs in that gene. Representations that do
     not match remain separate Genomiser records for manual review.
     """
-    lookup = {pair(row): row for row in svs}
+    lookup = index_pairs(svs)
+    variants = list(distinct_rows(variants))
+    genes = list(distinct_rows(genes))
     matches = defaultdict(list)
     reported_ids = {value(variant, "VCF_ID") for variant in variants} - {"."}
     models = defaultdict(list)
@@ -292,7 +325,7 @@ def add_genomiser(svs, variants, genes=()):
                                    else match,
                 **fields,
             })
-    result = []
+    result, additional_models = [], []
     matched_ids = {key[0] for key in matches}
     for row in svs:
         ident = value(row, "SV_ID")
@@ -306,15 +339,29 @@ def add_genomiser(svs, variants, genes=()):
             status = "NOT_REPORTED_INPUT_GT_MISSING"
         else:
             status = "NOT_REPORTED_REASON_UNRESOLVED"
-        row = {**row, "GENOMISER_EVENT_REPORT_STATUS": status}
-        for fields in matches.get(pair(row), [{"GENOMISER_MATCH": "NOT_MATCHED"}]):
-            result.append({**row, **fields})
+        reports = sorted(distinct_rows(matches.get(pair(row), ())), key=native_model_order)
+        # Multiple native models do not multiply the master SV–gene rows.
+        model_keys = {(value(f, "GENOMISER_MODEL_RANK"), value(f, "GENOMISER_MOI")) for f in reports}
+        row = {**row, "GENOMISER_EVENT_REPORT_STATUS": status,
+               "GENOMISER_MODEL_COUNT": len(model_keys)}
+        if not reports:
+            result.append({**row, "GENOMISER_MATCH": "NOT_MATCHED"})
+            continue
+        result.append({**row, **reports[0], "GENOMISER_MODEL_ROLE": "TOP_REPORTED_MODEL"})
+        # Preserve every other distinct native report, including different
+        # reports for a tied model, without duplicating unrelated SV evidence.
+        identity = {key: value(row, key) for key in
+                    ("SV_ID", "GENE", "SVTYPE", "CHROM", "START", "END", "CHR2", "POS2")}
+        for fields in reports[1:]:
+            additional_models.append({**identity, **fields,
+                                      "SOURCE": "SV_GENOMISER_MODEL",
+                                      "GENOMISER_MODEL_ROLE": "ADDITIONAL_MODEL_REPORT"})
     for key, items in models.items():
         if key not in used_models:
             for gene_row in items:
                 other.append({"SOURCE": "GENOMISER_GENE", "GENE": value(gene_row, "GENE_SYMBOL"),
                               **model_fields(gene_row)})
-    return result + other
+    return result + additional_models + other
 
 
 def hypothesis_identity(row):
@@ -326,7 +373,7 @@ def add_source(rows, name, path):
     """Keep native supplemental records without inventing a rank or gene."""
     selected = ({hypothesis_identity(row) for row in rows if row.get("SOURCE") == "SV"
                  and value(row,"ALLELE_ASSESSMENT_VERSION") != "."} if name == "SV_DISEASE" else set())
-    for original in read_tsv(path):
+    for original in distinct_rows(read_tsv(path)):
         if name == "SV_DISEASE" and hypothesis_identity(original) in selected:
             continue  # This selected hypothesis is already present on its SV–gene row.
         gene = value(original, "GENE")
@@ -338,6 +385,12 @@ def add_source(rows, name, path):
                   "END": value(original, "END")}
         if record["START"] == ".":
             record["START"] = value(original, "POS")
+        if name == "LARGE_SV_GENE":
+            # Keep BED context as a separate observation, with actual event
+            # coordinates visible rather than an empty START/END.
+            record["START"] = value(original, "SV_START")
+            record["END"] = value(original, "SV_END")
+            record["SVTYPE"] = value(original, "SVTYPE")
         if name == "SV_DISEASE":
             # Disease hypotheses share the same readable allele columns as SV rows.
             # Their original source table retains full repeated annotation context.
@@ -433,9 +486,15 @@ def main():
         add_vcf(rows, name, path)
     for row in rows:
         row["SAMPLE_ID"] = args.sample or "."
+    rows = list(distinct_rows(rows))
+    # Enforce the primary grain even after all supplemental joins.
+    primary = [row for row in rows if row["SOURCE"] == "SV"]
+    index_pairs(primary)
     write_results(rows, args.output)
     from collections import Counter
-    print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")
+    print("Results:", len(rows), "rows;", len(primary), "distinct SV–gene associations;",
+          len({row["SV_ID"] for row in primary}), "master SV IDs.")
+    print("Results rows by source:", dict(Counter(row["SOURCE"] for row in rows)))
     print("Genomiser row matching:", dict(Counter(value(row,"GENOMISER_MATCH") for row in rows
                                                    if value(row,"GENOMISER_MATCH") != ".")))
     events = {row["SV_ID"]: (value(row, "SVTYPE"), value(row, "GENOMISER_EVENT_REPORT_STATUS"))

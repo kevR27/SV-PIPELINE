@@ -80,6 +80,9 @@ class ResultsIntegration(unittest.TestCase):
             self.assertEqual(rows[0]["ALLELE_GENOTYPE"],"HET")
             self.assertEqual(len(events),5)
             self.assertEqual(len(pairs),6)
+            self.assertEqual(sum(r["SOURCE"]=="SV" for r in rows),6)
+            self.assertEqual(sum(r["SOURCE"]=="SV_GENOMISER_MODEL" for r in rows),1)
+            self.assertEqual(len({(r["SV_ID"],r["GENE"]) for r in rows if r["SOURCE"]=="SV"}),6)
             by_pair={(r["SV_ID"],r["GENE"]):r for r in pairs}
             self.assertEqual(by_pair["del","B"]["EXOMISER_HPO_SCORE"],"0.0")
             self.assertEqual(by_pair["del","A"]["POPULATION_AF"],"0.0")
