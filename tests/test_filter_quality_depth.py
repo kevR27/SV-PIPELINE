@@ -25,6 +25,9 @@ class QualityDepthTests(unittest.TestCase):
             self.assertEqual(blacklist_status(intervals,dict(base,START="200")),"BREAKPOINT_OVERLAP")
             self.assertEqual(blacklist_status({},base),"NOT_EVALUATED_NO_MASK")
             self.assertEqual(blacklist_status(intervals,dict(base,SVTYPE="BND",ALT="N[chr2:300[")),"NO_OVERLAP")
+            for event in (dict(base, CHROM="missing"), dict(base, END="1001"),
+                          dict(base, START="10.5"), dict(base, SVTYPE="BND", ALT="N[chr2:1001[")):
+                self.assertEqual(blacklist_status(intervals, event), "UNRESOLVED_COORDINATES")
             bed.write_text("chr1\t1000\t1001\n")
             with self.assertRaisesRegex(ValueError,"incompatible"):
                 load_blacklist(bed,fai)

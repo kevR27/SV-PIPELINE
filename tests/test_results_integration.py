@@ -53,6 +53,8 @@ def fixture(root):
     write(root/"pairs.tsv",[],["SV_ID","GENE","RECESSIVE_PAIR_STATUS"])
     (root/"genes.bed").write_text("chr1\t100\t200\tA\n")
     (root/"panel.txt").write_text("A\n")
+    (root/"difficult_regions.bed").write_text("chr2\t199\t200\n")
+    (root/"reference.fai").write_text("chr1\t1000\nchr2\t1000\n")
     reports=sample/"genomiser"
     variants=reports/"SYNTHETIC.genomiser.variants.tsv"
     genes=reports/"SYNTHETIC.genomiser.genes.tsv"
@@ -63,6 +65,7 @@ def fixture(root):
     subprocess.run([sys.executable,str(ROOT/"scripts/build_results.py"),
                     "--sample","SYNTHETIC","--rank",str(root/"rank.tsv"),"--evidence",str(root/"evidence.tsv"),
                     "--gene-bed",str(root/"genes.bed"),"--panel",str(root/"panel.txt"),
+                    "--blacklist-bed",str(root/"difficult_regions.bed"),"--reference-fai",str(root/"reference.fai"),
                     "--gene-effects",str(root/"effects.tsv"),"--depth",str(root/"depth.tsv"),
                     "--pairs",str(root/"pairs.tsv"),"--genomiser",str(variants),"--genes",str(genes),
                     "--output",str(results)],check=True,capture_output=True,text=True)
@@ -81,6 +84,9 @@ class ResultsIntegration(unittest.TestCase):
             self.assertTrue(all("CANDIDATE_STATUS" in r for r in rows))
             self.assertEqual(rows[0]["ALLELE_GENOTYPE"],"HET")
             self.assertEqual(len(events),5)
+            self.assertEqual(next(row["BLACKLIST_STATUS"] for row in pairs if row["SV_ID"]=="bnd"), "BREAKPOINT_OVERLAP")
+            self.assertTrue(all(row["BLACKLIST_STATUS"] == "NO_LISTED_INTERVALS_ON_CONTIG"
+                                for row in pairs if row["SV_ID"]=="del"))
             self.assertEqual(len(pairs),6)
             self.assertEqual(sum(r["SOURCE"]=="SV" for r in rows),6)
             self.assertFalse(any(r["SOURCE"]=="SV_GENOMISER_MODEL" for r in rows))

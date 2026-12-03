@@ -15,7 +15,7 @@ class TestLargeSVDepthBins(unittest.TestCase):
     def test_unavailable_depth_is_retained_and_alias_is_recognized(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=Path(tmp)
-            (d/"sv.tsv").write_text("SV_ID\tGENE\tCHROM\tSTART\tEND\tSVTYPE\tSVLEN\na\tA\tchr1\t100000\t200000\tDEL\t-100000\nb\tB\tchr2\t100000\t200000\tDUP\t100000\n")
+            (d/"sv.tsv").write_text("SV_ID\tGENE\tCHROM\tSTART\tEND\tSVTYPE\tSVLEN\na\tA\tchr1\t100000\t200000\tDEL\t0\nb\tB\tchr2\t100000\t200000\tDUP\t100000\n")
             (d/"depth.bed").write_text("1\t0\t100000\t20\n1\t100000\t200000\t10\n1\t200000\t300000\t20\n")
             subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"scripts/summarize_large_sv_depth.py"),"--candidates",str(d/"sv.tsv"),"--coverage",str(d/"depth.bed"),"--summary-output",str(d/"summary.tsv"),"--bins-output",str(d/"bins.tsv")],check=True,capture_output=True,text=True)
             with (d/"summary.tsv").open() as f:

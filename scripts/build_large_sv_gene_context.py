@@ -30,10 +30,9 @@ def main():
     depth = pd.read_csv(args.depth_summary, sep="\t", dtype=str, low_memory=False)
 
     columns = [
-        "SV_ID", "CHROM", "SV_START", "SV_END", "SVTYPE", "GENE",
+        "SV_ID", "CHROM", "SV_START", "SV_END", "SVTYPE", "GENE", "PANEL_STATUS",
         "GENE_START", "GENE_END", "GENE_MID", "GENE_RELATIONSHIP_TO_EVENT",
-        "PANEL_STATUS", "MITOCARTA",
-        "SV_GENE_EFFECT", "DEPTH_PATTERN",
+        "MITOCARTA", "SV_GENE_EFFECT", "DEPTH_PATTERN",
     ]
 
     output = Path(args.output)

@@ -17,10 +17,11 @@ import os
 from pathlib import Path
 import tempfile
 
-from build_integrated_sv_gene_tsv import read_tsv
+from build_integrated_sv_gene_tsv import read_panel, read_tsv
+from filter_sv_evidence import blacklist_status, load_blacklist
 from benchmark_genomiser import chromosome, variant_type
 from prepare_genomiser_sv_vcf import simple_deletion_representation
-from sv_review import add_review_flags, support_class
+from sv_review import add_review_flags, event_size, support_class
 from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
 from sv_evidence_common import clean_evidence, number, gene_symbols
@@ -185,19 +186,18 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
         item = depth_by_id.get(key[0], {})
         for name in ("MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
                      "DEPTH_PATTERN", "DEPTH_INTERPRETATION_SCOPE", "PLOT_BIN_BP"):
-            if value(item, name) != ".":
-                row[name] = item[name]
-        try:
-            size = abs(float(value(row, "SVLEN")))
-        except ValueError:
-            try:
-                size = abs(int(value(row, "END")) - int(value(row, "START")))
-            except ValueError:
-                size = None
-        large_cnv = value(row, "SVTYPE") in {"DEL", "DUP"} and size is not None and size >= min_depth_size
-        pattern = value(row, "DEPTH_PATTERN")
-        row["DEPTH_EVALUATION"] = ("EVALUATED" if pattern not in {".", "NOT_EVALUABLE"} else "REQUIRED_DEPTH_UNRESOLVED") if large_cnv else "NOT_APPLICABLE"
-        row["DEPTH_SUPPORT_CLASS"] = support_class(pattern, value(row, "SVTYPE")) if large_cnv else "NOT_APPLICABLE"
+            row[name] = value(item, name)
+        kind = value(row, "SVTYPE")
+        size, _ = event_size(row)
+        row["DEPTH_EVALUATION"] = "NOT_APPLICABLE"
+        row["DEPTH_SUPPORT_CLASS"] = "NOT_APPLICABLE"
+        if kind in {"DEL", "DUP"} and (size is None or size >= min_depth_size):
+            support = support_class(row["DEPTH_PATTERN"], kind)
+            row["DEPTH_SUPPORT_CLASS"] = support
+            if size is None or support in {"NO_DEPTH_RESULT", "REVIEW"}:
+                row["DEPTH_EVALUATION"] = "REQUIRED_DEPTH_UNRESOLVED"
+            else:
+                row["DEPTH_EVALUATION"] = "EVALUATED"
 
         statuses = pair_status[key]
         row["SECOND_HIT_STATUS"] = ";".join(sorted(statuses)) or "."
@@ -639,6 +639,8 @@ def main():
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--gene-effects", required=True)
     parser.add_argument("--depth", required=True)
+    parser.add_argument("--blacklist-bed", required=True, help="Reference-matched difficult-region BED")
+    parser.add_argument("--reference-fai", required=True, help="FASTA index for the study reference")
     parser.add_argument("--pairs", required=True)
     parser.add_argument("--min-depth-size", type=int, default=100000)
     parser.add_argument("--genomiser", required=True)
@@ -652,15 +654,23 @@ def main():
     parser.add_argument("--vcf", nargs=2, action="append", default=[], metavar=("NAME", "VCF"))
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
+    if args.min_depth_size < 1:
+        parser.error("--min-depth-size must be positive")
+    mask = load_blacklist(args.blacklist_bed, args.reference_fai)
     variants = read_tsv(args.genomiser)
     if variants and not {"#RANK", "GENE_SYMBOL", "MOI", "CONTIG", "START", "END", "ALT"}.issubset(variants[0]):
         raise ValueError("Unexpected Genomiser variant table columns")
-    svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
+    ranks = read_tsv(args.rank)
+    mask_by_event = {}
+    for row in ranks:
+        event = row["SV_ID"]
+        if event not in mask_by_event:
+            mask_by_event[event] = blacklist_status(mask, row)
+    svs = merge_sv(ranks, read_tsv(args.evidence))
     add_mt_genes(svs, args.gene_bed, args.panel)
-    from build_integrated_sv_gene_tsv import read_panel
     panel = read_panel(args.panel)
     for row in svs:
-        row["PANEL_STATUS"] = panel_status(row["GENE"], panel)
+        row["BLACKLIST_STATUS"] = mask_by_event[row["SV_ID"]]
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)

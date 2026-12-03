@@ -11,6 +11,8 @@ Use `config.yaml` to set the existing results root, explicit sample IDs and reso
 - `phasing_longphase/SAMPLE.longphase.vcf.gz` and `SAMPLE.longphase_SV.vcf.gz`
 - `coverage/binned/SAMPLE.10kb.regions.bed.gz`
 
+Set `evidence_blacklist_bed` to the difficult-region BED for the archived reference and supply its FASTA index. The final table checks master breakpoints again, including when the saved table predates mask assessment.
+
 Retain existing indexes and other saved evidence. Verify the archive:
 
 ```bash

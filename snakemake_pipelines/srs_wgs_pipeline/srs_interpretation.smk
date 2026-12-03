@@ -15,6 +15,7 @@ rule srs_large_sv_depth:
         sv=rules.sv_gene_effects.output.tsv,
         bins=rules.mosdepth_coverage.output.regions,
         relationship=SCRIPTS + "/sv_gene_relationship.py",
+        size_script=SCRIPTS + "/sv_review.py",
         script=SCRIPTS + "/summarize_large_sv_depth.py"
     output:
         summary=SRS_FINAL_DIR + "{sample}_large_sv_depth.tsv",

@@ -230,6 +230,18 @@ class ResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Different variant"):
             merge_sv([rank],[dict(old, END="300")])
 
+    def test_depth_check_uses_event_span_and_current_sample_depth(self):
+        for length in ("0", ".", "nan"):
+            row = dict(SV_ID="del", GENE="A", SVTYPE="DEL", START="100", END="100100",
+                       SVLEN=length, DEPTH_PATTERN="CONSISTENT_WITH_LOSS", DEPTH_RATIO="0.5")
+            add_evidence([row], [], [], [], 100000)
+            self.assertEqual(row["DEPTH_EVALUATION"], "REQUIRED_DEPTH_UNRESOLVED")
+            self.assertEqual(row["DEPTH_RATIO"], ".")
+            self.assertEqual(row["DEPTH_SUPPORT_CLASS"], "NO_DEPTH_RESULT")
+        short = dict(SV_ID="dup", GENE="B", SVTYPE="DUP", START="100", END="100099")
+        add_evidence([short], [], [], [], 100000)
+        self.assertEqual(short["DEPTH_EVALUATION"], "NOT_APPLICABLE")
+
     def test_depth_conflict_is_not_support(self):
         from sv_review import support_class
         self.assertEqual(support_class("CONSISTENT_WITH_GAIN", "DEL"),
