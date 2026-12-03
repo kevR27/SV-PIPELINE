@@ -102,6 +102,7 @@ def parse_format(fmt_raw: str, sample_raw: str) -> dict[str, str]:
         "CALLER_GT": MISSING,
         "CALLER_GQ": MISSING,
         "CALLER_DP": MISSING,
+        "CALLER_DP_SOURCE": MISSING,
         "CALLER_DR": MISSING,
         "CALLER_DV": MISSING,
         "CALLER_RR": MISSING,
@@ -131,6 +132,8 @@ def parse_format(fmt_raw: str, sample_raw: str) -> dict[str, str]:
         if value not in ("", MISSING):
             out[target] = value
 
+    if out["CALLER_DP"] != MISSING:
+        out["CALLER_DP_SOURCE"] = "FORMAT_DP"
     if out["CALLER_DP"] == MISSING:
         # Delly often provides reference/variant support instead of DP.
         parts = [
@@ -145,6 +148,7 @@ def parse_format(fmt_raw: str, sample_raw: str) -> dict[str, str]:
         if parts and has_ref and has_alt:
             total = sum(parts)
             out["CALLER_DP"] = str(int(total)) if float(total).is_integer() else str(total)
+            out["CALLER_DP_SOURCE"] = "REF_ALT_EVIDENCE_COUNT"
 
     return out
 
@@ -296,7 +300,7 @@ def main() -> int:
         "CALLER_SUPPORT", "CALLER_RNAMES", "CALLER_STRANDS",
         "CALLER_IMPRECISE", "CALLER_MOSAIC", "CALLER_PE", "CALLER_SR",
         "CALLER_PR", "CALLER_PRECISE", "CALLER_SUPPORT_VECTOR",
-        "CALLER_GT", "CALLER_GQ", "CALLER_DP", "CALLER_DR", "CALLER_DV",
+        "CALLER_GT", "CALLER_GQ", "CALLER_DP", "CALLER_DP_SOURCE", "CALLER_DR", "CALLER_DV",
         "CALLER_RR", "CALLER_RV", "BND_ORIENTATION",
     ]
 

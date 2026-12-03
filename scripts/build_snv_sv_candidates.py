@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import math
 import re
 from pathlib import Path
 
@@ -24,7 +25,27 @@ def open_text(path: str):
     return gzip.open(path, "rt") if path.endswith(".gz") else open(path, "r", encoding="utf-8")
 
 
-def read_phase(path: str, requested=None, evidence=None):
+def genotype_quality(data, min_gq=20, min_dp=10):
+    """Assess reported small-variant genotype metrics; missing is not PASS."""
+    values = []
+    for field, threshold in (("GQ", min_gq), ("DP", min_dp)):
+        raw = data.get(field, ".")
+        if raw in ("", ".", None):
+            values.append("UNAVAILABLE")
+            continue
+        try:
+            n = float(raw)
+        except (ValueError, TypeError):
+            return "INVALID_GENOTYPE_QUALITY"
+        if not math.isfinite(n) or n < 0:
+            return "INVALID_GENOTYPE_QUALITY"
+        if n < threshold:
+            return "LOW_" + field
+        values.append("PASS")
+    return "QC_PASS" if all(v == "PASS" for v in values) else "QC_INCOMPLETE"
+
+
+def read_phase(path: str, requested=None, evidence=None, quality=None, min_gq=20, min_dp=10):
     phase = {}
     by_position = {}
     with open_text(path) as handle:
@@ -34,6 +55,8 @@ def read_phase(path: str, requested=None, evidence=None):
                 continue
             if line.startswith("#CHROM"):
                 fields = line.rstrip().split("\t")
+                if len(fields) > 10:
+                    raise ValueError("SNV–SV pairing requires a single-patient VCF")
                 sample_index = 9 if len(fields) > 9 else None
                 continue
             if line.startswith("#") or sample_index is None:
@@ -69,7 +92,12 @@ def read_phase(path: str, requested=None, evidence=None):
                         status = "FILTER_NOT_REPORTED"
                     else:
                         status = "CALLED_ALT_PASS"
+                    qc = genotype_quality(data, min_gq, min_dp)
+                    if status == "CALLED_ALT_PASS" and qc not in {"QC_PASS", "QC_INCOMPLETE"}:
+                        status = "GENOTYPE_QC_FAILED"
                     evidence[key] = (fields[6], status)
+                if quality is not None:
+                    quality[key] = (data.get("GQ", "."), data.get("DP", "."), genotype_quality(data, min_gq, min_dp))
             if len(alts) == 1 and (requested is None or (chrom, pos, alts[0]) in requested):
                 by_position[(chrom, pos)] = (gt, ps, phased)
     return phase, by_position
@@ -174,6 +202,8 @@ def main():
     parser.add_argument("--phased-vcf", required=True)
     parser.add_argument("--sv-candidates", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--min-gq", type=float, default=20)
+    parser.add_argument("--min-dp", type=float, default=10)
     args = parser.parse_args()
 
     sv = pd.read_csv(args.sv_candidates, sep="\t", dtype=str, low_memory=False)
@@ -193,12 +223,13 @@ def main():
             except (ValueError, TypeError):
                 pass
     small_evidence = {}
-    phase, _ = read_phase(args.phased_vcf, requested, small_evidence)
+    small_quality = {}
+    phase, _ = read_phase(args.phased_vcf, requested, small_evidence, small_quality, args.min_gq, args.min_dp)
 
     output_columns = [
         "GENE", "SMALL_VARIANT", "CHROM", "POS", "ALT", "CONSEQUENCE",
         "IMPACT", "CLINVAR_OR_EXISTING_ID", "SMALL_GT", "SMALL_PS",
-        "SMALL_FILTER", "SMALL_CALL_STATUS",
+        "SMALL_FILTER", "SMALL_CALL_STATUS", "SMALL_GQ", "SMALL_DP", "SMALL_QC_STATUS",
         "SMALL_PHASED", "SMALL_ALT_HAPLOTYPE", "SV_ID", "SVTYPE",
         "SV_GENE_EFFECT", "SV_POPULATION_STATUS", "SV_CALL_SUPPORT",
         "GENE_INHERITANCE_CLASS", "GENE_MOI_SET",
@@ -240,6 +271,7 @@ def main():
         key = (chrom, pos, alt)
         gt, ps, phased = phase.get(key, (".", ".", "NO"))
         small_filter, call_status = small_evidence.get(key, (".", "NO_EXACT_VCF_MATCH"))
+        gq, dp, qc_status = small_quality.get(key, (".", ".", "QC_INCOMPLETE"))
         if call_status != "CALLED_ALT_PASS":
             phased = "NO"  # Failed/unknown calls cannot support a cis/trans claim.
         if gt not in {"0|1", "1|0", "0/1", "1/0", "1|1", "1/1"} or "," in alt:
@@ -256,6 +288,7 @@ def main():
             "SMALL_GT": gt,
             "SMALL_FILTER": small_filter,
             "SMALL_CALL_STATUS": call_status,
+            "SMALL_GQ": gq, "SMALL_DP": dp, "SMALL_QC_STATUS": qc_status,
             "SMALL_PS": ps,
             "SMALL_PHASED": phased,
             "SMALL_ALT_HAPLOTYPE": alt_haplotype(gt) if phased == "YES" else ".",
@@ -347,7 +380,7 @@ def main():
                 "INTERPRETATION": (
                     "Same-gene small variant and SV; check SMALL_CALL_STATUS. "
                     "A failed, missing or unconfirmed small-variant call cannot "
-                    "support a second-hit label. An AR trans-pair label is "
+                    "support a second-hit label. Missing GQ/DP remains provisional; inspect SMALL_QC_STATUS. An AR trans-pair label is "
                     "reported only when both variants are phased in the same "
                     "phase set on opposite haplotypes. Cis is not biallelic; "
                     "unresolved phase does not imply cis or trans."

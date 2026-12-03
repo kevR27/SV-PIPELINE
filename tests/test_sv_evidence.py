@@ -194,11 +194,11 @@ class AssessmentTests(unittest.TestCase):
         self.assertIsInstance(r[1], str)
         self.assertEqual(allele.inheritance(self.row,{**self.model,'moi':'AR'}, {},'HOM_ALT',{},20,5)[0],'BIALLELIC_GENOTYPE_COMPATIBLE')
 
-    def test_no_de_novo_from_missing_parent_calls(self):
+    def test_single_patient_dominant_model_does_not_infer_de_novo(self):
         patient={'mother_id':'M','father_id':'F'}
         self.assertEqual(allele.inheritance(self.row,self.model,patient,'HET',{},20,5)[0],'DOMINANT_GENOTYPE_COMPATIBLE')
         family={(x,'v'):{'gt':'0/0','gq':'30','dp':'20','source':'joint_genotyping'} for x in ['M','F']}
-        self.assertEqual(allele.inheritance(self.row,self.model,patient,'HET',family,20,5)[0],'CANDIDATE_DE_NOVO')
+        self.assertEqual(allele.inheritance(self.row,self.model,patient,'HET',family,20,5)[0],'DOMINANT_GENOTYPE_COMPATIBLE')
 
     def test_six_domains_no_clinical_label(self):
         evidence={'effect':'LOF','effect_status':'VALIDATED','source':'assay','population_af':'.001','population_match':'EXACT_ALLELE','population_source':'resource'}

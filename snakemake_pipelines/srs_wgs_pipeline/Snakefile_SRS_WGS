@@ -102,10 +102,12 @@ FILTER_SV_EVIDENCE_SCRIPT = config.get(
     "filter_sv_evidence_script",
     os.path.join(SCRIPTS, "filter_sv_evidence.py"),
 )
-EVIDENCE_MIN_SUPPORT = config.get("evidence_min_support", 2)
+EVIDENCE_MIN_SUPPORT = config.get("evidence_min_support", 3)
 EVIDENCE_MIN_SVLEN = config.get("evidence_min_svlen", 50)
 EVIDENCE_MAX_SVLEN = config.get("evidence_max_svlen", 250000000)
-EVIDENCE_MIN_GQ = config.get("evidence_min_gq")
+EVIDENCE_MIN_GQ = config.get("evidence_min_gq", 20)
+EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
+EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
 EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
 
 SURVIVOR_MAX_DISTANCE = config.get("survivor_max_distance", 1000)
@@ -602,6 +604,9 @@ rule delly_caller_parse:
 
 rule filter_manta_sv:
     input:
+        filter_script=FILTER_SV_EVIDENCE_SCRIPT,
+        filter_common=SCRIPTS + "/sv_evidence_common.py",
+        coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.manta_sv_calling.output.vcf,
         tsv=rules.manta_caller_parse.output.tsv
     output:
@@ -619,6 +624,8 @@ rule filter_manta_sv:
         set -euo pipefail
         python {FILTER_SV_EVIDENCE_SCRIPT:q} --caller-tsv {input.tsv:q} --caller Manta \
             --min-support {EVIDENCE_MIN_SUPPORT} --min-svlen {EVIDENCE_MIN_SVLEN} \
+            --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
+            --coverage-summary {input.coverage:q} \
             --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} {params.blacklist} \
             --output-tsv {output.tsv:q} --output-ids {output.ids:q}
         bcftools view -i {params.id_filter:q} -Ov -o {output.vcf:q} {input.vcf:q}
@@ -627,6 +634,9 @@ rule filter_manta_sv:
 
 rule filter_delly_sv:
     input:
+        filter_script=FILTER_SV_EVIDENCE_SCRIPT,
+        filter_common=SCRIPTS + "/sv_evidence_common.py",
+        coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.delly_sv_calling.output.vcf,
         tsv=rules.delly_caller_parse.output.tsv
     output:
@@ -644,6 +654,8 @@ rule filter_delly_sv:
         set -euo pipefail
         python {FILTER_SV_EVIDENCE_SCRIPT:q} --caller-tsv {input.tsv:q} --caller Delly \
             --min-support {EVIDENCE_MIN_SUPPORT} --min-svlen {EVIDENCE_MIN_SVLEN} \
+            --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
+            --coverage-summary {input.coverage:q} \
             --max-svlen {EVIDENCE_MAX_SVLEN} {CANONICAL_FLAG} {params.gq} {params.blacklist} \
             --output-tsv {output.tsv:q} --output-ids {output.ids:q}
         bcftools view -i {params.id_filter:q} -Ov -o {output.vcf:q} {input.vcf:q}

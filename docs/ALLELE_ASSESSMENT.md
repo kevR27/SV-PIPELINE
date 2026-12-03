@@ -173,7 +173,7 @@ that preserve those relationships. A validated gene-disease association for one
 disorder cannot be transferred to every disorder of that gene. Patient HPO
 terms refine case relevance when observed; they are not mandatory to run the
 shared HON query. Callable patient/family genotypes and an actual second allele
-can resolve inheritance questions; missing parents never establish de novo.
+can resolve inheritance questions; the single-patient interpretation no longer assigns a de novo category.
 These files are evidence inputs, not requirements to invent missing findings.
 
 ### Family genotypes
@@ -269,3 +269,7 @@ Primary references: [ACMG/ClinGen CNV standards](https://doi.org/10.1038/s41436-
 The shared workflow now reads the existing local Monarch nodes and edges. Direct human gene–disease associations are linked to the same disease's HPO annotations, including HPOA-derived records in Monarch. Curated models remain authoritative for MOI, mechanism and validity; automatic disease associations carry UNKNOWN for those fields. No gene-level HPO terms are copied into a disease profile. Curated disease IDs and KG disease IDs are joined exactly; differing namespaces are not assumed equivalent. Curated `hpo_terms` supplement exact-ID profiles. HPO subclass edges allow more-specific disease phenotypes to match broader patient terms; if hierarchy edges are absent, matching is exact. Explicitly excluded disease phenotypes are separated from unreported phenotypes. The phenotype source is retained and both KG files are hashed in the manifest.
 
 The results expose `ALLELE_DISEASE_NAME`, `ALLELE_DISEASE_OPTIC_ATROPHY_MATCH`, `ALLELE_DISEASE_MATCHED_PATIENT_HPO`, `ALLELE_DISEASE_PHENOTYPE_RELEVANCE`, and `ALLELE_DISEASE_PHENOTYPE_SOURCE`. Additional columns identify explicitly excluded patient terms and reported disease features that are absent in the patient. The latter is a review observation, not an automatic contradiction because expressivity varies. Confirmed OA cohort fallback contributes to the query but is not reported as individually observed HPO. The primary disease hypothesis is selected using phenotype relevance and existing mechanism/inheritance conflict checks, then the remaining categorical evidence. Other hypotheses are retained in the disease hypotheses TSV and final `SV_DISEASE` rows. The master SV universe and native event ranks are unchanged.
+
+### Single-patient filtering update
+
+The active interpretation does not assign de novo status. Dominant genotype compatibility does not establish segregation. Optional family evidence remains available for explicitly supported trans candidate assessment, but an unrelated control is not a family member. Pre-merge GQ below 20 and low native DP or reference/alternate evidence count are marked for technical review. SNV–SV pairing records GQ, DP and their QC status separately from phase and rejects explicit genotype-QC failures as second-hit support.

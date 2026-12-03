@@ -22,7 +22,9 @@ Outputs:
 from __future__ import annotations
 import argparse
 import csv
+import re
 import sys
+from collections import Counter
 from pathlib import Path
 from sv_evidence_common import breakend, number, sv_length
 
@@ -105,12 +107,68 @@ def overlaps_blacklist(intervals, chrom, pos, end):
     return False
 
 
+def sample_autosomal_depth(path):
+    """Length-weighted autosomal coverage from the existing mosdepth summary."""
+    if not path:
+        return None
+    bases, lengths = 0.0, 0.0
+    with open(path, encoding="utf-8") as handle:
+        for row in csv.DictReader(handle, delimiter="\t"):
+            if normalize_chrom(row.get("chrom")) not in {f"chr{i}" for i in range(1, 23)}:
+                continue
+            length, covered = to_float(row.get("length")), to_float(row.get("bases"))
+            if length is not None and length > 0 and covered is not None and covered >= 0:
+                lengths += length
+                bases += covered
+    return bases / lengths if lengths else None
+
+
+def assess_quality(row, min_gq=20, min_dp=5, qual_review=25):
+    """Separate variant QUAL, genotype evidence and sample coverage.
+
+    Missing fields are not failed QC; reference/alternate support sums are
+    not genomic sequencing depth. QUAL is descriptive only across callers.
+    """
+    flags = []
+    qual = to_float(row.get("QUAL"))
+    row["CALLER_QUAL_STATUS"] = ("UNAVAILABLE" if qual is None else
+                                 "AT_OR_BELOW_REVIEW_THRESHOLD" if qual <= qual_review else "ABOVE_REVIEW_THRESHOLD")
+    gq = to_float(row.get("CALLER_GQ"))
+    row["CALLER_GQ_STATUS"] = "UNAVAILABLE" if gq is None else "BELOW_MINIMUM" if gq < min_gq else "AT_OR_ABOVE_MINIMUM"
+    if gq is not None and gq < min_gq:
+        flags.append("LOW_GQ")
+    dp = to_float(row.get("CALLER_DP"))
+    source = row.get("CALLER_DP_SOURCE", ".")
+    if dp is None:
+        row["CALLER_DEPTH_STATUS"] = "UNAVAILABLE"
+    elif source == "FORMAT_DP":
+        row["CALLER_DEPTH_STATUS"] = "LOW_NATIVE_DP" if dp < min_dp else "NATIVE_DP_AT_OR_ABOVE_MINIMUM"
+        if dp < min_dp:
+            flags.append("LOW_DP")
+    elif source == "REF_ALT_EVIDENCE_COUNT":
+        row["CALLER_DEPTH_STATUS"] = "LOW_EVIDENCE_COUNT" if dp < min_dp else "EVIDENCE_COUNT_AT_OR_ABOVE_MINIMUM"
+        if dp < min_dp:
+            flags.append("LOW_GENOTYPE_EVIDENCE_COUNT")
+    else:
+        row["CALLER_DEPTH_STATUS"] = "DEPTH_SOURCE_UNRESOLVED"
+    gt = str(row.get("CALLER_GT", "."))
+    alleles = re.split(r"[/|]", gt)
+    if not alleles or any(not x.isdigit() for x in alleles):
+        row["CALLER_GT_STATUS"] = "MISSING_OR_PARTIAL"
+    elif all(int(x) == 0 for x in alleles):
+        row["CALLER_GT_STATUS"] = "REFERENCE_ONLY_CONFLICT"
+        flags.append("REFERENCE_ONLY_GT")
+    else:
+        row["CALLER_GT_STATUS"] = "ALT_REPORTED"
+    return flags
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Pre-merge SV evidence filter.")
     ap.add_argument("--caller-tsv", required=True, help="Output of parse_sv_caller_vcf.py")
     ap.add_argument("--caller", required=True, help="Caller name, for logging only")
-    ap.add_argument("--min-support", type=float, default=2,
-                     help="Minimum CALLER_SUPPORT to pass (default: 2)")
+    ap.add_argument("--min-support", type=float, default=3,
+                     help="Minimum caller-reported supporting evidence to pass (default: 3)")
     ap.add_argument("--min-svlen", type=float, default=50,
                      help="Minimum absolute SV length in bp to pass (default: 50)")
     ap.add_argument("--max-svlen", type=float, default=None,
@@ -130,8 +188,13 @@ def main() -> int:
             "RESCUED_COV_VAR for manual review."
         ),
     )
-    ap.add_argument("--min-gq", type=float, default=None,
+    ap.add_argument("--min-gq", type=float, default=20,
                      help="Optional: flag (not drop) records below this genotype quality")
+    ap.add_argument("--min-dp", type=float, default=5,
+                     help="Flag low native DP or low reference/alternate evidence count; not genome coverage")
+    ap.add_argument("--qual-review", type=float, default=25,
+                     help="Describe QUAL at or below this value; no cross-caller QUAL hard filter")
+    ap.add_argument("--coverage-summary", help="Sample mosdepth summary, used as context only")
     ap.add_argument("--blacklist-bed", default=None,
                      help="Optional BED of low-mappability/segdup regions; overlap is "
                           "flagged, not excluded")
@@ -144,6 +207,9 @@ def main() -> int:
     ap.add_argument("--output-ids", required=True)
     a = ap.parse_args()
 
+    if a.min_support < 1 or a.min_svlen < 1 or a.min_gq < 0 or a.min_dp < 0 or a.qual_review < 0:
+        ap.error("Invalid evidence threshold")
+    sample_depth = sample_autosomal_depth(a.coverage_summary)
     blacklist = load_blacklist(a.blacklist_bed)
     out_tsv = Path(a.output_tsv)
     out_ids = Path(a.output_ids)
@@ -159,6 +225,7 @@ def main() -> int:
     n_total = 0
     n_pass = 0
     n_rescued_cov_var = 0
+    failure_counts, flag_counts = Counter(), Counter()
 
     try:
         with (
@@ -171,7 +238,8 @@ def main() -> int:
             out_cols = list(dict.fromkeys(fieldnames + ["SVLEN_REPORTED", "SVLEN_SOURCE"])) + [
                 "EVIDENCE_STATUS",
                 "EVIDENCE_FAIL_REASONS",
-                "EVIDENCE_FLAGS",
+                "EVIDENCE_FLAGS", "CALLER_QUAL_STATUS", "CALLER_GQ_STATUS",
+                "CALLER_DEPTH_STATUS", "CALLER_GT_STATUS", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
             ]
             writer = csv.DictWriter(
                 out_fh,
@@ -243,9 +311,14 @@ def main() -> int:
                 ):
                     flags.append("IMPRECISE")
 
-                gq = to_float(row.get("CALLER_GQ"))
-                if a.min_gq is not None and gq is not None and gq < a.min_gq:
-                    flags.append("LOW_GQ")
+                flags.extend(assess_quality(row, a.min_gq, a.min_dp, a.qual_review))
+                row["SAMPLE_AUTOSOMAL_MEAN_DEPTH"] = (
+                    f"{sample_depth:.3f}" if sample_depth is not None else MISSING)
+                # A non-variant record cannot represent an SV. A reference-only
+                # GT with an actual alternate allele is a conflict, not proof
+                # that another caller's evidence is false.
+                if "ALT" in row and row["ALT"] in {"", ".", "<NON_REF>", "<*>"}:
+                    fail_reasons.append("NO_ALTERNATE_ALLELE")
 
                 if blacklist:
                     chrom = row.get("CHROM", MISSING)
@@ -271,6 +344,8 @@ def main() -> int:
                         except ValueError:
                             pass
 
+                failure_counts.update(set(fail_reasons))
+                flag_counts.update(set(flags))
                 status = "FAIL" if fail_reasons else "PASS"
                 if status == "PASS":
                     n_pass += 1
@@ -303,6 +378,9 @@ def main() -> int:
           f"fail={n_total - n_pass} rescued_cov_var={n_rescued_cov_var} "
           f"output_tsv={out_tsv} output_ids={out_ids}",
           file=sys.stderr)
+    print(f"sample_autosomal_mean_depth={sample_depth if sample_depth is not None else '.'} "
+          f"failure_reasons={dict(sorted(failure_counts.items()))} "
+          f"review_flags={dict(sorted(flag_counts.items()))}", file=sys.stderr)
     return 0
 
 

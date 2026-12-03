@@ -113,7 +113,7 @@ The results include `GENOMISER_INPUT_GT` and `GENOMISER_GT_STATUS`, recording th
 
 ## Reading the integrated table
 
-`SAMPLE_ID`, native event rank and gene annotation source lead the table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no curated or direct Monarch disease association was available. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. Genomiser ranks are not recalculated; the SV rank is refined only within equal upstream annotation ranks using exact caller-linked technical evidence.
+Native event rank and the SV identity lead the single-sample table. `ALLELE_ASSESSMENT_STATUS=AVAILABLE` identifies assessed associations, not validated pathogenicity; the six categorical evidence domains retain their own statuses. The main SV row carries the selected disease hypothesis, and additional hypotheses use `SOURCE=SV_DISEASE` and the same allele columns, without repeating the selected model. Zero disease hypotheses means no curated or direct Monarch disease association was available. Native Genomiser model rank, functional class, contributing-variant status, combined, phenotype and individual variant scores stay separate. The genotype projection checks the master event's coordinates and type before transferring exact caller-linked evidence. Genomiser ranks are not recalculated; the SV rank is refined only within equal upstream annotation ranks using exact caller-linked technical evidence.
 
 ## Interpretation strategy for hereditary optic neuropathy
 
@@ -204,8 +204,51 @@ The integrated table orders existing independent fields into three review blocks
 
 ## Filtering and initial control/patient validation
 
-Preserve the current sensitive master discovery filters for the first baseline comparison. Per-caller pre-merge QC uses caller FILTER, minimum support and SV size (default 2 supporting reads and 50 bp, with type-specific handling and LRS canonical-contig scope); keep raw caller outputs and QC failure reasons. Technical thresholds must be calibrated for the caller, SV type, coverage and platform. Do not exclude a real allele solely because it is single-caller, small, intronic, intergenic or imprecise. The post-annotation review thresholds are evidence annotations, not a second destructive SV filter. Apply phenotype, mechanism, population AF and disruption criteria after their source annotations are available, preferably as a reversible candidate subset of the full results. Genomiser applies its own filters independently; missing reports are not negative evidence. For an initial control and patient, process both with identical reference and discovery settings, use their actual phenotype context (never assign HON symptoms to an unaffected or technical control), and compare counts, QC, SV-type recovery and known truth where available. Do not subtract shared calls or treat one control as population frequency. Test stricter technical thresholds on copies of the baseline outputs only after checking known-positive retention and call quality.
+Use the configured sensitive master discovery filters for the first baseline comparison. Per-caller pre-merge QC uses caller FILTER, minimum support and SV size (default 3 caller-reported supporting observations and 50 bp, with type-specific handling and LRS canonical-contig scope); keep raw caller outputs and QC failure reasons. Technical thresholds must be calibrated for the caller, SV type, coverage and platform. Do not exclude a real allele solely because it is single-caller, small, intronic, intergenic or imprecise. The post-annotation review thresholds are evidence annotations, not a second destructive SV filter. Apply phenotype, mechanism, population AF and disruption criteria after their source annotations are available, preferably as a reversible candidate subset of the full results. Genomiser applies its own filters independently; missing reports are not negative evidence. For an initial control and patient, process both with identical reference and discovery settings, use their actual phenotype context (never assign HON symptoms to an unaffected or technical control), and compare counts, QC, SV-type recovery and known truth where available. Do not subtract shared calls or treat one control as population frequency. Test stricter technical thresholds on copies of the baseline outputs only after checking known-positive retention and call quality.
 
 ## Candidate selection without changing the rank universe
 
 CANDIDATE_STATUS is a reversible review aid, not a clinical classification or another score. PRIORITY_REVIEW means technical read support linked to the exact caller event and a predicted disruptive/direct gene relationship without the explicit conflicting checks used by this rule. TECHNICAL_REVIEW marks unresolved, weak or conflicting technical evidence; EVIDENCE_REVIEW marks incomplete, provisional or conflicting biological/population evidence; LOW_PRIORITY marks a source-backed common allele above the configured research AF cutoff or a consistent native benign/likely benign CNV class (not automatic exclusion). GENOMISER_CONTRIBUTING_REVIEW and NONCONTRIBUTING_MODEL describe native small-variant model contribution only, not independent SNV validation. Supplemental hypotheses have NOT_APPLICABLE. Keep all statuses in the authoritative results; use SOURCE=SV and CANDIDATE_STATUS=PRIORITY_REVIEW as a starting shortlist, examine technical/evidence review records and separate Genomiser contributing models. Missing AF remains unknown, and a high rank or a contributing model is never sufficient proof of pathogenicity. Filtering a saved table does not renumber it. Do not equate annotation, computational prioritization and independent validation.
+
+## Filtering I: caller-aware technical QC
+
+The pre-merge threshold is now at least 3 caller-reported supporting observations
+(PE/SR and split/paired evidence are not guaranteed unique reads). GQ below 20
+and native genotype DP below 5 (or reference/alternate evidence count below 5
+when DP is not reported) are review flags, not hard SV exclusions. Genotype QC
+in the allele-assessment stage continues to require GQ >=20 and DP/evidence
+count >=5 where supported; missing genotypes stay unresolved. The separate
+allele technical-support tier still requires 5 supporting observations.
+QUAL at or below 25 is a descriptive review status, not a universal hard filter.
+
+The existing mosdepth summary provides length-weighted autosomal mean sample
+coverage. FORMAT_DP and REF_ALT_EVIDENCE_COUNT are reported separately because
+caller evidence counts are not genome coverage. The sample average is context,
+not a substitute for breakpoint-local BAM depth. No fixed 10–56x range or
+automatic upper-depth cutoff is imposed, especially for variable 10–30x WGS.
+Use local depth, mapping quality, reference gap/segdup evidence and CNV
+direction to investigate suspicious calls, not to indiscriminately remove real
+duplications. An optional reference-matched blacklist flags difficult regions.
+Records without an ALT are excluded; reference-only GT with an actual ALT and
+support is flagged as a conflict. A single patient's GT does not establish
+population monomorphism. Missing/partial GT remains unresolved, not 0/0.
+
+CALLER_QUALITY_DEPTH and SAMPLE_AUTOSOMAL_MEAN_DEPTH appear in the final table
+for linked caller evidence. Exact per-caller raw and filtered records remain
+available under parsed/. Logs report failure-reason counts and review flags.
+Archived runs must rebuild caller parsing and pre-merge filtering from saved
+caller VCFs to apply the new thresholds; BAM-free downstream reanalysis alone
+does not retroactively change the master callset.
+
+## Filtering II: single-patient interpretation
+
+No de novo category is inferred or assigned by the allele assessment.
+An AD-compatible genotype is not proof of segregation. For AR, distinguish
+biallelic genotype, candidate second allele with unresolved phase, cis, and
+trans candidates. The SNV–SV pairing step checks the reported small-variant
+GQ (20) and DP (10); explicit failure prevents a phase-supported second-hit
+label, missing values are marked QC_INCOMPLETE and any retained phase is
+provisional. A same-gene pair is not proof of the same disease mechanism,
+pathogenicity, or validated trans phase. The existing PANEL_STATUS column
+supports an established-HON subset; do not hard-filter the genome-wide master
+or Genomiser by panel. Keep candidate selection reversible.

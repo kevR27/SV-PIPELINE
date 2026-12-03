@@ -86,10 +86,12 @@ MT_CONTIG = config.get("mt_contig", "chrM")
 
 # Pre-Jasmine caller evidence filter.
 FILTER_SV_EVIDENCE_SCRIPT = os.path.join(SCRIPTS, "filter_sv_evidence.py")
-EVIDENCE_MIN_SUPPORT = config.get("evidence_min_support", 2)
+EVIDENCE_MIN_SUPPORT = config.get("evidence_min_support", 3)
 EVIDENCE_MIN_SVLEN = config.get("evidence_min_svlen", 50)
 EVIDENCE_MAX_SVLEN = config.get("evidence_max_svlen")
-EVIDENCE_MIN_GQ = config.get("evidence_min_gq")
+EVIDENCE_MIN_GQ = config.get("evidence_min_gq", 20)
+EVIDENCE_MIN_DP = config.get("evidence_min_dp", 5)
+EVIDENCE_QUAL_REVIEW = config.get("evidence_qual_review", 25)
 EVIDENCE_BLACKLIST_BED = config.get("evidence_blacklist_bed")
 EVIDENCE_CANONICAL_ONLY = config.get("canonical_chromosomes_only", True)
 EVIDENCE_CANONICAL_FLAG = "--canonical-only" if EVIDENCE_CANONICAL_ONLY else ""
@@ -553,6 +555,7 @@ rule filter_sniffles_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.sniffles2_sv.output.vcf,
         caller_tsv=rules.sniffles2_caller_parse.output.tsv
     output:
@@ -575,6 +578,8 @@ rule filter_sniffles_sv:
             --caller Sniffles2 \
             --min-support {EVIDENCE_MIN_SUPPORT} \
             --min-svlen {EVIDENCE_MIN_SVLEN} \
+            --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
+            --coverage-summary {input.coverage:q} \
             {SNIFFLES_COV_VAR_RESCUE_FLAG} \
             {params.max_svlen} \
             {params.min_gq} \
@@ -591,6 +596,7 @@ rule filter_cutesv_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.cutesv.output.vcf,
         caller_tsv=rules.cutesv_caller_parse.output.tsv
     output:
@@ -613,6 +619,8 @@ rule filter_cutesv_sv:
             --caller cuteSV \
             --min-support {EVIDENCE_MIN_SUPPORT} \
             --min-svlen {EVIDENCE_MIN_SVLEN} \
+            --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
+            --coverage-summary {input.coverage:q} \
             {params.max_svlen} \
             {params.min_gq} \
             {params.blacklist} \
@@ -628,6 +636,7 @@ rule filter_delly_sv:
     input:
         filter_script=FILTER_SV_EVIDENCE_SCRIPT,
         filter_common=SCRIPTS + "/sv_evidence_common.py",
+        coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.delly_lr.output.vcf,
         caller_tsv=rules.delly_caller_parse.output.tsv
     output:
@@ -650,6 +659,8 @@ rule filter_delly_sv:
             --caller delly \
             --min-support {EVIDENCE_MIN_SUPPORT} \
             --min-svlen {EVIDENCE_MIN_SVLEN} \
+            --min-dp {EVIDENCE_MIN_DP} --qual-review {EVIDENCE_QUAL_REVIEW} \
+            --coverage-summary {input.coverage:q} \
             {params.max_svlen} \
             {params.min_gq} \
             {params.blacklist} \

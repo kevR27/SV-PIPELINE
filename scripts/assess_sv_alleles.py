@@ -22,7 +22,7 @@ from disease_phenotypes import (load_disease_phenotypes, enrich_models, make_anc
 # INFO/read-name and transcript JSON fields can exceed the csv default of 128 KiB.
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
-VERSION = "sv-allele-evidence-v3-disease-phenotypes"
+VERSION = "sv-allele-evidence-v4-single-patient"
 DOMAINS = ("POPULATION", "TECHNICAL", "DISRUPTION", "INHERITANCE", "PHENOTYPE", "DISEASE_MECHANISM")
 EFFECTS = {"LOF", "COPY_GAIN", "GOF", "DOMINANT_NEGATIVE", "NO_DISRUPTION", "OTHER", "UNKNOWN"}
 MOIS = {"AD", "AR", "XLD", "XLR", "MT", "UNKNOWN"}
@@ -344,14 +344,6 @@ def inheritance(row, model, patient, gt, family, min_gq, min_dp):
         if gt == "HOM_ALT":
             return domain("BIALLELIC_GENOTYPE_COMPATIBLE", detail + ";segregation not established")
         return domain("SECOND_ALLELE_OR_TRANS_PHASE_REQUIRED", detail)
-    parents = []
-    for relation in ("mother_id", "father_id"):
-        parent = family.get((patient.get(relation, "."), row["SV_ID"]), {})
-        gq, dp = number(parent.get("gq")), number(parent.get("dp"))
-        valid = known(parent.get("source")) and gq is not None and dp is not None and gq >= min_gq and dp >= min_dp
-        parents.append(genotype(parent.get("gt")) if valid else "UNKNOWN")
-    if gt == "HET" and parents == ["HOM_REF", "HOM_REF"]:
-        return domain("CANDIDATE_DE_NOVO", detail + ";parentage/mosaicism/validation require review")
     return domain("DOMINANT_GENOTYPE_COMPATIBLE", detail + ";segregation not established")
 
 
@@ -541,7 +533,7 @@ def hypothesis_key(row):
          "GENE_DOSAGE_SUPPORT_ONLY": 2}.get(mechanism, 3),
         {"DEFINITIVE": 0, "STRONG": 1, "MODERATE": 2, "LIMITED": 3}.get(row.get("ALLELE_DISEASE_VALIDITY"), 4),
         {"BIALLELIC_GENOTYPE_COMPATIBLE": 0, "DOMINANT_GENOTYPE_COMPATIBLE": 0,
-         "CANDIDATE_DE_NOVO": 0, "INFERRED_TRANS_CANDIDATE_REVIEW": 1}.get(inheritance, 2),
+         "INFERRED_TRANS_CANDIDATE_REVIEW": 1}.get(inheritance, 2),
         {"EXACT_TERM_MATCH": 0, "ONTOLOGY_TERM_MATCH": 0, "CONFIRMED_OA_QUERY_MATCH": 0,
          "NO_EXACT_TERM_MATCH": 2}.get(phenotype, 1),
         row.get("ALLELE_DISEASE_ID", "."), row.get("ALLELE_DISEASE_MOI", "."),

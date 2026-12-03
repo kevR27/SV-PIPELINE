@@ -43,6 +43,9 @@ def consensus(row):
         flags = {x.strip().upper() for x in re.split(r"[;,|]", str(record.get("EVIDENCE_FLAGS", ".")))} - MISSING - {"PASS"}
         if row.get("SVTYPE") in {"BND", "TRA"}:
             flags.discard("NO_SVLEN")
+        # Reference-only calls are kept as contradictory genotype evidence
+        # if no other QC issue applies; never silently prefer an ALT call.
+        flags.discard("REFERENCE_ONLY_GT")
         # A reported GT is provisional, not validated clinical zygosity.
         if flags:
             continue

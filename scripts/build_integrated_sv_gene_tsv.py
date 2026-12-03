@@ -743,7 +743,8 @@ def annotsv_row_for_gene(matches: list[dict], gene: str, prepared=None):
 ASSESS_ANNOT_FIELDS = ("Gene_name", "Tx", "SV_chrom", "Tx_start", "Tx_end", "Overlapped_CDS_percent")
 ASSESS_CALLER_FIELDS = (
     "CALLER", "CALLER_SUPPORT", "EVIDENCE_FLAGS", "EVIDENCE_STATUS",
-    "EVIDENCE_FAIL_REASONS", "CALLER_GQ", "CALLER_DP", "CALLER_GT",
+    "EVIDENCE_FAIL_REASONS", "CALLER_GQ", "CALLER_DP", "CALLER_DP_SOURCE", "CALLER_GT",
+    "CALLER_QUAL_STATUS", "CALLER_GQ_STATUS", "CALLER_DEPTH_STATUS", "CALLER_GT_STATUS",
 )
 
 
@@ -860,6 +861,14 @@ def main() -> int:
         )
         caller_rows, _ = caller_matches_for_sv(sv, caller_by_id, caller_spatial_index)
         caller_json = json.dumps(compact_records(caller_rows, ASSESS_CALLER_FIELDS), separators=(",", ":"))
+        quality_depth = " | ".join(
+            f"{first(r, ['CALLER'])}: QUAL={first(r,['QUAL'])} ({first(r,['CALLER_QUAL_STATUS'])}); "
+            f"GQ={first(r,['CALLER_GQ'])} ({first(r,['CALLER_GQ_STATUS'])}); "
+            f"DP/evidence={first(r,['CALLER_DP'])} ({first(r,['CALLER_DP_SOURCE'])}, {first(r,['CALLER_DEPTH_STATUS'])}); "
+            f"GT={first(r,['CALLER_GT'])} ({first(r,['CALLER_GT_STATUS'])})"
+            for r in caller_rows) or MISSING
+        sample_depths = {first(r, ["SAMPLE_AUTOSOMAL_MEAN_DEPTH"]) for r in caller_rows} - {MISSING}
+        sample_depth = next(iter(sample_depths)) if len(sample_depths) == 1 else MISSING
 
         if needlr_enabled:
             needlr_row, needlr_status, needlr_distance = match_needlr(
@@ -910,6 +919,8 @@ def main() -> int:
                     ("SUPP_VEC", supp_vec),
                     ("CALLER_READ_SUPPORT", support_detail),
                     ("CALLER_EVIDENCE_FLAGS", evidence_flags),
+                    ("CALLER_QUALITY_DEPTH", quality_depth),
+                    ("SAMPLE_AUTOSOMAL_MEAN_DEPTH", sample_depth),
                     ("CALLER_EVIDENCE_MATCH", evidence_match_method),
                     ("GENES", gene),
                     ("GENE_ANNOTATION_SOURCE", "ANNOTSV_AND_VEP" if gene in annotsv_genes and gene in vep_genes
@@ -1367,6 +1378,7 @@ def main() -> int:
         "SUPP_VEC",
         "CALLER_READ_SUPPORT",
         "CALLER_EVIDENCE_FLAGS",
+        "CALLER_QUALITY_DEPTH", "SAMPLE_AUTOSOMAL_MEAN_DEPTH",
         "CALLER_EVIDENCE_MATCH",
         "GENES",
         "GENE_ANNOTATION_SOURCE",
