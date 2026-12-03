@@ -20,9 +20,9 @@ def discover_samples(root):
     )
 
 
-def required_sources(sample):
+def required_sources(sample, *, include_depth_bins=True):
     prefix = f"{sample}/"
-    return {
+    sources = {
         "small_variants": prefix + f"snp_clair3/{sample}.vcf.gz",
         "merged_structural_variants": prefix + f"sv/merged/{sample}_merged_SV.vcf.gz",
         "integrated_evidence": prefix + f"gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
@@ -30,14 +30,17 @@ def required_sources(sample):
         "straglr_annotation": prefix + f"sv/straglr/{sample}_straglr.annotated.tsv",
         "tldr_mobile_elements": prefix + f"mei/tldr/{sample}.tldr.table.txt",
         "longphase_small_variants": prefix + f"phasing_longphase/{sample}.longphase.vcf.gz",
-        "longphase_sv": prefix + f"phasing_longphase/{sample}.longphase_SV.vcf.gz",
-        "mosdepth_10kb_bins": prefix + f"coverage/binned/{sample}.10kb.regions.bed.gz",
     }
+    if include_depth_bins:
+        sources["mosdepth_10kb_bins"] = prefix + f"coverage/binned/{sample}.10kb.regions.bed.gz"
+    return sources
 
 
 def optional_sources(sample):
     prefix = f"{sample}/"
     return {
+        "longphase_sv": prefix + f"phasing_longphase/{sample}.longphase_SV.vcf.gz",
+        "secondary_mtdna": prefix + f"mtDNA/{sample}.clair3.secondary.tsv",
         "whatshap_phased_variants": prefix + f"phasing/{sample}.phased.vcf.gz",
         "modkit_methylation": prefix + f"methylation/{sample}.cpg.bedmethyl.gz",
         "caller_support_summary": prefix + f"sv/merged/{sample}_caller_support_summary.tsv",
@@ -54,6 +57,10 @@ def audit(root, sample):
     ):
         for name, relative in requirements.items():
             file = root / relative
+            if name in {"longphase_sv", "whatshap_phased_variants"} and not file.is_file():
+                plain = file.with_suffix("")
+                if plain.is_file():
+                    file = plain
             exists = file.is_file() and file.stat().st_size > 0
             rows.append({
                 "sample": sample,

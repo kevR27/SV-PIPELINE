@@ -16,6 +16,16 @@ def read_tsv(path):
         return list(reader), set(reader.fieldnames or [])
 
 
+def confirmed_benchmark_samples(path, allowed_samples):
+    if not path:
+        return []
+    rows, fields = read_tsv(path)
+    if not {"sample_id", "truth_status"}.issubset(fields):
+        raise ValueError("Benchmark truth requires sample_id and truth_status")
+    confirmed = {get(row, "sample_id") for row in rows if get(row, "truth_status").upper() == "CONFIRMED"}
+    return [str(sample) for sample in allowed_samples if str(sample) in confirmed]
+
+
 def get(row, *names):
     for name in names:
         value = str(row.get(name, "") or "").strip()

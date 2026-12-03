@@ -8,6 +8,7 @@ rule genomiser_genome:
         sv_evidence=PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
         projection=SCRIPTS + "/project_sv_genotypes.py",
         projection_reader=SCRIPTS + "/build_integrated_sv_gene_tsv.py",
+        caller_quality=SCRIPTS + "/filter_sv_evidence.py",
         projection_common=SCRIPTS + "/sv_evidence_common.py",
         packet=rules.prepare_patient_profile.output.packet,
         analysis=config["genomiser_analysis_yaml"],
@@ -26,6 +27,8 @@ rule genomiser_genome:
         jar=config["genomiser_cli_jar"],
         data=config["genomiser_data_dir"],
         remm=config["genomiser_remm_hg38"],
+        min_gq=config.get("evidence_min_gq", 20),
+        min_dp=config.get("evidence_min_dp", 5),
         genome_version=config.get("genomiser_genome_data_version", "2512"),
         phenotype_version=config.get("genomiser_phenotype_data_version", "2512"),
         java=config.get("genomiser_java", "java"),
@@ -45,6 +48,7 @@ rule genomiser_genome:
         python {input.runner:q} \
             --sample {wildcards.sample:q} --small-vcf {input.small:q} \
             --sv-vcf {input.sv:q} --sv-evidence {input.sv_evidence:q} \
+            --min-gq {params.min_gq} --min-dp {params.min_dp} \
             --phenopacket {input.packet:q} --analysis {input.analysis:q} \
             --jar {input.jar:q} --data-dir {params.data:q} --remm {input.remm:q} \
             --genome-version {params.genome_version:q} --phenotype-version {params.phenotype_version:q} \

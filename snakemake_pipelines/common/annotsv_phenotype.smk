@@ -80,7 +80,7 @@ def extra_result_files(wc):
     if MASTER_REVIEW_PLATFORM == "lrs":
         files.append(("STR_MEI", root + f"gene_discovery/{sample}_independent_complementary_findings.tsv", "source"))
         mt = root + f"mtDNA/{sample}.clair3.secondary.tsv"
-        if os.path.isfile(mt):
+        if config.get("lrs_mtdna_secondary_enabled", True) and (not BAM_FREE_DOWNSTREAM or os.path.isfile(mt)):
             files.append(("MTDNA", mt, "source"))
     else:
         files.append(("STR", root + f"str/expansionhunter/{sample}_EH.vcf", "vcf"))

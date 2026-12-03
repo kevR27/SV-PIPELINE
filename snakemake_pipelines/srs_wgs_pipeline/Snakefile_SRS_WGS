@@ -70,7 +70,7 @@ SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
 from filter_sv_evidence import configured_blacklist
-from benchmark_sample_selection import confirmed_benchmark_samples
+from benchmark_genomiser import confirmed_benchmark_samples
 PLOTS = os.path.join(REPO_ROOT, "plots")
 # LRS and SRS use the same central folders. The Snakefiles remain separated,
 # while all helper scripts and environment definitions are easy to find.

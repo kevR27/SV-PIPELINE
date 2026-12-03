@@ -19,10 +19,6 @@ from merge_integrated_annotation_deltas import validate_delta
 from sv_evidence_common import clean_evidence
 
 
-def numeric(series: pd.Series) -> pd.Series:
-    return pd.to_numeric(series, errors="coerce")
-
-
 def classify_size(
     svtype: str,
     svlen,
@@ -43,21 +39,13 @@ def classify_size(
 
         return "BREAKEND_INTERCHROM_OR_UNRESOLVED", np.nan
 
-    if svtype == "INS" and svlen is None:
+    if svlen is not None and svlen != 0:
+        size = abs(svlen)
+    elif (svtype in {"DEL", "DUP", "INV", "CNV"} and start is not None
+          and pos2 is not None and pos2 > start and (not chrom2 or chrom2 == chrom1)):
+        size = pos2 - start
+    else:
         return "SIZE_UNKNOWN", np.nan
-
-    size = (
-        abs(svlen)
-        if svlen is not None
-        else (
-            abs(pos2 - start)
-            if start is not None and pos2 is not None
-            else np.nan
-        )
-    )
-
-    if pd.isna(size):
-        return "SIZE_UNKNOWN", size
     if size < 50:
         return "LT50_BP", size
     if size < 1_000:
@@ -71,25 +59,6 @@ def classify_size(
     if size < 10_000_000:
         return "1MB_10MB", size
     return "GE_10MB", size
-
-
-def technical_review_status(row) -> str:
-    """Flag caller-evidence concerns without excluding the discovery event."""
-    flags = str(row.get("CALLER_EVIDENCE_FLAGS", "") or "").upper()
-    match = str(row.get("CALLER_EVIDENCE_MATCH", "") or "").upper()
-
-    review_tokens = (
-        "RESCUED_COV_VAR",
-        "LOW_GQ",
-        "IMPRECISE",
-        "BLACKLIST_REGION",
-        "CALLER_RECORD_FAILS_CURRENT_FILTER",
-    )
-    if "AMBIGUOUS" in match:
-        return "REVIEW_REQUIRED_AMBIGUOUS_CALLER_LINK"
-    if any(token in flags for token in review_tokens):
-        return "REVIEW_REQUIRED_CALLER_QC_FLAG"
-    return "NO_REVIEW_FLAG_FROM_CALLER_EVIDENCE"
 
 
 def focality_class(gene_count: int) -> str:
@@ -448,9 +417,6 @@ def annotate_events(df, args):
     ]
     out["INHERITANCE_MECHANISM_DETAIL"] = [
         x["detail"] for x in mechanism_rows
-    ]
-    out["INHERITANCE_MECHANISM_PRIORITY"] = [
-        x["priority"] for x in mechanism_rows
     ]
     out["CLINGEN_HI_SCORE_PARSED"] = [
         x["clingen_hi_score"] for x in mechanism_rows

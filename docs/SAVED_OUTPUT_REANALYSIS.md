@@ -37,8 +37,7 @@ representation where possible. A mismatched log stops the rebuild.
 
 The phenotype, needLR, VEP and rejection-log files, and the caller VCFs, are
 optional. Omit an option when its file is unavailable. The command does not fetch
-missing patient data or query Monarch again. Without the saved human phenotype
-table, it cannot reproduce that part of the old gene score.
+missing patient data or query Monarch again. When the phenotype table is absent, the allele assessment has no saved gene–HPO associations to report.
 
 For SRS, use `--sequencing-type SRS --caller-order Manta,Delly` and the two
 corresponding caller VCFs. Omit needLR.

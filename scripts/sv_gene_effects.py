@@ -212,31 +212,6 @@ def get_functional_context(svtype: str, gene_effect: str) -> str:
     return "FUNCTIONAL_EFFECT_UNRESOLVED"
 
 
-def get_analysis_group(svtype: str, sv_size: float | None, gene_effect: str) -> str:
-    svtype = str(svtype or "").upper()
-    size = abs(sv_size) if sv_size is not None else None
-
-    if svtype in {"DEL", "DUP"}:
-        if size is not None and size >= 10_000_000:
-            return "COPY_NUMBER_SV_GE_10MB"
-        if size is not None and size >= 1_000_000:
-            return "LARGE_COPY_NUMBER_SV"
-        return "COPY_NUMBER_SV"
-
-    if svtype == "INS":
-        return "INSERTION"
-
-    if svtype in {"INV", "BND", "TRA"}:
-        if "BREAKPOINT_IN_" in gene_effect or "TWO_BREAKPOINTS_IN_GENE" in gene_effect:
-            return "BREAKPOINT_IN_GENE"
-        if "BREAKPOINT_NEAR_GENE" in gene_effect:
-            return "BREAKPOINT_NEAR_GENE"
-        if gene_effect in {"GENE_FULLY_SPANNED_BY_INVERSION", "GENE_INSIDE_INVERSION"}:
-            return "INVERSION_SPANNED_GENE"
-        return "BREAKPOINT_SV"
-
-    return "OTHER_SV"
-
 def relationship_to_effect(relationship: str, svtype: str) -> str:
     """Translate a measured SV–gene relationship into a readable effect."""
     relationship = str(relationship or "").upper()

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from build_integrated_sv_gene_tsv import parse_info, normalize_svtype
 from sv_evidence_common import breakend, number
+from filter_sv_evidence import assess_quality
 
 MISSING = {"", ".", "NA", "N/A", "NONE", "NULL", "NAN"}
 EXACT_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
@@ -25,7 +26,7 @@ def open_text(path):
     return gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
 
 
-def consensus(row):
+def consensus(row, min_gq=20, min_dp=5):
     if row.get("CALLER_EVIDENCE_MATCH") not in EXACT_LINKS:
         return "./.", "NO_COMPLETE_CALLER_ID_LINK"
     if row.get("CALLER_COUNT") in {"0", 0}:
@@ -41,6 +42,7 @@ def consensus(row):
         if not isinstance(record, dict) or record.get("EVIDENCE_STATUS") != "PASS":
             continue
         flags = {x.strip().upper() for x in re.split(r"[;,|]", str(record.get("EVIDENCE_FLAGS", ".")))} - MISSING - {"PASS"}
+        flags.update(assess_quality(record, min_gq, min_dp))
         if row.get("SVTYPE") in {"BND", "TRA"}:
             flags.discard("NO_SVLEN")
         # Reference-only calls are kept as contradictory genotype evidence
@@ -71,11 +73,13 @@ def event_identity(row):
     contig, start = chrom(row.get("CHROM", ".")), number(row.get("START"))
     if contig in MISSING or start is None or start < 1:
         raise ValueError("Invalid master event coordinate in genotype evidence")
+    alleles = (row.get("REF", "."), row.get("ALT", "."))
     if kind == "BND":
-        _, _, partner, partner_pos, _ = breakend(row)
-        return contig, start, kind, chrom(partner), partner_pos
+        _, _, partner, partner_pos, orientation = breakend(row)
+        return (contig, start, kind, chrom(partner), partner_pos), (*alleles, orientation)
     end = number(row.get("END")) if kind in {"DEL", "DUP", "INV", "CNV"} else None
-    return contig, start, kind, end
+    length = number(row.get("SVLEN")) if kind == "INS" else None
+    return (contig, start, kind, end), (*alleles, length)
 
 
 def vcf_identity(fields):
@@ -88,11 +92,12 @@ def vcf_identity(fields):
         elif alt.startswith("<") and alt.endswith(">"):
             kind = normalize_svtype(alt[1:-1])
     return event_identity({"CHROM":fields[0], "START":fields[1], "SVTYPE":kind,
-                           "END":info.get("END","."), "ALT":alt,
+                           "END":info.get("END","."), "REF":fields[3], "ALT":alt,
+                           "SVLEN":info.get("SVLEN","."), "INFO_CT":info.get("CT","."),
                            "CHR2":info.get("CHR2","."), "POS2":info.get("POS2",".")})
 
 
-def load_genotypes(path):
+def load_genotypes(path, min_gq, min_dp):
     # Literal SV alleles and annotation JSON can exceed csv's default limit.
     csv.field_size_limit(sys.maxsize)
     by_id = {}
@@ -105,7 +110,7 @@ def load_genotypes(path):
             ident = row["SV_ID"]
             if ident in MISSING:
                 raise ValueError("Integrated evidence has a missing master SV ID")
-            identity, result = event_identity(row), consensus(row)
+            identity, result = event_identity(row), consensus(row, min_gq, min_dp)
             if ident in by_id:
                 previous_identity, previous_result = by_id[ident]
                 if previous_identity != identity:
@@ -116,12 +121,12 @@ def load_genotypes(path):
     return by_id
 
 
-def project(source, evidence, output, audit, sample):
+def project(source, evidence, output, audit, sample, min_gq=20, min_dp=5):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", sample):
         raise ValueError("Invalid patient sample identifier")
     if Path(source).resolve() == Path(output).resolve():
         raise ValueError("Cannot overwrite the master VCF")
-    by_id = load_genotypes(evidence)
+    by_id = load_genotypes(evidence, min_gq, min_dp)
     seen, counts, header = set(), Counter(), False
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     Path(audit).parent.mkdir(parents=True, exist_ok=True)
@@ -153,8 +158,13 @@ def project(source, evidence, output, audit, sample):
             if ident not in by_id:
                 raise ValueError(f"Missing integrated genotype evidence for master ID {ident}")
             identity, (gt, status) = by_id[ident]
-            if identity != vcf_identity(fields):
+            coordinates, saved_alleles = identity
+            master_coordinates, master_alleles = vcf_identity(fields)
+            if coordinates != master_coordinates:
                 raise ValueError(f"Integrated genotype evidence does not match master coordinates/type: {ident}")
+            for saved, master in zip(saved_alleles, master_alleles):
+                if saved not in {None, "", "."} and master not in {None, "", "."} and saved != master:
+                    raise ValueError(f"Different alleles for master SV {ident} in saved genotype evidence")
             if "," in fields[4]:
                 gt, status = "./.", "MULTIALLELIC_GT_UNRESOLVED"
             out.write("\t".join(fields[:8] + ["GT", gt]) + "\n")

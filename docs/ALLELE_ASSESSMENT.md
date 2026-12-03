@@ -57,7 +57,7 @@ TSV to regenerate the new assessment from saved data without BAM.
 Genotype QC defaults: GQ ≥20, depth ≥5. Missing QC is unknown. Merged Jasmine/SURVIVOR
 genotypes are never used as a patient genotype. Coordinate-only caller links do not
 transfer genotype. Caller genotypes also require an explicit `EVIDENCE_STATUS=PASS`
-and no caller review flags; high GQ/depth cannot rescue a failed record. A BND/TRA
+and passing caller quality checks. A quality-qualified reference genotype counts when evaluating disagreement between callers. A BND/TRA
 `NO_SVLEN` flag is descriptive and does not alone block genotype transfer.
 Historical caller records without that QC status must be rebuilt. Conflicting
 high-quality passing caller genotypes remain conflict.

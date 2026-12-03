@@ -2,46 +2,13 @@
 # This file is included by Snakefile_LRS_postprocess and does not replace
 # any existing calling, annotation, ranking, or plotting rule.
 
-R_PLOTS = os.path.abspath(os.path.join(workflow.basedir, "../../r_plots"))
-FINAL_DIR = PATH + "{sample}/gene_discovery/final/"
-
 DEPTH_BASE_BIN_BP = config.get("depth_base_bin_bp", 10000)
 DEPTH_MIN_MAPQ = config.get("depth_min_mapq", 20)
 LARGE_SV_DEPTH_MIN_SIZE = config.get("large_sv_depth_min_size", 100000)
 R_TOP_CANDIDATES = config.get("r_plot_top_candidates", 50)
-COHORT_ANALYSIS_ENABLED = bool(config.get("cohort_analysis_enabled", False))
-# HON_HPO_SEEDS is resolved by the parent workflow. Reuse that same file
-# rather than overriding it for the generated HPO reference.
-HON_PANEL_FILE = config["candidate_genes_list"]
-MONARCH_NODES_EXT = config["monarch_nodes"]
-MONARCH_EDGES_EXT = config["monarch_edges"]
-GENE_BED_EXT = config["gene_bed"]
-PATIENT_HPO_FILES = config.get("patient_hpo_files", {}) or {}
-GNOMAD_SV_VCF = config.get("gnomad_sv_vcf")
-
-
-def patient_hpo_path(sample):
-    if config.get("patient_profiles_tsv"):
-        return PATH + f"{sample}/clinical/{sample}.patient_hpo.tsv"
-    value = PATIENT_HPO_FILES.get(str(sample))
-    return str(value) if value else None
-
 VEP_CACHE_DIR_EXT = config.get("vep_cache_dir")
 VEP_ASSEMBLY_EXT = config.get("vep_assembly", "GRCh38")
 VEP_CACHE_VERSION_EXT = int(config.get("vep_cache_version", 116))
-
-# LongPhase is a mandatory LRS-update output. Use the same ready samples as the
-# postprocess workflow rather than testing file existence at Snakefile parse
-# time; parse-time existence checks can silently omit work in clean runs.
-SNV_SV_SAMPLES = list(POSTPROCESS_SAMPLES)
-
-
-def gnomad_optional_input(wc):
-    return [GNOMAD_SV_VCF] if GNOMAD_SV_VCF else []
-
-
-# gnomAD-SV annotation is produced as a compact delta and merged once into
-# the authoritative final integrated table in Snakefile_LRS_postprocess.
 
 if not BAM_FREE_DOWNSTREAM:
     rule binned_read_depth:
@@ -106,7 +73,7 @@ rule build_large_sv_gene_context:
     input:
         candidates=rules.sv_gene_effects.output.tsv,
         depth=rules.summarize_large_sv_depth.output.summary,
-        gene_bed=GENE_BED_EXT,
+        gene_bed=GENE_BED,
         script=SCRIPTS + "/build_large_sv_gene_context.py"
     output:
         tsv=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv"

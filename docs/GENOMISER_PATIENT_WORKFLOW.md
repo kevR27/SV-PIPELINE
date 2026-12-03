@@ -10,6 +10,8 @@ Use observed HPO terms in the primary patient query. A confirmed optic-atrophy c
 
 The workflow creates a separate single-patient SV VCF from the original merged SV calls and exact linked caller genotype evidence, then combines it with small variants. The genotype projection audit `sv.genotype_projection.tsv` records available, conflicting or missing evidence; the projected genotype is provisional. Uncertain genotypes remain missing, so absence from Genomiser output does not establish a negative result. The master SV VCF is not overwritten.
 
+For archived caller records, projection checks the reported genotype quality and caller-specific depth against the current discovery settings. A passing reference-only call is retained as conflicting evidence when another caller reports an alternate genotype. A small-variant VCF labelled with a different numeric patient ID stops the run. For caller-generated sample names, verify the original label in the Genomiser manifest.
+
 Run the appropriate patient results target with the corresponding Snakefile and `--use-conda`. First perform a dry run. To repeat Genomiser only and dependent results, request the explicit sample result target with `--forcerun genomiser_genome`; do not force all upstream discovery jobs.
 
 ## Interpretation

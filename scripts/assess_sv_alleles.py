@@ -309,10 +309,13 @@ def patient_genotype(row, evidence, family, sample, min_gq, min_dp):
     for r in json.loads(row.get("CALLER_EVIDENCE_JSON", "[]")):
         # Good GQ/DP cannot rescue a failed or flagged caller record. Legacy
         # records without a filter status must be rebuilt before transferring GT.
-        if r.get("EVIDENCE_STATUS") != "PASS" or caller_review_flags(r, row.get("SVTYPE", "")):
+        gt = genotype(r.get("CALLER_GT"))
+        flags = caller_review_flags(r, row.get("SVTYPE", ""))
+        if gt == "HOM_REF":
+            flags.discard("REFERENCE_ONLY_GT")
+        if r.get("EVIDENCE_STATUS") != "PASS" or flags:
             continue
         gq, dp = number(r.get("CALLER_GQ")), number(r.get("CALLER_DP"))
-        gt = genotype(r.get("CALLER_GT"))
         if gt != "UNKNOWN" and gq is not None and dp is not None and gq >= min_gq and dp >= min_dp:
             observations.append((r.get("CALLER", "."), gt))
     values = {gt for _, gt in observations}
