@@ -64,6 +64,23 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(rows["missing"]["GENE"], ".")
         self.assertEqual(rows["missing"]["ANNOTSV_MATCH"], "NO_MATCH")
 
+    def test_proximity_does_not_override_intact_inversion_span(self):
+        raw = [annotation("span","split","A","0.9",kind="INV",tx_start=120,tx_end=180)]
+        row = rank_events([sv("span","INV")],raw,10000)[0]
+        self.assertEqual(row["SV_GENE_RELATIONSHIP"],"INVERSION_SPANS_INTACT_GENE")
+
+    def test_cross_chromosome_breakend_is_not_an_interval(self):
+        import json
+        from sv_gene_relationship import classify_gene_relationship
+        row = dict(sv("b","BND"),CHR2="chr2",POS2="1000000",
+                   gene_rows=json.dumps([annotation("b","split","A",tx_start=100000,tx_end=101000)]))
+        rel, _ = classify_gene_relationship(row,"A","gene_rows",10000)
+        self.assertEqual(rel,"BREAKPOINT_RELATIONSHIP_UNRESOLVED")
+        row["CHR2"] = "."
+        row["POS2"] = "100500"
+        rel, _ = classify_gene_relationship(row,"A","gene_rows",10000)
+        self.assertEqual(rel,"BREAKPOINT_RELATIONSHIP_UNRESOLVED")
+
     def test_zero_is_valid_and_missing_does_not_inherit_full_score(self):
         raw = [
             annotation("a", "full", "OPA1;B", "0.9", "3"),
@@ -97,6 +114,22 @@ class SVReviewTests(unittest.TestCase):
         self.assertEqual(row["ACMG_STATUS"], "CONFLICTING_FULL_CLASSES")
         self.assertEqual(row["EXOMISER_HPO_STATUS"], "CONFLICTING_GENE_SCORES")
         self.assertEqual(row["RANK_GROUP"], UNCLASSIFIED)
+
+    def test_query_provenance_separates_reference_terms(self):
+        import json
+        import tempfile
+        from rank_sv import phenotype_query_provenance
+        with tempfile.TemporaryDirectory() as folder:
+            context = Path(folder)/"context.json"
+            terms = ["HP:0000648","HP:0007663"]
+            context.write_text(json.dumps({"sample_id":"P","hpo_scoring_terms":terms,
+                "hpo_present":[terms[0]],"hpo_scoring_term_sources":{
+                    terms[0]:"PATIENT_OBSERVED",terms[1]:"SHARED_HON_REFERENCE"}}))
+            self.assertEqual(phenotype_query_provenance(terms,"P",context),
+                             ({terms[0]},"PATIENT_OBSERVED;SHARED_HON_REFERENCE"))
+            with self.assertRaisesRegex(ValueError,"disagree"):
+                phenotype_query_provenance(terms[:1],"P",context)
+            self.assertEqual(phenotype_query_provenance(terms,"P"),(set(),"QUERY_PROVENANCE_UNAVAILABLE"))
 
     def test_tied_events_share_rank(self):
         raw = [annotation("a", "full", "A", "0.8", "3"),

@@ -78,10 +78,6 @@ def main():
 
     for sv_id, event_rows in large.groupby("SV_ID", sort=False):
         event_rows = event_rows.copy()
-        score = pd.to_numeric(
-            event_rows.get("GENE_RELEVANCE_SCORE", pd.Series(index=event_rows.index, dtype=float)),
-            errors="coerce",
-        ).fillna(0)
         panel = (
             event_rows.get("PANEL_STATUS", pd.Series("", index=event_rows.index))
             .fillna("")
@@ -94,7 +90,7 @@ def main():
             .astype(str)
             .isin(["NUCLEAR_MITOCHONDRIAL_GENE", "MTDNA_ENCODED_GENE"])
         )
-        event_rows["_display_priority"] = panel.astype(int) * 100 + mito.astype(int) * 10 + score
+        event_rows["_display_priority"] = panel.astype(int) * 100 + mito.astype(int) * 10
         event_rows = event_rows.sort_values(
             ["_display_priority", "GENE"],
             ascending=[False, True],

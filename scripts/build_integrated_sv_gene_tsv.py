@@ -277,7 +277,7 @@ def read_tsv(path: str | None) -> list[dict]:
     if not path:
         return []
     with open_text(path) as fh:
-        return list(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
+        return list(csv.DictReader(fh, delimiter="\t"))
 
 
 def read_panel(path: str | None) -> set[str]:
@@ -349,6 +349,18 @@ def read_vcf(path: str):
                 _, _, chr2, pos2, orientation = breakend(row)
                 row.update(CHR2=chr2, POS2=str(int(pos2)) if pos2 is not None else MISSING,
                            END=str(int(pos2)) if pos2 is not None else MISSING, BND_ORIENTATION=orientation)
+            # SURVIVOR writes one FORMAT column per input caller, not one
+            # independent patient. Link only supporting caller records by ID.
+            if first(info, ["SVMETHOD"]).upper().startswith("SURVIVOR") and len(fields) > 9:
+                fmt = fields[8].split(":")
+                vector = first(info, ["SUPP_VEC"])
+                if "ID" in fmt and re.fullmatch(r"[01]+", vector) and len(vector) == len(fields[9:]):
+                    idx = fmt.index("ID")
+                    row["_SURVIVOR_IDS"] = [
+                        (i, ident) for i, (bit, field) in enumerate(zip(vector, fields[9:]))
+                        if bit == "1"
+                        for ident in ([field.split(":")[idx]] if len(field.split(":")) > idx else ["."])
+                    ]
             row["_VCF_LINE"] = line_number
             rows.append(row)
     ids = [r["SV_ID"] for r in rows]
@@ -457,6 +469,7 @@ def load_caller_evidence(paths: list[str], jasmine_prefixes=False):
             sv_id = first(row, ["SV_ID", "ID"])
             if sv_id != MISSING:
                 by_id[sv_id].append(row)
+                by_id[(input_index, sv_id)].append(row)
                 if jasmine_prefixes:
                     by_id[f"{input_index}_{sv_id}"].append(row)
     return by_id, build_spatial_index(rows)
@@ -605,10 +618,17 @@ def evidence_match_score(sv: dict, row: dict):
 
 
 def caller_matches_for_sv(sv, by_id, spatial_index):
+    survivor_ids = sv.get("_SURVIVOR_IDS", [])
+    if survivor_ids:
+        # The SRS Snakefile passes Manta then Delly, the same merge order.
+        # Missing or ambiguous source IDs must not donate patient genotype.
+        matches = [by_id.get((i, ident), []) for i, ident in survivor_ids]
+        if all(len(group) == 1 for group in matches):
+            return [group[0] for group in matches], "SURVIVOR_FORMAT_ID"
     ids = split_values(sv.get("INFO_IDLIST", MISSING))
     exact = [r for identifier in ids for r in by_id.get(identifier, [])]
-    # Colliding caller IDs are not sufficient to transfer genotype evidence.
-    if exact and all(len(by_id.get(identifier, [])) <= 1 for identifier in ids):
+    # Require every listed member to resolve uniquely, not just a subset.
+    if exact and all(len(by_id.get(identifier, [])) == 1 for identifier in ids):
         return exact, "IDLIST"
     grouped = defaultdict(list)
     for row in spatial_candidates_for_sv(sv, spatial_index):

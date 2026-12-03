@@ -376,6 +376,11 @@ def main():
         .copy()
     )
 
+    if {"RANK_GROUP", "SV_RANK"}.issubset(df.columns):
+        # The input is already ordered by its two separate rank groups.
+        order = {(str(r[id_col]), str(r[gene_col])): i for i, (_, r) in enumerate(df.iterrows())}
+        work["_results_order"] = [order[(str(r[id_col]), str(r["_gene"]))] for _, r in work.iterrows()]
+        work = work.sort_values("_results_order")
     if args.selection_table:
         shortlist = read_tsv(args.selection_table, required=["SV_ID", "GENE"])
         chosen_keys = set(zip(shortlist["SV_ID"].astype(str), shortlist["GENE"].astype(str)))
@@ -729,7 +734,7 @@ def main():
                 if pd.notna(row["_final_rank"])
                 else "."
             )),
-            ("Gene relevance tier", evidence_value(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])),
+            ("Native HPO score", evidence_value(row, ["EXOMISER_HPO_SCORE", "FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])),
             ("Event bucket", compact_text(evidence_value(row, ["EVENT_REVIEW_BUCKET"]), 52, 2)),
             ("Gene relationship", compact_text(evidence_value(row, ["SV_GENE_EFFECT", "SV_GENE_RELATIONSHIP"]), 52, 2)),
             ("SV gene count", evidence_value(row, ["GENES_AFFECTED", "SV_GENE_COUNT"])),

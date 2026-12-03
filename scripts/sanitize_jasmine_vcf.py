@@ -61,7 +61,7 @@ def infer_scalar_type(value: str) -> str:
 def info_definition(key: str, values: list[str], is_flag: bool) -> str:
     known = {
         "END": ('Number=1,Type=Integer', "End position of the structural variant"),
-        "SVLEN": ('Number=1,Type=Integer', "Structural variant length"),
+        "SVLEN": ('Number=.,Type=Integer', "Structural variant length"),
         "SVTYPE": ('Number=1,Type=String', "Structural variant type"),
         "CHR2": ('Number=1,Type=String', "Chromosome of second breakpoint"),
         "POS2": ('Number=1,Type=Integer', "Position of second breakpoint"),
@@ -84,13 +84,8 @@ def info_definition(key: str, values: list[str], is_flag: bool) -> str:
             'Description="Automatically restored metadata for a flag present in a merged record">'
         )
 
-    sample_value = next((v for v in values if v not in {"", "."}), "")
-    if "," in sample_value:
-        number = "."
-        value_type = "String"
-    else:
-        number = "1"
-        value_type = infer_scalar_type(sample_value)
+    # Unknown caller field: do not infer a restrictive type from a sample.
+    number, value_type = ".", "String"
     return (
         f'##INFO=<ID={key},Number={number},Type={value_type},'
         'Description="Automatically restored metadata for a field present in a merged record">'
@@ -112,13 +107,8 @@ def format_definition(key: str, values: list[str]) -> str:
         spec, description = known[key]
         return f'##FORMAT=<ID={key},{spec},Description="{description}">'
 
-    sample_value = next((v for v in values if v not in {"", "."}), "")
-    if "," in sample_value:
-        number = "."
-        value_type = "String"
-    else:
-        number = "1"
-        value_type = infer_scalar_type(sample_value)
+    # Unknown caller field: do not infer a restrictive type from a sample.
+    number, value_type = ".", "String"
     return (
         f'##FORMAT=<ID={key},Number={number},Type={value_type},'
         'Description="Automatically restored metadata for a FORMAT field present in a merged record">'
@@ -135,6 +125,8 @@ def main() -> int:
     metadata: list[str] = []
     chrom_header: str | None = None
     records: list[str] = []
+    seen_ids = set()
+    ref_lengths = read_fai(args.reference_fai)
 
     used_info: dict[str, list[str]] = {}
     flag_info: set[str] = set()
@@ -154,9 +146,17 @@ def main() -> int:
             if line.startswith("#"):
                 continue
 
+            if not line.strip():
+                continue
             fields = line.split("\t")
-            if len(fields) < 8:
-                raise ValueError(f"Malformed merged VCF record: {line}")
+            if chrom_header is None or len(fields) < 8 or len(fields) != len(chrom_header.split("\t")):
+                raise ValueError("Malformed merged VCF record or sample-column count")
+            chrom, pos, ident = fields[:3]
+            if chrom not in ref_lengths or not pos.isdecimal() or not 1 <= int(pos) <= ref_lengths[chrom]:
+                raise ValueError(f"Invalid coordinate for reference: {chrom}:{pos}")
+            if ident in ("", ".") or ident in seen_ids:
+                raise ValueError(f"Master VCF requires unique nonmissing IDs: {ident}")
+            seen_ids.add(ident)
             records.append(line)
             used_contigs.add(fields[0])
 
@@ -198,6 +198,8 @@ def main() -> int:
     additions: list[str] = []
     for key in sorted(used_info):
         if key not in declared_info:
+            if key in flag_info and used_info[key]:
+                raise ValueError(f"Undeclared INFO tag {key} mixes flag and value representations")
             additions.append(info_definition(key, used_info[key], key in flag_info))
     for key in sorted(used_format):
         if key not in declared_format:
@@ -208,7 +210,6 @@ def main() -> int:
                 f'##FILTER=<ID={key},Description="Automatically restored FILTER metadata">'
             )
 
-    ref_lengths = read_fai(args.reference_fai)
     for contig in sorted(used_contigs):
         if contig in declared_contig:
             continue

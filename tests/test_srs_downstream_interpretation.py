@@ -41,20 +41,15 @@ class SrsDownstreamInterpretationTests(unittest.TestCase):
         snake = (SRS / "Snakefile_SRS_WGS").read_text()
         module = (SRS / "srs_interpretation.smk").read_text()
         for suffix in (
-            "_sv_gene_events.tsv.gz",
+            "_results.tsv.gz",
             "_large_sv_depth.tsv",
             "_large_sv_genes.tsv",
             "_snv_sv_candidates.tsv",
-            "_gene_candidates.ranked.tsv",
-            "_sv_gene_candidates.ranked.tsv",
-            "_clinical_candidates.ranked.tsv",
         ):
             self.assertIn(suffix, snake)
         for rule in (
-            "srs_interpret_sv_gene_events",
             "srs_large_sv_depth",
             "srs_snv_sv_candidates",
-            "srs_finalize_candidate_ranking",
         ):
             self.assertIn(f"rule {rule}:", module)
 

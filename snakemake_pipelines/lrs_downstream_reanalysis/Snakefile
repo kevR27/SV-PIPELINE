@@ -69,9 +69,9 @@ print("[LRS archived downstream] input_root:", result_root)
 print("[LRS archived downstream] selected sample IDs:", ", ".join(selected))
 print("[LRS archived downstream] BAM-independent reanalysis; new coverage, read-alignment plots and XCI are not run")
 
-# Includes the original phenotype ranking, annotation integration,
-# score-free allele-event prioritization, cohort recurrence, final candidate ranking,
-# Genomiser and further filtering. Missing BAM-derived upstream TSVs/bins
+# Includes native phenotype annotation, biological evidence integration,
+# native SV event prioritization, the authoritative results and Genomiser.
+# Missing BAM-derived upstream TSVs/bins
 # remain explicit external prerequisites rather than silently re-called.
 include: "../lrs/Snakefile_LRS_postprocess"
 
@@ -127,21 +127,20 @@ ARCHIVED_PLOT_INPUTS = (
     list(ARCHIVED_PLOT_CONTEXT.values())
     + list(ARCHIVED_PLOT_REPEATS.values())
 )
-ARCHIVED_PLOT_SCRIPTS = sorted(str(p) for p in Path(PLOTS).glob("*.py"))
+from results_plot_dependencies import results_plot_scripts
+ARCHIVED_PLOT_SCRIPTS = results_plot_scripts(PLOTS)
 
 
 rule archived_thesis_plots_sample:
     input:
-        events=rules.finalize_candidate_ranking.output.sv,
-        genes=rules.finalize_candidate_ranking.output.genes,
-        integrated=rules.merge_integrated_annotations.output.tsv,
-        multimodal=rules.build_gene_multimodal_summary.output.tsv,
-        phenotypes=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv",
+        results=PATH + "{sample}/{sample}_results.tsv.gz",
+        results_reader=SCRIPTS + "/results_views.py",
         genomiser=rules.genomiser_genome.output.manifest,
         available=existing_plot_inputs,
         context=ARCHIVED_PLOT_INPUTS,
         runner=PLOTS + "/run_thesis_plots.py",
         scripts=ARCHIVED_PLOT_SCRIPTS,
+        plot_dependencies=SCRIPTS + "/results_plot_dependencies.py",
     output:
         manifest=PATH + "{sample}/plots_reanalysis/plot_run_manifest.tsv",
         done=touch(PATH + "{sample}/plots_reanalysis/.thesis_plots.done")
@@ -173,8 +172,7 @@ rule archived_thesis_plots_sample:
             --root {PATH:q} \\
             --sample {wildcards.sample:q} \\
             --platform lrs {params.female_flag} \\
-            --candidate-table {input.events:q} \\
-            --evidence-table {input.integrated:q} \\
+            --results {input.results:q} \\
             --out-dir {params.outdir:q} \\
             --top-genes {params.top_genes} \\
             --review-top-n {params.review_top_n} \\

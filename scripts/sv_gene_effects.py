@@ -292,7 +292,7 @@ def relationship_to_effect(relationship: str, svtype: str) -> str:
 def evidence_rows(rows, tolerance=10000):
     """Prepare gene effects for depth and second-hit checks, without ranking."""
     from sv_gene_relationship import classify_gene_relationship
-    from ranking_common import mechanism_inheritance_summary
+    from sv_biology import mechanism_inheritance_summary
     from sv_review import event_size, caller_count, population_af
 
     result = []

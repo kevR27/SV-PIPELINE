@@ -136,8 +136,11 @@ def classify_gene_relationship(
     if chrom1 and start is not None:
         breakpoints.append((chrom1, int(start)))
 
-    if svtype in {"INV", "BND", "TRA"} and pos2 is not None:
+    if svtype == "INV" and pos2 is not None and (chrom2 or chrom1):
         breakpoints.append((chrom2 or chrom1, int(pos2)))
+    elif svtype in {"BND", "TRA"} and pos2 is not None and chrom2:
+        # A breakend without a known remote chromosome is not a local breakpoint.
+        breakpoints.append((chrom2, int(pos2)))
 
     distances = [
         distance
@@ -155,18 +158,22 @@ def classify_gene_relationship(
         if min_distance == 0:
             return "BREAKPOINT_WITHIN_TRANSCRIPT", 0
 
+        # A same-chromosome inversion spanning an intact gene remains span
+        # context, even when a breakpoint is close. Preserve the distance.
+        if (svtype == "INV" and chrom1 == tx_chrom and (chrom2 or chrom1) == chrom1
+                and start is not None and pos2 is not None):
+            lo, hi = sorted((start, pos2))
+            if lo <= gene_start and hi >= gene_end:
+                return "INVERSION_SPANS_INTACT_GENE", min_distance
+
         if pd.notna(min_distance) and min_distance <= tolerance:
             return "BREAKPOINT_PROXIMAL_TO_GENE", min_distance
 
-        if (
-            chrom1 == tx_chrom
-            and start is not None
-            and pos2 is not None
-        ):
+        # BND/TRA endpoints do not define a contiguous genomic interval.
+        if (svtype == "INV" and chrom1 == tx_chrom and (chrom2 or chrom1) == chrom1
+                and start is not None and pos2 is not None):
             lo, hi = sorted((start, pos2))
             if hi >= gene_start and lo <= gene_end:
-                if svtype == "INV" and lo <= gene_start and hi >= gene_end:
-                    return "INVERSION_SPANS_INTACT_GENE", min_distance
                 return "INTERVAL_CONTEXT_ONLY", min_distance
 
         return "BREAKPOINT_RELATIONSHIP_UNRESOLVED", min_distance

@@ -15,7 +15,7 @@ from prepare_patient_profiles import load_profile, make_profile, terms, main as 
 from genomiser_requirements import require_genomiser
 from run_genomiser import build_java_command, validate_analysis
 from benchmark_genomiser import (chromosome, sequential_gene_ranks,
-                                 custom_global_gene_ranks, genomiser_global_gene_ranks,
+                                 compare, summary, genomiser_global_gene_ranks,
                                  sv_matches)
 
 
@@ -223,15 +223,16 @@ class BenchmarkTests(unittest.TestCase):
         data = [{"GENE_SYMBOL": "OPA1"}, {"GENE_SYMBOL": "OPA1"}, {"GENE_SYMBOL": "ACO2"}]
         self.assertEqual(sequential_gene_ranks(data, "GENE_SYMBOL"), {"OPA1": 1, "ACO2": 2})
 
-    def test_custom_gene_rank_is_global_not_panel_sorted(self):
-        genes = [
-            {"GENE": "LOW", "PANEL_STATUS": "PANEL", "FINAL_GENE_RELEVANCE_TIER": "LIMITED",
-             "BEST_EVENT_FINAL_RANK_GLOBAL": "20", "FINAL_GENE_RELEVANCE_DISPLAY_SCORE": "0"},
-            {"GENE": "HIGH", "PANEL_STATUS": "NONPANEL", "FINAL_GENE_RELEVANCE_TIER": "HIGH",
-             "BEST_EVENT_FINAL_RANK_GLOBAL": "1", "FINAL_GENE_RELEVANCE_DISPLAY_SCORE": "9"}
-        ]
-        self.assertEqual(custom_global_gene_ranks(genes, set(genes[0])),
-                         {"HIGH": 1, "LOW": 2})
+    def test_sv_groups_are_separate_from_genomiser_model_rank(self):
+        base = {"SOURCE": "SV", "GENE": "OPA1", "SV_RANK": "1"}
+        rows = [{**base, "SV_ID": "a", "RANK_GROUP": "CLASSIFIED_CNV"},
+                {**base, "SV_ID": "b", "RANK_GROUP": "UNCLASSIFIED_OR_NON_CNV"}]
+        truth = [{"sample_id": "S", "gene": "OPA1", "variant_class": "SV", "sv_id": x}
+                 for x in ("a", "b")]
+        result = compare(rows, truth, [{"GENE_SYMBOL": "OPA1", "#RANK": "7"}], [])
+        self.assertEqual([r["sv_rank"] for r in result], [1, 1])
+        self.assertEqual([r["genomiser_gene_model_rank"] for r in result], [7, 7])
+        self.assertEqual(summary(result)["uniquely_matched_sv_count"], 2)
 
     def test_genomiser_genes_ranked_by_model_order(self):
         rows = [{"GENE_SYMBOL": "OPA1", "#RANK": "2"},

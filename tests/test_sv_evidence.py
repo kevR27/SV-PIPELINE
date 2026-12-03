@@ -242,43 +242,19 @@ class CommandTests(unittest.TestCase):
             self.assertIn('ALLELE_EVIDENCE_COMPLETENESS',(d/'out.tsv').read_text())
 
     def test_hpo_duplicates_do_not_inflate_ranking(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d=Path(tmp);(d/'genes').write_text('A\n');(d/'panel').write_text('A\n')
-            table(d/'ann.tsv',[{'Gene_name':'A','Annotation_mode':'split','AnnotSV_ID':'v'}])
-            pheno={'gene_symbol':'A','hpo_id':'HP:0000648','optic_neuropathy_anchor':'1','source':'human'}
-            table(
-                d/'hon_seeds.tsv',
-                [{
-                    'hpo_id':'HP:0000648',
-                    'hpo_label':'Optic atrophy',
-                    'hon_seed_role':'CORE_OCULAR_HON',
-                }],
-            )
-            table(
-                d/'edges.tsv',
-                [],
-                ['subject','object','predicate','category'],
-            )
-            scores=[]
-            for n in [1,2]:
-                table(d/'hpo.tsv',[pheno]*n)
-                subprocess.run(
-                    [
-                        sys.executable,
-                        str(ROOT/'scripts/rank_sv_gene_candidates.py'),
-                        '--annotsv',str(d/'ann.tsv'),
-                        '--genes',str(d/'genes'),
-                        '--panel',str(d/'panel'),
-                        '--phenotypes',str(d/'hpo.tsv'),
-                        '--hpo-seeds',str(d/'hon_seeds.tsv'),
-                        '--edges',str(d/'edges.tsv'),
-                        '--output',str(d/'out.tsv'),
-                    ],
-                    check=True,
-                    capture_output=True,
-                )
-                scores.append(allele.rows(d/'out.tsv')[0]['phenotype_score'])
-            self.assertEqual(scores[0],scores[1])
+        from rank_sv import rank_events
+        from monarch_human_gene_phenotypes import summarize_associations
+        sv = {"SV_ID":"v","CHROM":"chr1","START":"100","END":"200",
+              "SVTYPE":"DEL","SVLEN":"-100","REF":"N","ALT":"<DEL>"}
+        full = {"SV_ID":"v","Annotation_mode":"full","ACMG_class":"4","Gene_name":"A"}
+        split = {"SV_ID":"v","Annotation_mode":"split","Gene_name":"A",
+                 "Exomiser_gene_pheno_score":"0.8"}
+        self.assertEqual(rank_events([sv],[full,split]), rank_events([sv],[full,split,split]))
+        assoc = {"gene_symbol":"A","human_association":"YES","hpo_id":"HP:0000648",
+                 "hon_seed_role":"CORE_OCULAR_HON","hgnc_id":"HGNC:1","gene_mapping_method":"EXACT",
+                 "hpo_label":"Optic atrophy","source":"synthetic","association_predicate":"associated_with"}
+        self.assertEqual(summarize_associations([assoc], {"HP:0000648"}),
+                         summarize_associations([assoc,assoc], {"HP:0000648"}))
 
     def test_integrator_end_to_end_retains_unannotated_and_gene_specific(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -303,16 +279,22 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(plot.detect_scale('percent'),1)
         self.assertEqual(context.parse_bedmethyl_record(line,context.methylation_scale('fraction'),5)['percent'],50)
 
-    def test_panel_and_unknown_summary(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d=Path(tmp)
-            table(d/'in.tsv',[{'SV_ID':'v','GENES':'A','PANEL_STATUS':'NONPANEL_GENE','SV_DB_CLINVAR_OVERLAP':'UNKNOWN'}, {'SV_ID':'w','GENES':'B','PANEL_STATUS':'PANEL_GENE','SV_DB_CLINVAR_OVERLAP':'NOT_REPORTED'}])
-            subprocess.run([sys.executable,str(ROOT/'plots/build_gene_evidence_summary.py'),'--integrated',str(d/'in.tsv'),'--output',str(d/'out.tsv')],check=True,capture_output=True)
-            out={r['gene']:r for r in allele.rows(d/'out.tsv')}
-            self.assertEqual(out['A']['panel_gene'],'NO')
-            self.assertEqual(out['B']['panel_gene'],'YES')
-            self.assertEqual(out['A']['clinvar_SV_unknown_count'],'1')
-            self.assertEqual(out['B']['clinvar_SV_not_reported_count'],'1')
+    def test_panel_and_unknown_evidence_is_preserved_in_results(self):
+        from build_results import merge_sv
+        rank = [{"SV_ID": key, "GENE": gene, "SV_RANK": str(i),
+                 "RANK_GROUP": "CLASSIFIED_CNV"}
+                for i, (key, gene) in enumerate([("v", "A"), ("w", "B")], 1)]
+        evidence = [
+            {"SV_ID": "v", "GENES": "A", "PANEL_STATUS": "NONPANEL_GENE",
+             "SV_DB_CLINVAR_OVERLAP": "UNKNOWN"},
+            {"SV_ID": "w", "GENES": "B", "PANEL_STATUS": "PANEL_GENE",
+             "SV_DB_CLINVAR_OVERLAP": "NOT_REPORTED"},
+        ]
+        rows = {r["GENE"]: r for r in merge_sv(rank, evidence)}
+        self.assertEqual(rows["A"]["PANEL_STATUS"], "NONPANEL_GENE")
+        self.assertEqual(rows["B"]["PANEL_STATUS"], "PANEL_GENE")
+        self.assertEqual(rows["A"]["SV_DB_CLINVAR_OVERLAP"], "UNKNOWN")
+        self.assertEqual(rows["B"]["SV_DB_CLINVAR_OVERLAP"], "NOT_REPORTED")
 
 
 if __name__ == '__main__':

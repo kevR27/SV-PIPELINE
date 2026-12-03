@@ -4,31 +4,33 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plots"))
-from plot_gene_hpo_heatmap import make_heatmap
+from plot_results import native_hpo
 from plot_candidate_evidence_matrix import render_matrix
 from candidate_review import domains_for, STATE_COLORS
 
 
 class HeatmapLayoutTests(unittest.TestCase):
-    def test_hpo_heatmap_expands_and_rotates_labels(self):
-        mat = pd.DataFrame(np.zeros((10, 14)), index=[f"G{i}" for i in range(10)])
-        labels = [f"HP:000{i:04d}\nLong phenotype\nlabel number {i}" for i in range(14)]
+    def test_native_hpo_plot_has_one_label_per_association(self):
+        import tempfile
+        data = pd.DataFrame([{"SV_ID":f"sv{i}","GENE":f"G{i}",
+            "RANK_GROUP":"CLASSIFIED_CNV","SV_RANK":str(i+1),
+            "EXOMISER_HPO_SCORE":"0" if i==0 else ".",
+            "EXOMISER_HPO_STATUS":"EVALUATED" if i==0 else "NOT_EVALUATED_OR_INVALID"}
+            for i in range(10)])
         state = {}
         def capture(fig, *args, **kwargs):
-            state["width"], state["height"] = fig.get_size_inches()
-            state["angles"] = [lab.get_rotation() for lab in fig.axes[0].get_xticklabels()]
+            state["labels"] = [lab.get_text() for lab in fig.axes[0].get_yticklabels()]
+            state["annotations"] = [item.get_text() for item in fig.axes[0].texts]
             return []
-        with patch("plot_gene_hpo_heatmap.save_figure", side_effect=capture):
-            make_heatmap(mat, labels, set(), Path("/tmp/unused"), "HPO", list(range(14)))
-        self.assertGreater(state["width"], 15)
-        self.assertGreater(state["height"], 7)
-        self.assertEqual(set(state["angles"]), {90.0})
+        with tempfile.TemporaryDirectory() as folder, patch("plot_results.save_figure", side_effect=capture):
+            native_hpo(data, Path(folder)/"hpo")
+        self.assertEqual(len(state["labels"]),10)
+        self.assertEqual(state["annotations"].count("Unavailable"),9)
 
     def test_candidate_matrix_allocates_room_per_row_and_domain(self):
         domains = domains_for("lrs")

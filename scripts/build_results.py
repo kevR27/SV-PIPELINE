@@ -15,6 +15,7 @@ import tempfile
 
 from build_integrated_sv_gene_tsv import read_tsv
 from benchmark_genomiser import chromosome, variant_type
+from prepare_genomiser_sv_vcf import simple_deletion_representation
 from sv_review import add_review_flags, support_class
 from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
@@ -25,9 +26,9 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     "SOURCE", "RANK_GROUP", "SV_RANK", "SV_ID", "GENE", "SVTYPE",
     "CHROM", "START", "END", "REF", "ALT", "SVLEN", "PRIORITY_GENES",
-    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "MONARCH_HON_HPO",
+    "ACMG_CLASS", "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE", "MONARCH_HON_HPO",
     "GENOMISER_MODEL_RANK", "GENOMISER_MOI", "GENOMISER_CONTRIBUTING",
-    "GENOMISER_SCORE", "GENOMISER_MATCH", "SV_GENE_RELATIONSHIP",
+    "GENOMISER_SCORE", "GENOMISER_MATCH", "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "SV_GENE_RELATIONSHIP",
     "EVIDENCE_MATCH", "CALLERS", "CALLER_COUNT", "FILTER",
     "SV_SIZE_BP", "POPULATION_AF", "GENE_REGION", "INVERSION_SUPPORT",
     "MAX_CALLER_READS", "QUALITY_CHECK", "CLASSIFICATION_CHECK",
@@ -79,8 +80,9 @@ def merge_sv(ranks, evidence):
         old = evidence_index.get(key, {})
         new = rank_index.get(key, {})
         row = clean_evidence(old)
-        for column in ("CHROM", "START", "END", "SVTYPE", "REF", "ALT"):
-            a, b = value(old, column), value(new, column)
+        master = event_rows[key[0]]
+        for column in ("CHROM", "START", "END", "SVTYPE", "REF", "ALT", "CHR2", "POS2"):
+            a, b = value(old, column), value(master, column)
             if a != "." and b != ".":
                 equal = chromosome(a) == chromosome(b) if column == "CHROM" else a == b
                 if not equal:
@@ -94,9 +96,11 @@ def merge_sv(ranks, evidence):
             row["RANK_GROUP"], row["SV_RANK"], row["PRIORITY_GENES"] = event_rank[key[0]]
             row["EXOMISER_HPO_STATUS"] = "NO_MATCHING_GENE"
             event = event_rows[key[0]]
-            for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS"):
-                if value(row, field) == ".":
+            for field in ("SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SVLEN", "REF", "ALT", "ACMG_CLASS", "ACMG_STATUS", "EXOMISER_HPO_QUERY_SCOPE"):
+                if field in event:
                     row[field] = value(event, field)
+        if not new:
+            row.pop("EXOMISER_HPO_SCORE", None)
         # Preserve evidence from the original annotation if the new value is
         # missing. Never replace a missing native phenotype score with another score.
         for column in ("SV_GENE_RELATIONSHIP", "OMIM_MORBID", "FILTER", "QUAL"):
@@ -149,7 +153,7 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
         large_cnv = value(row, "SVTYPE") in {"DEL", "DUP"} and size is not None and size >= min_depth_size
         pattern = value(row, "DEPTH_PATTERN")
         row["DEPTH_EVALUATION"] = ("EVALUATED" if pattern != "." else "NO_DEPTH_SUMMARY") if large_cnv else "NOT_APPLICABLE"
-        row["DEPTH_SUPPORT_CLASS"] = support_class(pattern) if large_cnv else "NOT_APPLICABLE"
+        row["DEPTH_SUPPORT_CLASS"] = support_class(pattern, value(row, "SVTYPE")) if large_cnv else "NOT_APPLICABLE"
 
         statuses = pair_status[key]
         row["SECOND_HIT_STATUS"] = ";".join(sorted(statuses)) or "."
@@ -187,6 +191,47 @@ def model_key(row):
     return (value(row, "#RANK"), value(row, "GENE_SYMBOL").upper(), value(row, "MOI"))
 
 
+def genomiser_match(sv, variant):
+    """Match only the same master ID/gene and exact or deterministically prepared allele."""
+    if sv is None:
+        return "NO_MASTER_ID_GENE_MATCH"
+    kind = variant_type(variant, "genomiser")
+    if kind == "SMALL" or value(sv, "SVTYPE") != kind:
+        return "SV_TYPE_MISMATCH"
+    if (value(sv, "CHROM") == "." or value(variant, "CONTIG") == "."
+            or chromosome(value(sv, "CHROM")) != chromosome(value(variant, "CONTIG"))
+            or value(sv, "START") == "." or value(sv, "START") != value(variant, "START")):
+        return "COORDINATE_MISMATCH"
+    if all(value(sv, f) != "." and value(sv, f) == value(variant, f)
+           for f in ("END", "REF", "ALT")):
+        return "ID_GENE_ALLELE"
+    prepared = simple_deletion_representation(value(sv,"REF"), value(sv,"ALT"),
+                                              value(sv,"START"), value(sv,"SVTYPE"))
+    if prepared:
+        ref, alt, end, length = prepared
+        # The same transformation used by the Genomiser preparation step.
+        # If master END/SVLEN disagree, keep the record separate for review.
+        if (value(sv,"END") in (".",str(end)) and value(sv,"SVLEN") in (".",str(length))
+                and value(variant,"REF").upper() == ref.upper()
+                and value(variant,"ALT") == alt and value(variant,"END") == str(end)):
+            return "ID_GENE_PREPARED_DELETION"
+    return "CHECK_SV_ID_OR_REPRESENTATION"
+
+
+def attach_genomiser_genotypes(svs, audit):
+    """Report input genotype and its provenance separately from clinical GT."""
+    by_id = {}
+    for row in audit:
+        ident = value(row, "SV_ID")
+        if ident == "." or ident in by_id:
+            raise ValueError("Invalid or duplicate SV genotype audit ID")
+        by_id[ident] = (value(row, "PROJECTED_GT"), value(row, "GT_STATUS"))
+    if set(by_id) != {value(row,"SV_ID") for row in svs}:
+        raise ValueError("Genomiser genotype audit and master results contain different SV IDs")
+    for row in svs:
+        row["GENOMISER_INPUT_GT"], row["GENOMISER_GT_STATUS"] = by_id[value(row,"SV_ID")]
+
+
 def add_genomiser(svs, variants, genes=()):
     """Only attach an SV result with matching ID, gene, coordinates and alleles.
 
@@ -204,21 +249,15 @@ def add_genomiser(svs, variants, genes=()):
         kind = variant_type(variant, "genomiser")
         key = (value(variant, "VCF_ID"), value(variant, "GENE_SYMBOL").upper())
         sv = lookup.get(key)
-        same = (sv is not None and kind != "SMALL"
-                and value(sv, "SVTYPE") == kind
-                and chromosome(value(sv, "CHROM")) == chromosome(value(variant, "CONTIG"))
-                and value(sv, "START") == value(variant, "START")
-                and value(sv, "END") == value(variant, "END")
-                and all(value(sv, field) != "." and value(sv, field) == value(variant, field)
-                        for field in ("START", "END", "REF", "ALT")))
+        match = genomiser_match(sv, variant)
         model = model_key(variant)
         fields = {}
         if "." not in model and len(models[model]) == 1:
             fields.update(model_fields(models[model][0]))
             used_models.add(model)
         fields.update(model_fields(variant))
-        if same:
-            fields["GENOMISER_MATCH"] = "ID_GENE_ALLELE"
+        if match in {"ID_GENE_ALLELE", "ID_GENE_PREPARED_DELETION"}:
+            fields["GENOMISER_MATCH"] = match
             matches[key].append(fields)
         else:
             source = "GENOMISER_SMALL" if kind == "SMALL" else "GENOMISER_UNMATCHED_SV"
@@ -232,7 +271,7 @@ def add_genomiser(svs, variants, genes=()):
                 "START": value(variant, "START"), "END": value(variant, "END"),
                 "REF": ref, "ALT": alt, "FILTER": value(variant, "FILTER"),
                 "GENOMISER_MATCH": "REPORTED_SMALL_VARIANT" if source == "GENOMISER_SMALL"
-                                   else "CHECK_SV_ID_OR_REPRESENTATION",
+                                   else match,
                 **fields,
             })
     result = []
@@ -314,6 +353,7 @@ def main():
     parser.add_argument("--min-depth-size", type=int, default=100000)
     parser.add_argument("--genomiser", required=True)
     parser.add_argument("--genes", required=True)
+    parser.add_argument("--genomiser-gt-audit", help="Genomiser single-patient genotype projection TSV")
     parser.add_argument("--size-cutoff", type=int, default=1000)
     parser.add_argument("--max-af", type=float, default=0.01)
     parser.add_argument("--inv-min-reads", type=int, default=3)
@@ -327,16 +367,27 @@ def main():
         raise ValueError("Unexpected Genomiser variant table columns")
     svs = merge_sv(read_tsv(args.rank), read_tsv(args.evidence))
     add_mt_genes(svs, args.gene_bed, args.panel)
+    from build_integrated_sv_gene_tsv import read_panel
+    panel = read_panel(args.panel)
+    for row in svs:
+        gene = row["GENE"]
+        row["PANEL_STATUS"] = ("UNRESOLVED" if gene == "." else
+                               "PANEL_GENE" if gene in panel else "NONPANEL_GENE")
     add_evidence(svs, read_tsv(args.gene_effects), read_tsv(args.depth),
                  read_tsv(args.pairs), args.min_depth_size)
     add_review_flags(svs, args.size_cutoff, args.max_af, args.inv_min_reads, args.inv_strong_reads)
+    if args.genomiser_gt_audit:
+        attach_genomiser_genotypes(svs, read_tsv(args.genomiser_gt_audit))
     rows = add_genomiser(svs, variants, read_tsv(args.genes))
     for name, path in args.source:
         add_source(rows, name, path)
     for name, path in args.vcf:
         add_vcf(rows, name, path)
     write_results(rows, args.output)
+    from collections import Counter
     print("Results:", len(rows), "rows. SV ranks and Genomiser model ranks are separate.")
+    print("Genomiser row matching:", dict(Counter(value(row,"GENOMISER_MATCH") for row in rows
+                                                   if value(row,"GENOMISER_MATCH") != ".")))
 
 
 if __name__ == "__main__":

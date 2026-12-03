@@ -5,6 +5,8 @@ rule genomiser_genome:
     input:
         small=GENOMISER_SMALL_VCF,
         sv=GENOMISER_SV_VCF,
+        sv_evidence=PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv",
+        projection=SCRIPTS + "/project_sv_genotypes.py",
         packet=rules.prepare_patient_profile.output.packet,
         analysis=config["genomiser_analysis_yaml"],
         jar=config["genomiser_cli_jar"],
@@ -16,7 +18,8 @@ rule genomiser_genome:
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",
         variants=PATH + "{sample}/genomiser/{sample}.genomiser.variants.tsv",
         html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
-        manifest=PATH + "{sample}/genomiser/{sample}.genomiser.manifest.json"
+        manifest=PATH + "{sample}/genomiser/{sample}.genomiser.manifest.json",
+        genotypes=PATH + "{sample}/genomiser/sv.genotype_projection.tsv"
     params:
         jar=config["genomiser_cli_jar"],
         data=config["genomiser_data_dir"],
@@ -37,9 +40,10 @@ rule genomiser_genome:
         """
         set -euo pipefail
         mkdir -p "$(dirname {log:q})"
-        python {input.runner:q}                 --sample {wildcards.sample:q}                 --small-vcf {input.small:q} --sv-vcf {input.sv:q}                 --phenopacket {input.packet:q} --analysis {input.analysis:q}                 --jar {input.jar:q} --data-dir {params.data:q}                 --remm {input.remm:q}                 --genome-version {params.genome_version:q}                 --phenotype-version {params.phenotype_version:q}                 --java {params.java:q} --memory-gb {params.memory}                 --outdir {params.outdir:q} > {log:q} 2>&1
+        python {input.runner:q}                 --sample {wildcards.sample:q}                 --small-vcf {input.small:q} --sv-vcf {input.sv:q} --sv-evidence {input.sv_evidence:q}                 --phenopacket {input.packet:q} --analysis {input.analysis:q}                 --jar {input.jar:q} --data-dir {params.data:q}                 --remm {input.remm:q}                 --genome-version {params.genome_version:q}                 --phenotype-version {params.phenotype_version:q}                 --java {params.java:q} --memory-gb {params.memory}                 --outdir {params.outdir:q} > {log:q} 2>&1
         test -s {output.genes:q}
         test -s {output.variants:q}
         test -s {output.html:q}
         test -s {output.manifest:q}
+        test -s {output.genotypes:q}
         """

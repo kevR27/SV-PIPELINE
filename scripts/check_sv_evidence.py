@@ -1,6 +1,6 @@
 """Check SV classification, inheritance, read support and frequency. No ranking."""
 import re
-from ranking_common import (known, mechanism_inheritance_summary, number, parse_moi,
+from sv_biology import (known, mechanism_inheritance_summary, number, parse_moi,
                             population_summary, summarize_gencc, technical_summary)
 
 CNV_CLASSES = {1: "BENIGN", 2: "LIKELY_BENIGN", 3: "VUS",
@@ -99,7 +99,12 @@ def clinical_row(row):
     flags, cautions = [], []
     kind = value(row, "SVTYPE").upper()
     is_cnv = kind in {"DEL", "DUP"}
-    classification = cnv_class(value(row, "ACMG_CNV_CLASS", "ANNOTSV_ACMG_CLASS_RAW"))
+    # Native event classification takes precedence when present. Older
+    # upstream annotations still supply audited points/criteria.
+    classification = cnv_class(row["ACMG_CLASS"] if "ACMG_CLASS" in row
+                               else value(row, "ACMG_CNV_CLASS", "ANNOTSV_ACMG_CLASS_RAW"))
+    if "ACMG_CLASS" in row and value(row,"ACMG_STATUS") == "CONFLICTING_FULL_CLASSES":
+        flags.append("CONFLICTING_ANNOTSV_EVENT_RECORDS")
     points_text = value(row, "ACMG_CNV_SCORE", "ANNOTSV_RANKING_SCORE")
     points = number(points_text)
     criteria = value(row, "ANNOTSV_RANKING_CRITERIA")
@@ -143,7 +148,10 @@ def clinical_row(row):
     ) if is_cnv else "NOT_APPLICABLE_NON_CNV"
 
     patient_score = number(row.get("HPO_QUERY_RESNIK_NORMALIZED"))
-    if value(row, "HPO_SEMANTIC_STATUS") in {"EVALUATED", "NO_REFERENCE_HPO_FOR_GENE"} and patient_score is not None:
+    if "EXOMISER_HPO_STATUS" in row:
+        hon = number(row.get("EXOMISER_HPO_SCORE")) if row["EXOMISER_HPO_STATUS"] == "EVALUATED" else None
+        hon_scope = value(row, "EXOMISER_HPO_QUERY_SCOPE", default="QUERY_PROVENANCE_UNAVAILABLE")
+    elif value(row, "HPO_SEMANTIC_STATUS") in {"EVALUATED", "NO_REFERENCE_HPO_FOR_GENE"} and patient_score is not None:
         hon, hon_scope = patient_score, "PATIENT_OBSERVED_HPO_QUERY"
     else:
         hon = number(value(row, "HON_CORE_SEMANTIC_SIMILARITY_NORMALIZED", "HON_SEMANTIC_SIMILARITY_NORMALIZED"))

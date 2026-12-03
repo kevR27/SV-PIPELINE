@@ -24,7 +24,6 @@ class PipelineParityTests(unittest.TestCase):
         shared_scripts = [
             "extract_annotsv_genes.py",
             "monarch_human_gene_phenotypes.py",
-            "rank_sv_gene_candidates.py",
             "build_integrated_sv_gene_tsv.py",
         ]
         for script in shared_scripts:
@@ -39,8 +38,7 @@ class PipelineParityTests(unittest.TestCase):
 
         srs_helpers = [
             "add_supporting_evidence.py",
-            "benchmark_candidates.py",
-            "build_diagnostic_candidates.py",
+            "benchmark_genomiser.py",
             "build_qc_summary.py",
             "combine_sv_cnv_evidence.py",
             "preflight_srs_wgs.py",
@@ -64,6 +62,8 @@ class PipelineParityTests(unittest.TestCase):
         self.assertIn('ENV_DIR + "/srs_vep.yaml"', self.srs)
 
     def test_shared_assessment_and_audit_layers_are_included(self):
+        self.assertIn("annotsv_phenotype.smk", self.lrs_post)
+        self.assertIn("annotsv_phenotype.smk", self.srs)
         for include in ["allele_assessment.smk", "annotsv_evidence_audit.smk"]:
             with self.subTest(include=include):
                 self.assertIn(include, self.lrs)

@@ -36,7 +36,21 @@ def _set_info(fields, name, value):
     return [field for field in fields if not field.startswith(name + "=")] + [f"{name}={value}"]
 
 
-def prepare_sv_vcf(source, output, audit, min_ref_length=1000, maximum_unsupported_length=1000000):
+MIN_PREPARED_REF_LENGTH = 1000
+
+def simple_deletion_representation(ref, alt, pos, svtype, min_ref_length=MIN_PREPARED_REF_LENGTH):
+    """The one deterministic allele transformation used by preparation and reconciliation."""
+    if (len(ref) >= min_ref_length and len(alt) == 1
+            and alt.upper() == ref[0].upper() and svtype in ("DEL", ".")):
+        try:
+            pos = int(pos)
+        except (ValueError, TypeError):
+            return None
+        return ref[0], "<DEL>", pos + len(ref) - 1, 1 - len(ref)
+    return None
+
+
+def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH, maximum_unsupported_length=1000000):
     source = Path(source)
     output = Path(output)
     audit = Path(audit)
@@ -95,18 +109,12 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=1000, maximum_unsupport
                 chrom, pos_str, variant_id, ref, alt = parts[:5]
                 info = _info_dict(parts[7])
                 svtype = _get_info(info, "SVTYPE")
-                is_simple_deletion = (
-                    len(ref) >= min_ref_length
-                    and len(alt) == 1
-                    and alt.upper() == ref[0].upper()
-                    and svtype in ("DEL", ".")
-                )
-                if is_simple_deletion:
+                prepared = simple_deletion_representation(ref, alt, pos_str, svtype, min_ref_length)
+                if prepared is not None:
+                    new_ref, new_alt, end, svlen = prepared
                     pos = int(pos_str)
                     old_end = _get_info(info, "END")
                     old_svlen = _get_info(info, "SVLEN")
-                    end = pos + len(ref) - 1
-                    svlen = 1 - len(ref)
                     writer.writerow({
                         "CHROM": chrom, "POS": pos, "ID": variant_id,
                         "OLD_REF_LENGTH": len(ref), "OLD_ALT_LENGTH": len(alt),
@@ -118,8 +126,8 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=1000, maximum_unsupport
                     info = _set_info(info, "SVTYPE", "DEL")
                     info = _set_info(info, "END", end)
                     info = _set_info(info, "SVLEN", svlen)
-                    parts[3] = ref[0]
-                    parts[4] = "<DEL>"
+                    parts[3] = new_ref
+                    parts[4] = new_alt
                     parts[7] = ";".join(info)
                     converted += 1
                     outfile.write("\t".join(parts) + "\n")

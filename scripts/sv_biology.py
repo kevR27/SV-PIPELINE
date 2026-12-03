@@ -1,25 +1,12 @@
-#!/usr/bin/env python3
-"""Shared ranking helpers for SV/gene prioritization.
-
-The functions in this module keep evidence axes separate:
-- phenotype relevance;
-- curated gene-disease evidence;
-- SV-gene mechanism and inheritance compatibility;
-- technical support;
-- explicit population frequency.
-
-They are research-prioritization helpers, not ACMG/AMP pathogenicity rules.
-"""
-
+"""Shared SV biology and independent evidence checks; no gene ranking."""
 from __future__ import annotations
 
-import csv
 import math
 import re
-from collections import defaultdict
-from functools import lru_cache
 
 import pandas as pd
+
+from sv_review import population_observations
 
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL", "UNKNOWN"}
@@ -42,30 +29,11 @@ CONTEXT_RELATIONSHIPS = {
     "INTERVAL_CONTEXT_ONLY",
 }
 
-GENCC_SCORES = {
-    "DEFINITIVE": 4.0,
-    "STRONG": 3.5,
-    "MODERATE": 2.5,
-    "SUPPORTIVE": 1.5,
-    "LIMITED": 0.5,
-    "ANIMAL MODEL ONLY": 0.0,
-    "DISPUTED": 0.0,
-    "REFUTED": 0.0,
-    "NO KNOWN DISEASE RELATIONSHIP": 0.0,
-}
-
 POSITIVE_GENCC = {
     "DEFINITIVE", "STRONG", "MODERATE", "SUPPORTIVE", "LIMITED",
 }
 CONTRADICTORY_GENCC = {
     "DISPUTED", "REFUTED", "NO KNOWN DISEASE RELATIONSHIP",
-}
-
-GENE_TIER_PRIORITY = {
-    "HIGH": 3,
-    "MODERATE": 2,
-    "SUPPORTING": 1,
-    "LIMITED": 0,
 }
 
 TECHNICAL_PRIORITY = {
@@ -161,113 +129,25 @@ def normalize_gencc_term(value: str) -> str | None:
     return None
 
 
-def summarize_gencc(
-    values: list[str],
-    has_omim: bool,
-    hon_semantic_normalized: float | None = None,
-) -> dict:
-    """Summarize curated evidence without letting generic disease evidence dominate.
-
-    Full disease-evidence weight is used when the gene has clear HON phenotype
-    similarity. Otherwise the evidence is retained at reduced weight because the
-    GenCC/OMIM disease may concern a phenotype unrelated to optic neuropathy.
-
-    This is currently a gene-level HON-context proxy, not disease-ID-specific
-    HPO matching, because the integrated AnnotSV/GenCC rows do not provide a
-    stable disease identifier that can always be joined to Monarch.
-    """
-    terms = set()
-    for raw in values:
-        for piece in split_values(raw) or [raw]:
-            term = normalize_gencc_term(piece)
-            if term:
-                terms.add(term)
-
-    positive = sorted(
-        (t for t in terms if t in POSITIVE_GENCC),
-        key=lambda t: GENCC_SCORES[t],
-        reverse=True,
-    )
-    contradictory = bool(terms & CONTRADICTORY_GENCC)
-    conflict = bool(positive and contradictory)
-
+def summarize_gencc(values: list[str], has_omim: bool, hon_semantic_normalized=None) -> dict:
+    """Describe reported disease associations; no phenotype weighting or score."""
+    terms = {term for raw in values for piece in (split_values(raw) or [raw])
+             if (term := normalize_gencc_term(piece))}
+    strength = ("DEFINITIVE", "STRONG", "MODERATE", "SUPPORTIVE", "LIMITED")
+    positive = [term for term in strength if term in terms]
     if positive:
-        best = positive[0]
-        raw_score = GENCC_SCORES[best]
-        source = "GenCC"
+        best, source = positive[0], "GenCC"
     elif "ANIMAL MODEL ONLY" in terms:
-        best = "ANIMAL MODEL ONLY"
-        raw_score = 0.0
-        source = "GenCC"
+        best, source = "ANIMAL MODEL ONLY", "GenCC"
     elif terms:
-        best = sorted(terms)[0]
-        raw_score = 0.0
-        source = "GenCC"
+        best, source = sorted(terms)[0], "GenCC"
     elif has_omim:
-        best = "OMIM_DISEASE_EVIDENCE"
-        raw_score = 1.0
-        source = "OMIM"
+        best, source = "OMIM_DISEASE_EVIDENCE", "OMIM"
     else:
-        best = "NO_CURATED_EVIDENCE"
-        raw_score = 0.0
-        source = "NONE"
-
-    semantic = hon_semantic_normalized if hon_semantic_normalized is not None else 0.0
-    # The normalized HON score is query/self-normalized (0-1). Full curated
-    # disease weight therefore requires at least moderate HON coverage; weaker
-    # phenotype context is retained at reduced weight rather than discarded.
-    context_factor = 1.0 if semantic >= 0.50 else 0.4
-    conflict_factor = 0.5 if conflict else 1.0
-    adjusted = raw_score * context_factor * conflict_factor
-
-    return {
-        "best": best,
-        "raw_score": raw_score,
-        "adjusted_score": adjusted,
-        "source": source,
-        "conflict": "YES" if conflict else "NO",
-        "all_terms": ";".join(sorted(terms)) if terms else ".",
-        "hon_context_factor": context_factor,
-        "conflict_factor": conflict_factor,
-        "scope": (
-            "GENE_LEVEL_HON_SEMANTIC_PROXY_NOT_DISEASE_SPECIFIC"
-            if source != "NONE"
-            else "NO_CURATED_DISEASE_EVIDENCE"
-        ),
-    }
-
-
-def gene_relevance(
-    hon_semantic_normalized: float | None,
-    disease_adjusted_score: float | None,
-) -> dict:
-    """Balanced phenotype/disease relevance used for tiering.
-
-    The continuous score is for display/tie-breaking only. Primary ordering
-    should use the discrete tier so tiny score differences cannot dominate
-    SV mechanism or technical evidence.
-    """
-    hon = min(max(hon_semantic_normalized or 0.0, 0.0), 1.0)
-    disease_signal = min(max((disease_adjusted_score or 0.0) / 4.0, 0.0), 1.0)
-
-    display_score = 5.0 * hon + 5.0 * disease_signal
-
-    if hon >= 0.75 and disease_signal >= 0.50:
-        tier = "HIGH"
-    elif hon >= 0.50 or disease_signal >= 0.50:
-        tier = "MODERATE"
-    elif hon >= 0.25 or disease_signal > 0:
-        tier = "SUPPORTING"
-    else:
-        tier = "LIMITED"
-
-    return {
-        "tier": tier,
-        "tier_rank": GENE_TIER_PRIORITY[tier],
-        "display_score": round(display_score, 3),
-        "hon_signal": round(hon, 6),
-        "disease_signal": round(disease_signal, 6),
-    }
+        best, source = "NO_CURATED_EVIDENCE", "NONE"
+    return {"best": best, "source": source,
+            "conflict": "YES" if positive and terms & CONTRADICTORY_GENCC else "NO",
+            "all_terms": ";".join(sorted(terms)) or "."}
 
 
 def parse_moi(*values) -> set[str]:
@@ -336,25 +216,6 @@ def extract_loeuf(row) -> float | None:
             if value is not None:
                 return value
     return None
-
-
-def constraint_tiebreak(row) -> float:
-    """Higher is more LoF constrained; only a modest late tie-break."""
-    loeuf = extract_loeuf(row)
-    if loeuf is None:
-        return 0.0
-    return max(0.0, min(1.0, 1.0 - loeuf))
-
-
-def relationship_priority(value: str) -> int:
-    value = str(value or "").upper()
-    if value in DIRECT_RELATIONSHIPS:
-        return 3
-    if value in PROXIMAL_RELATIONSHIPS:
-        return 2
-    if value in CONTEXT_RELATIONSHIPS:
-        return 1
-    return 0
 
 
 def inferred_effect_class(svtype: str, relationship: str) -> str:
@@ -556,14 +417,10 @@ def population_summary(
     is not mixed into this exact/provisional event AF because it can describe
     an overlapping but non-equivalent allele.
     """
-    values = []
-    for source, col in (
-        ("gnomAD-SV_exact", "GNOMAD_SV_AF"),
-        ("needLR_provisional", "NEEDLR_AF"),
-    ):
-        value = number(row.get(col))
-        if value is not None:
-            values.append((source, value))
+    observations, notes = population_observations(row)
+    source_names = {"GNOMAD_SV_AF": "gnomAD-SV_exact",
+                    "NEEDLR_AF": "needLR_provisional"}
+    values = [(source_names[column], af) for column, af in observations]
 
     if not values:
         return {
@@ -592,232 +449,8 @@ def population_summary(
         "priority": POPULATION_PRIORITY[tier],
         "max_af": maximum,
         "min_af": minimum,
-        "sources": ";".join(source for source, _ in values),
+        "sources": ";".join(sorted({source for source, _ in values})),
         "conflict": "YES" if conflict else "NO",
     }
 
 
-def recurrence_tiebreak(row) -> int:
-    """Late cautionary tie-break only; recurrence is not an exclusion rule."""
-    for col in ("COHORT_SAMPLE_COUNT", "RECURRENT_SAMPLE_COUNT", "SAMPLE_COUNT"):
-        value = number(row.get(col))
-        if value is not None:
-            # event_sort_tuple is sorted ascending. A smaller cohort count is
-            # therefore preferred only after all major evidence axes.
-            return int(value)
-    return 0
-
-
-def event_sort_tuple(row) -> tuple:
-    gene_tier = str(row.get("GENE_RELEVANCE_TIER", "LIMITED")).upper()
-    mechanism = str(row.get("INHERITANCE_MECHANISM_CLASS", "UNRESOLVED"))
-    technical = str(row.get("EVENT_TECHNICAL_TIER_V2", "REVIEW"))
-    population = str(row.get("EVENT_POPULATION_TIER_V2", "UNKNOWN"))
-
-    return (
-        -GENE_TIER_PRIORITY.get(gene_tier, 0),
-        -MECHANISM_PRIORITY.get(mechanism, 0),
-        -TECHNICAL_PRIORITY.get(technical, 0),
-        -POPULATION_PRIORITY.get(population, 1),
-        -constraint_tiebreak(row),
-        recurrence_tiebreak(row),
-        -float(number(row.get("GENE_RELEVANCE_DISPLAY_SCORE")) or 0.0),
-        str(row.get("SV_ID", row.get("ID", "."))),
-        str(row.get("GENES", row.get("GENE", "."))),
-    )
-
-
-def load_hpo_background(edges_path: str):
-    parents = defaultdict(set)
-    all_gene_terms = defaultdict(set)
-    with open(edges_path, encoding="utf-8") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        for edge in reader:
-            subject = edge.get("subject", "")
-            obj = edge.get("object", "")
-            predicate = edge.get("predicate", "")
-            category = edge.get("category", "")
-            if (
-                subject.startswith("HP:")
-                and obj.startswith("HP:")
-                and "subclass" in predicate.lower()
-            ):
-                parents[subject].add(obj)
-            if (
-                subject.startswith("HGNC:")
-                and obj.startswith("HP:")
-                and "GeneToPhenotypicFeatureAssociation" in category
-            ):
-                all_gene_terms[subject].add(obj)
-    return parents, all_gene_terms
-
-
-def load_hpo_seed_terms(path: str, allow_empty: bool = False) -> set[str]:
-    """Load the shared ocular HON query; ignore retired context rows."""
-    terms = set()
-    with open(path, encoding="utf-8") as handle:
-        for row in csv.DictReader(handle, delimiter="\t"):
-            value = str(row.get("hpo_id") or row.get("HPO_ID") or row.get("term") or "").strip()
-            role = str(row.get("hon_seed_role") or "").strip().upper()
-            if value.startswith("HP:") and role in {"", "CORE_OCULAR_HON"}:
-                terms.add(value)
-    if not terms and not allow_empty:
-        raise ValueError(f"No core HON HPO terms in {path}")
-    return terms
-
-
-# Compatibility helpers for older consumers; context no longer affects ranking.
-def load_hpo_seed_groups(path: str) -> dict[str, set[str]]:
-    return {"core": load_hpo_seed_terms(path), "context": set()}
-
-
-def combine_hon_semantic(core_score: float, context_score: float) -> float:
-    return min(max(core_score or 0.0, 0.0), 1.0)
-
-
-def load_gene_hpo_terms(path: str) -> dict[str, set[str]]:
-    terms = defaultdict(set)
-    with open(path, encoding="utf-8") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        for row in reader:
-            gene = str(
-                row.get("gene_symbol")
-                or row.get("GENE")
-                or row.get("gene")
-                or ""
-            ).strip().upper()
-            value = str(
-                row.get("hpo_id")
-                or row.get("HPO_ID")
-                or ""
-            ).strip()
-            if gene and value.startswith("HP:"):
-                terms[gene].add(value)
-    return terms
-
-
-def generic_hon_semantic_map(
-    phenotype_path: str,
-    seed_path: str,
-    edges_path: str,
-) -> dict[str, float]:
-    engine = semantic_engine(edges_path)
-    query = load_hpo_seed_terms(seed_path)
-    return {
-        gene: engine["normalized_query_coverage"](query, terms)
-        for gene, terms in load_gene_hpo_terms(phenotype_path).items()
-    }
-
-
-def generic_hon_semantic_components(
-    phenotype_path: str,
-    seed_path: str,
-    edges_path: str,
-) -> dict[str, dict[str, float]]:
-    """Compatibility view of the core-only result."""
-    return {
-        gene: {"core": score, "context": 0.0, "combined": score}
-        for gene, score in generic_hon_semantic_map(
-            phenotype_path, seed_path, edges_path
-        ).items()
-    }
-
-
-def semantic_engine(edges_path: str):
-    parents, all_gene_terms = load_hpo_background(edges_path)
-
-    @lru_cache(maxsize=None)
-    def ancestors(term):
-        result = {term}
-        stack = list(parents.get(term, ()))
-        while stack:
-            current = stack.pop()
-            if current in result:
-                continue
-            result.add(current)
-            stack.extend(parents.get(current, ()))
-        return frozenset(result)
-
-    propagated_count = defaultdict(int)
-    for terms in all_gene_terms.values():
-        propagated = set()
-        for term in terms:
-            propagated.update(ancestors(term))
-        for term in propagated:
-            propagated_count[term] += 1
-
-    n_genes = max(len(all_gene_terms), 1)
-    max_ic = -math.log(1 / (n_genes + 1)) if n_genes > 0 else 1.0
-
-    def ic(term):
-        return -math.log((propagated_count.get(term, 0) + 1) / (n_genes + 1))
-
-    @lru_cache(maxsize=None)
-    def pair_similarity(a, b):
-        common = ancestors(a) & ancestors(b)
-        if not common:
-            return 0.0
-        return max(ic(term) for term in common)
-
-    def directional_best_match(query, target):
-        """Average best Resnik match from each query term to the target set."""
-        query = tuple(sorted(set(query)))
-        target = tuple(sorted(set(target)))
-        if not query or not target:
-            return 0.0
-        return sum(
-            max(pair_similarity(q, t) for t in target)
-            for q in query
-        ) / len(query)
-
-    def bma(left, right):
-        """Symmetric best-match average retained for legacy/diagnostic use."""
-        left = tuple(sorted(set(left)))
-        right = tuple(sorted(set(right)))
-        if not left or not right:
-            return 0.0
-        left_best = [max(pair_similarity(a, b) for b in right) for a in left]
-        right_best = [max(pair_similarity(b, a) for a in left) for b in right]
-        return (
-            sum(left_best) / len(left_best)
-            + sum(right_best) / len(right_best)
-        ) / 2.0
-
-    def normalized_bma(left, right):
-        """Legacy symmetric normalization against theoretical maximum IC."""
-        if not left or not right or max_ic <= 0:
-            return 0.0
-        return min(1.0, bma(left, right) / max_ic)
-
-    def normalized_query_coverage(query, target):
-        """Directional phenotype-query coverage normalized to query self-match.
-
-        Each query HPO term contributes its best Resnik match in the candidate
-        target set. The numerator is normalized by the same query terms matched
-        to themselves, so a perfect explanation scores 1.0. Extra unrelated
-        target annotations do not penalize a pleiotropic gene.
-        """
-        query = tuple(sorted(set(query)))
-        target = tuple(sorted(set(target)))
-        if not query or not target:
-            return 0.0
-
-        numerator = sum(
-            max(pair_similarity(q, t) for t in target)
-            for q in query
-        )
-        denominator = sum(pair_similarity(q, q) for q in query)
-        if denominator <= 0:
-            return 0.0
-        return min(1.0, max(0.0, numerator / denominator))
-
-    return {
-        "parents": parents,
-        "all_gene_terms": all_gene_terms,
-        "max_ic": max_ic,
-        "pair_similarity": pair_similarity,
-        "directional_best_match": directional_best_match,
-        "bma": bma,
-        "normalized_bma": normalized_bma,
-        "normalized_query_coverage": normalized_query_coverage,
-    }

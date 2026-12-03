@@ -10,7 +10,7 @@ from sv_gene_relationship import (
     normalize_chrom, annotsv_gene_record, first_record_value,
     classify_gene_relationship,
 )
-from ranking_common import (
+from sv_biology import (
     DIRECT_RELATIONSHIPS, MISSING, PROXIMAL_RELATIONSHIPS,
     first_existing, known, mechanism_inheritance_summary, number,
     population_summary, summarize_gencc, technical_summary,

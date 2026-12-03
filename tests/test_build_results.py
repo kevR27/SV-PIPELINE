@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_results import merge_sv, add_genomiser, add_evidence, value
+from build_results import merge_sv, add_genomiser, add_evidence, value, genomiser_match
 
 
 class ResultsTests(unittest.TestCase):
@@ -64,6 +64,44 @@ class ResultsTests(unittest.TestCase):
         self.assertEqual(rows[0]["SECOND_HIT_STATUS"], "AR_TRANS_SNV_SV_CANDIDATE")
         self.assertNotIn("CLINICAL_REVIEW_RANK", rows[0])
         self.assertNotIn("CLINICAL_REVIEW_GROUP", rows[0])
+
+    def test_prepared_large_deletion_reconciliation_is_exact(self):
+        sv = dict(SV_ID="del", GENE="A", SVTYPE="DEL", CHROM="chr1",
+                  START="100", END="1099", SVLEN="-999", REF="A"*1000, ALT="A")
+        report = dict(VCF_ID="del", GENE_SYMBOL="A", CONTIG="1",
+                      START="100", END="1099", REF="A", ALT="<DEL>", MOI="AD")
+        result = add_genomiser([sv],[report])
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["GENOMISER_MATCH"],"ID_GENE_PREPARED_DELETION")
+        self.assertEqual(result[0]["REF"], sv["REF"])
+        self.assertEqual(genomiser_match(dict(sv, END="1100"),report),"CHECK_SV_ID_OR_REPRESENTATION")
+        self.assertEqual(genomiser_match(sv,dict(report, REF="C")),"CHECK_SV_ID_OR_REPRESENTATION")
+        self.assertEqual(add_genomiser([sv],[dict(report,VCF_ID="other")])[1]["SOURCE"],"GENOMISER_UNMATCHED_SV")
+
+    def test_evidence_only_gene_uses_native_event_class_and_geometry(self):
+        rank = dict(SV_ID="v",GENE="A",RANK_GROUP="UNCLASSIFIED_OR_NON_CNV",
+                    SV_RANK="1",SVTYPE="DEL",CHROM="chr1",START="100",END="200",
+                    ACMG_CLASS=".", ACMG_STATUS="CONFLICTING_FULL_CLASSES")
+        old = dict(SV_ID="v",GENE="B",ACMG_CLASS="PATHOGENIC",CHROM="1",START="100",END="200")
+        rows = merge_sv([rank],[old])
+        self.assertEqual(rows[1]["ACMG_CLASS"], ".")
+        self.assertEqual(rows[1]["CHROM"], "chr1")
+        with self.assertRaisesRegex(ValueError,"Different variant"):
+            merge_sv([rank],[dict(old, END="300")])
+
+    def test_depth_conflict_is_not_support(self):
+        from sv_review import support_class
+        self.assertEqual(support_class("CONSISTENT_WITH_GAIN", "DEL"),
+                         "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE")
+
+    def test_genomiser_input_gt_is_not_a_clinical_genotype(self):
+        from build_results import attach_genomiser_genotypes
+        rows=[{"SV_ID":"a","GENE":"A"},{"SV_ID":"a","GENE":"B"},{"SV_ID":"b","GENE":"."}]
+        attach_genomiser_genotypes(rows,[{"SV_ID":"a","PROJECTED_GT":"0/1","GT_STATUS":"PROVISIONAL_CALLER_GT"},
+                                        {"SV_ID":"b","PROJECTED_GT":"./.","GT_STATUS":"CONFLICTING_CALLER_GT"}])
+        self.assertEqual(rows[1]["GENOMISER_INPUT_GT"],"0/1")
+        self.assertEqual(rows[2]["GENOMISER_INPUT_GT"],"./.")
+        self.assertNotIn("ALLELE_GENOTYPE",rows[0])
 
     def test_unknown_sv_id_fails(self):
         with self.assertRaises(ValueError):

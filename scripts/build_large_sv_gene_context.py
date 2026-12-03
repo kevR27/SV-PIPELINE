@@ -32,7 +32,7 @@ def main():
     columns = [
         "SV_ID", "CHROM", "SV_START", "SV_END", "SVTYPE", "GENE",
         "GENE_START", "GENE_END", "GENE_MID", "GENE_RELATIONSHIP_TO_EVENT",
-        "GENE_RELEVANCE_SCORE", "PANEL_STATUS", "MITOCARTA",
+        "PANEL_STATUS", "MITOCARTA",
         "SV_GENE_EFFECT", "DEPTH_PATTERN",
     ]
 
@@ -69,7 +69,7 @@ def main():
     )
 
     candidate_cols = [
-        "SV_ID", "GENE", "GENE_RELEVANCE_SCORE", "PANEL_STATUS",
+        "SV_ID", "GENE", "PANEL_STATUS",
         "MITOCARTA", "SV_GENE_EFFECT",
     ]
     candidate_cols = [col for col in candidate_cols if col in cand.columns]
@@ -117,7 +117,6 @@ def main():
         )
 
         for col in [
-            "GENE_RELEVANCE_SCORE",
             "PANEL_STATUS",
             "MITOCARTA",
             "SV_GENE_EFFECT",

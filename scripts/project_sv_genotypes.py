@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Make a single-patient Genomiser VCF from a merged multi-caller SV callset.
+
+The original VCF and caller genotypes are unchanged. Only complete, exact
+caller-ID links can supply a provisional GT; never infer a heterozygote from
+call presence, caller count or depth. Phase is not transferred. Missing and
+conflicting genotypes stay missing and are reported for every master event.
+"""
+import csv
+import gzip
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+MISSING = {"", ".", "NA", "N/A", "NONE", "NULL", "NAN"}
+EXACT_LINKS = {"IDLIST", "SURVIVOR_FORMAT_ID"}
+
+
+def open_text(path):
+    return gzip.open(path, "rt", encoding="utf-8") if str(path).endswith(".gz") else open(path, encoding="utf-8")
+
+
+def consensus(row):
+    if row.get("CALLER_EVIDENCE_MATCH") not in EXACT_LINKS:
+        return "./.", "NO_COMPLETE_CALLER_ID_LINK"
+    if row.get("CALLER_COUNT") in {"0", 0}:
+        return "./.", "NO_CALLER_GENOTYPE"
+    try:
+        records = json.loads(row.get("CALLER_EVIDENCE_JSON", "[]"))
+    except (ValueError, TypeError):
+        return "./.", "CALLER_EVIDENCE_UNAVAILABLE"
+    if not isinstance(records, list):
+        return "./.", "CALLER_EVIDENCE_UNAVAILABLE"
+    genotypes = set()
+    for record in records:
+        if not isinstance(record, dict) or record.get("EVIDENCE_STATUS") != "PASS":
+            continue
+        flags = {x.strip().upper() for x in re.split(r"[;,|]", str(record.get("EVIDENCE_FLAGS", ".")))} - MISSING - {"PASS"}
+        if row.get("SVTYPE") in {"BND", "TRA"}:
+            flags.discard("NO_SVLEN")
+        # A reported GT is provisional, not validated clinical zygosity.
+        if flags:
+            continue
+        gt = str(record.get("CALLER_GT", "."))
+        if re.fullmatch(r"[01](?:[/|][01])?", gt):
+            genotypes.add("/".join(sorted(re.split(r"[/|]", gt))))
+    if len(genotypes) > 1:
+        return "./.", "CONFLICTING_CALLER_GT"
+    if not genotypes:
+        return "./.", "NO_USABLE_CALLER_GT"
+    gt = next(iter(genotypes))
+    if "1" not in gt:
+        return "./.", "REFERENCE_ONLY_CONFLICT"
+    return gt, "PROVISIONAL_CALLER_GT"
+
+
+def load_genotypes(path):
+    # Literal SV alleles and annotation JSON can exceed csv's default limit.
+    csv.field_size_limit(sys.maxsize)
+    by_id = {}
+    with open_text(path) as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        required = {"SV_ID", "CALLER_EVIDENCE_MATCH", "CALLER_EVIDENCE_JSON"}
+        if not required.issubset(reader.fieldnames or []):
+            raise ValueError("Integrated evidence lacks original caller ID/genotype evidence; rebuild the upstream evidence table")
+        for row in reader:
+            ident = row["SV_ID"]
+            if ident in MISSING:
+                raise ValueError("Integrated evidence has a missing master SV ID")
+            result = consensus(row)
+            if ident in by_id and by_id[ident] != result:
+                by_id[ident] = ("./.", "CONFLICTING_EVENT_EVIDENCE")
+            else:
+                by_id.setdefault(ident, result)
+    return by_id
+
+
+def project(source, evidence, output, audit, sample):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", sample):
+        raise ValueError("Invalid patient sample identifier")
+    if Path(source).resolve() == Path(output).resolve():
+        raise ValueError("Cannot overwrite the master VCF")
+    by_id = load_genotypes(evidence)
+    seen, counts, header = set(), Counter(), False
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    Path(audit).parent.mkdir(parents=True, exist_ok=True)
+    with open_text(source) as infile, open(output, "w", encoding="utf-8") as out, open(audit, "w", encoding="utf-8", newline="") as log:
+        writer = csv.writer(log, delimiter="\t", lineterminator="\n")
+        writer.writerow(["SV_ID", "PROJECTED_GT", "GT_STATUS"])
+        for line in infile:
+            if line.startswith("##FORMAT="):
+                continue  # all caller-specific FORMAT definitions remain in the master
+            if line.startswith("##"):
+                out.write(line)
+                continue
+            if line.startswith("#CHROM"):
+                if header:
+                    raise ValueError("Duplicate #CHROM header")
+                out.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Provisional genotype from linked original caller records">\n')
+                out.write("\t".join(line.rstrip("\n").split("\t")[:8] + ["FORMAT", sample]) + "\n")
+                header = True
+                continue
+            if line.startswith("#"):
+                continue
+            fields = line.rstrip("\n").split("\t")
+            if not header or len(fields) < 8:
+                raise ValueError("Malformed master VCF")
+            ident = fields[2]
+            if ident in MISSING or ident in seen:
+                raise ValueError("Master VCF requires unique nonmissing IDs")
+            seen.add(ident)
+            gt, status = by_id.get(ident, ("./.", "NO_INTEGRATED_EVIDENCE"))
+            if "," in fields[4]:
+                gt, status = "./.", "MULTIALLELIC_GT_UNRESOLVED"
+            out.write("\t".join(fields[:8] + ["GT", gt]) + "\n")
+            writer.writerow([ident, gt, status])
+            counts[status] += 1
+    if not header or seen != set(by_id):
+        raise ValueError("Master VCF and integrated evidence have different SV ID universes")
+    return dict(counts)

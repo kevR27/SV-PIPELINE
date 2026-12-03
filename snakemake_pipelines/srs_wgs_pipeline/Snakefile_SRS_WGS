@@ -160,9 +160,7 @@ MITOCARTA_FILE = config.get("mitocarta_file")
 MITOCARTA_PATHWAYS = config.get("mitocarta_pathways_gmx")
 
 SUPPORTING_BP_TOLERANCE = int(config.get("supporting_evidence_breakpoint_tolerance", 500))
-DIAGNOSTIC_TOP_N = int(config.get("diagnostic_candidate_top_n", 0))
 # Optional control results and population frequency (sections 3 and 10)
-CANDIDATE_TRUTH = config.get("candidate_truth_tsv")
 SV_TRUTH_VCFS = config.get("sv_truth_vcfs", {})
 SV_TRUTH_BEDS = config.get("sv_truth_beds", {})
 GNOMAD_SV_VCF = config.get("gnomad_sv_vcf")
@@ -252,12 +250,6 @@ if MITOCARTA_ENABLED:
         + expand(PATH + "{sample}/gene_discovery/{sample}_mitocarta_summary.tsv", sample=SAMPLES)
     )
 
-CANDIDATE_BENCHMARK_TARGETS = []
-if CANDIDATE_TRUTH:
-    CANDIDATE_BENCHMARK_TARGETS = (
-        expand(PATH + "{sample}/benchmark/{sample}.candidate_benchmark.tsv", sample=SAMPLES)
-        + expand(PATH + "{sample}/benchmark/{sample}.candidate_benchmark.json", sample=SAMPLES)
-    )
 SV_BENCHMARK_SAMPLES = sorted(set(SAMPLES) & set(SV_TRUTH_VCFS))
 if any(not SV_TRUTH_BEDS.get(sample) for sample in SV_BENCHMARK_SAMPLES):
     raise ValueError("Set sv_truth_beds for every benchmark sample; absence from a truth VCF alone is not a reliable negative")
@@ -286,11 +278,11 @@ GENOMISER_TARGETS = expand(
 
 MASTER_REVIEW_SAMPLES = SAMPLES
 MASTER_REVIEW_PLATFORM = "srs"
-include: "../common/master_interpretation.smk"
 
 rule all:
+    default_target: True
     input:
-        master_interpretation=MASTER_INTERPRETATION_TARGETS,
+        results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
         preflight=[
             PATH + "reference_checks/srs_preflight.tsv",
             PATH + "reference_checks/srs_preflight.json",
@@ -338,15 +330,11 @@ rule all:
             expand(PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.txt", sample=SAMPLES),
             expand(PATH + "{sample}/sv/vep/{sample}_SV_VEP.summary.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_allele_assessment.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_with_supporting_evidence.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/diagnostic_review/{sample}.diagnostic_candidates.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/diagnostic_review/{sample}.clinical_candidates.tsv", sample=SAMPLES),
             GENOMISER_TARGETS,
             GENOMISER_BENCHMARK_TARGETS,
-            CANDIDATE_BENCHMARK_TARGETS,
             SV_BENCHMARK_TARGETS,
         ],
         other_variant_classes=[
@@ -357,13 +345,9 @@ rule all:
         ],
         # Further interpretation retains the discovery VCF and existing tables.
         downstream_interpretation=[
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_events.tsv.gz", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv", sample=SAMPLES),
             expand(PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/gene_discovery/final/{sample}_clinical_candidates.ranked.tsv", sample=SAMPLES),
         ],
 
 # ============================================================
@@ -675,6 +659,7 @@ rule survivor_merge:
     input:
         manta=rules.filter_manta_sv.output.vcf,
         delly=rules.filter_delly_sv.output.vcf,
+        sanitizer=SCRIPTS + "/sanitize_jasmine_vcf.py",
         fai=REF + ".fai"
     output:
         list_file=PATH + "{sample}/sv/merged/{sample}_vcf_list.txt",
@@ -695,7 +680,7 @@ rule survivor_merge:
         SURVIVOR merge {output.list_file:q} {SURVIVOR_MAX_DISTANCE} {SURVIVOR_MIN_SUPPORT} \
             {SURVIVOR_REQUIRE_SAME_TYPE} {SURVIVOR_REQUIRE_SAME_STRAND} \
             {SURVIVOR_USE_SIZE_RATIO} {SURVIVOR_MIN_SIZE} {output.raw:q}
-        python {SCRIPTS:q}/sanitize_jasmine_vcf.py --input {output.raw:q} --output {params.sanitized:q} --reference-fai {input.fai:q}
+        python {input.sanitizer:q} --input {output.raw:q} --output {params.sanitized:q} --reference-fai {input.fai:q}
         rm -rf {params.tmp:q}; mkdir -p {params.tmp:q}
         bcftools sort -T {params.tmp:q} -Oz -o {output.vcf:q} {params.sanitized:q}
         tabix -f -p vcf {output.vcf:q}
@@ -1009,31 +994,6 @@ rule human_gene_phenotypes:
         """
 
 
-rule rank_genomewide_candidates:
-    input:
-        annotsv=rules.annotsv_annotation.output.tsv,
-        genes=rules.extract_sv_genes.output.genes,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
-        panel=GENE_LIST,
-        hpo=DISCOVERY_HPO_FILE,
-        edges=MONARCH_EDGES
-    output:
-        tsv=PATH + "{sample}/gene_discovery/{sample}_ranked_candidates.tsv"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/rank_sv_gene_candidates.py --annotsv {input.annotsv:q} --genes {input.genes:q} \
-            --phenotypes {input.phenotypes:q} --panel {input.panel:q} --hpo-seeds {input.hpo:q} \
-            --edges {input.edges:q} --output {output.tsv:q}
-        """
-
-
-# ============================================================
-# 5B. ADD VEP TRANSCRIPT CONSEQUENCES
-# Keep all transcript consequences and make a readable per-SV/per-gene summary.
-# ============================================================
-
 rule vep_sv_annotation:
     input:
         vcf=rules.combine_sv_and_cnv_calls.output.vcf
@@ -1080,7 +1040,6 @@ rule integrated_sv_gene_table:
         vcf=rules.combine_sv_and_cnv_calls.output.vcf,
         annotsv=rules.annotsv_annotation.output.tsv,
         vep_summary=rules.summarize_vep_transcripts.output.tsv,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
         panel=GENE_LIST,
         caller_summary=rules.summarize_caller_support.output.summary,
         manta=rules.filter_manta_sv.output.tsv,
@@ -1099,7 +1058,7 @@ rule integrated_sv_gene_table:
         python {input.script:q} --sequencing-type SRS \
             --annotsv-unannotated {input.unannotated:q} --vcf {input.vcf:q} --annotsv {input.annotsv:q} \
             --vep-summary {input.vep_summary:q} --annotsv-audit {input.audit:q} \
-            --ranking {input.ranking:q} --panel {input.panel:q} \
+            --panel {input.panel:q} \
             --caller-summary {input.caller_summary:q} --caller-tsv {input.manta:q} --caller-tsv {input.delly:q} \
             --output {output.tsv:q}
         """
@@ -1351,29 +1310,6 @@ rule mitocarta_context_srs:
 # Keep all candidate rows by default. Figure selection is independent of ranking.
 # ============================================================
 
-rule build_diagnostic_candidates:
-    input:
-        table=diagnostic_source,
-        script=SCRIPTS + "/build_diagnostic_candidates.py",
-        common=SCRIPTS + "/ranking_common.py"
-    output:
-        tsv=PATH + "{sample}/diagnostic_review/{sample}.diagnostic_candidates.tsv",
-        clinical=PATH + "{sample}/diagnostic_review/{sample}.clinical_candidates.tsv"
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        python {input.script:q} --input {input.table:q} --top-n {DIAGNOSTIC_TOP_N} \
-            --output {output.tsv:q} --clinical-output {output.clinical:q}
-        """
-
-
-# ============================================================
-# 8. FIGURES AND SEPARATE DOWNSTREAM FILTERING VIEWS
-# Run all_thesis_plots to create these figures, as in the LRS workflow.
-# The original candidate tables remain the complete analysis results.
-# ============================================================
-
 rule quality_control:
     input:
         expand(PATH + "{sample}/qc/{sample}.wgs_qc_summary.tsv", sample=SAMPLES)
@@ -1386,25 +1322,25 @@ rule all_thesis_plots:
 
 
 # Overview figures use the complete candidate table, not the filtered subset.
+from results_plot_dependencies import results_plot_scripts
+
 rule thesis_plots_sample:
     input:
-        final_genes=PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv",
+        results=PATH + "{sample}/{sample}_results.tsv.gz",
+        results_reader=SCRIPTS + "/results_views.py",
         depth_summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
         depth_bins_final=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth_bins.tsv",
-        candidates=PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv",
-        evidence=diagnostic_source,
         coverage=rules.mosdepth_coverage.output.summary,
         coverage_dist=rules.mosdepth_coverage.output.global_dist,
         depth_bins=rules.mosdepth_coverage.output.regions,
         qc=rules.summarize_wgs_qc.output.tsv,
         callers=rules.summarize_caller_support.output.summary,
         genes=GENE_BED,
-        ranking=rules.rank_genomewide_candidates.output.tsv,
-        phenotypes=rules.human_gene_phenotypes.output.tsv,
         phased=rules.whatshap_phasing.output.phased,
         gtf=lambda wc: [PLOT_GENE_GTF] if PLOT_GENE_GTF else [],
         genome_context=PLOT_CONTEXT_INPUTS,
-        scripts=sorted(str(p) for p in Path(PLOTS).glob("*.py"))
+        scripts=results_plot_scripts(PLOTS),
+        plot_dependencies=SCRIPTS + "/results_plot_dependencies.py"
     output:
         marker=touch(PATH + "{sample}/plots/.thesis_plots.done"),
         manifest=PATH + "{sample}/plots/plot_run_manifest.tsv"
@@ -1422,7 +1358,7 @@ rule thesis_plots_sample:
         """
         mkdir -p "$(dirname {log:q})"
         python {PLOTS:q}/run_thesis_plots.py --root {PATH:q} --sample {wildcards.sample:q} \
-            --platform srs  --candidate-table {input.candidates:q} --evidence-table {input.evidence:q} --gene-bed {input.genes:q} \
+            --platform srs  --results {input.results:q} --gene-bed {input.genes:q} \
             --top-genes {params.top_genes} --review-top-n {params.review_top_n} --locus-top-n {params.locus_top_n} \
             {params.genome_context_args} \
             {params.gene_gtf_arg} > {log:q} 2>&1
@@ -1434,23 +1370,6 @@ rule thesis_plots_sample:
 # 9. OPTIONAL CHECKS AGAINST KNOWN POSITIVE CONTROLS
 # Require configured truth files; SV comparisons also require confident regions.
 # ============================================================
-
-rule benchmark_diagnostic_candidates:
-    input:
-        candidates=rules.build_diagnostic_candidates.output.tsv,
-        truth=lambda wc: CANDIDATE_TRUTH,
-        script=SCRIPTS + "/benchmark_candidates.py"
-    output:
-        tsv=PATH + "{sample}/benchmark/{sample}.candidate_benchmark.tsv",
-        json=PATH + "{sample}/benchmark/{sample}.candidate_benchmark.json"
-    conda:
-        ENV_DIR + "/benchmark.yaml"
-    shell:
-        """
-        python {input.script:q} --candidates {input.candidates:q} --truth {input.truth:q} \
-          --output-tsv {output.tsv:q} --output-json {output.json:q}
-        """
-
 
 rule benchmark_sv_callset:
     input:
@@ -1477,7 +1396,5 @@ include: "../common/patient_profiles.smk"
 include: "../common/annotsv_phenotype.smk"
 include: "../common/genomiser.smk"
 include: "srs_interpretation.smk"
-GENOMISER_CUSTOM_GENE = PATH + "{sample}/gene_discovery/final/{sample}_gene_candidates.ranked.tsv"
-GENOMISER_CUSTOM_SV = PATH + "{sample}/gene_discovery/final/{sample}_sv_gene_candidates.ranked.tsv"
 include: "../common/benchmark_genomiser.smk"
 

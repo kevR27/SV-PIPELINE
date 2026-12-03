@@ -102,6 +102,12 @@ def normalise_events(df):
         "PANEL_GENE": "PANEL_GENE", "YES": "PANEL_GENE", "TRUE": "PANEL_GENE", "1": "PANEL_GENE",
         "NONPANEL_GENE": "NONPANEL_GENE", "NON_PANEL": "NONPANEL_GENE", "NO": "NONPANEL_GENE", "FALSE": "NONPANEL_GENE", "0": "NONPANEL_GENE",
     }).fillna("UNRESOLVED_PANEL")
+    if {"RANK_GROUP", "SV_RANK"}.issubset(work.columns):
+        work["_rank"] = numeric(work["SV_RANK"])
+        work["PLOT_ORDER_SCORE"] = float("nan")
+        work["PLOT_ORDER_BASIS"] = "SV_RANK_WITHIN_GROUP"
+        work["_source_order"] = range(len(work))
+        return work.drop_duplicates(["SV_ID", "GENE"]).reset_index(drop=True)
     rank_col = first_existing(work, ["DIAGNOSTIC_REVIEW_RANK", "FINAL_EVENT_RANK_WITHIN_PANEL_STATUS", "EVENT_RANK_WITHIN_PANEL_STATUS", "FINAL_EVENT_RANK_GLOBAL", "EVENT_RANK_GLOBAL", "RANK_WITHIN_PANEL_STATUS"])
     score_col = first_existing(work, ["FINAL_GENE_RELEVANCE_DISPLAY_SCORE", "GENE_RELEVANCE_DISPLAY_SCORE", "GENE_RELEVANCE_SCORE", "EVENT_GENE_RELEVANCE_SCORE", "INTEGRATED_DISCOVERY_SCORE", "PHENOTYPE_SCORE"])
     work["_rank"] = numeric(work[rank_col]) if rank_col else float("nan")
@@ -117,6 +123,8 @@ def select_events(df, top_n):
     if top_n < 1:
         raise ValueError("top-n must be at least 1")
     work = normalise_events(df)
+    if {"RANK_GROUP", "SV_RANK"}.issubset(work.columns):
+        return work.groupby(["RANK_GROUP", "_panel_group"], sort=False, group_keys=False).head(top_n).reset_index(drop=True)
     selected = [work[work["_panel_group"].eq(group)].head(top_n) for group in PANEL_GROUPS]
     result = pd.concat(selected, ignore_index=True)
     if result["PLOT_ORDER_BASIS"].eq("SOURCE_ORDER_UNRANKED").all():
@@ -252,6 +260,10 @@ def event_evidence(row, rare_af=0.01, platform="lrs"):
     result = {}
     tier = text(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])
     result["Gene relevance"] = ("UNAVAILABLE", "Unknown") if tier == "." else ("REPORTED", tier.title())
+    if "EXOMISER_HPO_SCORE" in row:
+        score = number(row, ["EXOMISER_HPO_SCORE"])
+        result["Gene relevance"] = (("REPORTED", f"Native HPO {score:.2g}") if score is not None
+                                    else ("UNAVAILABLE", "Native HPO unavailable"))
     effect = text(row, ["SV_GENE_EFFECT", "SV_GENE_RELATIONSHIP"])
     result["Gene effect"] = ("UNRESOLVED", "Unresolved") if effect == "." or "UNRESOLVED" in effect else ("REPORTED", effect.replace("_", " ").lower())
     mechanism = text(row, ["FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS"])

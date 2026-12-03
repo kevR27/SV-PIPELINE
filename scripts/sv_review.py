@@ -122,8 +122,9 @@ def functional_context(row):
 
 
 # 4. Use population AF, never sample allele balance. Unknown AF is not zero.
-def population_af(row, cutoff):
-    observed, sources, notes = [], [], []
+def population_observations(row):
+    """Return usable source-specific AF values and audit notes; never use region AFmax."""
+    observed, notes = [], []
     for column in ["NEEDLR_AF", "GNOMAD_SV_AF"]:
         raw = value(row, [column])
         if raw == ".":
@@ -145,8 +146,14 @@ def population_af(row, cutoff):
             if af is None or not 0 <= af <= 1:
                 notes.append(column + "_INVALID_AF")
             else:
-                observed.append(af)
-                sources.append(column)
+                observed.append((column, af))
+    return observed, notes
+
+
+def population_af(row, cutoff):
+    observations, notes = population_observations(row)
+    observed = [af for _, af in observations]
+    sources = [source for source, _ in observations]
     maximum = max(observed) if observed else None
     if maximum is not None and maximum > cutoff:
         status = "MEASURED_ABOVE_CUTOFF"
@@ -298,10 +305,12 @@ def annotate_row(row, sample, source_row, cutoff, af_cutoff, inv_min, inv_strong
 
 
 
-def support_class(pattern):
+def support_class(pattern, svtype=None):
     """Describe depth support without assigning any score."""
     value = str(pattern or "").strip().upper()
     if value in {"CONSISTENT_WITH_LOSS", "CONSISTENT_WITH_GAIN"}:
+        if (svtype == "DEL" and value == "CONSISTENT_WITH_GAIN") or (svtype == "DUP" and value == "CONSISTENT_WITH_LOSS"):
+            return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"
         return "SUPPORTS_CALLED_COPY_CHANGE"
     if value == "NOT_CLEAR":
         return "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE"

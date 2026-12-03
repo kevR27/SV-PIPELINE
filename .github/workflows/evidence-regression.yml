@@ -16,9 +16,14 @@ jobs:
       - run: pip install numpy pandas scipy matplotlib pillow pyyaml pysam openpyxl snakemake==8.30.0
       - run: python -m unittest discover -s tests -v
       - uses: r-lib/actions/setup-r@v2
+        if: always()
       - name: Parse R plotting scripts
+        if: always()
         run: |
           Rscript -e 'files <- c(list.files("r_plots", pattern="\\.R$", full.names=TRUE), "scripts/xci_cluster_methylation.R"); for (f in files) { cat("Parsing", f, "\\n"); parse(file=f) }'
+      - name: Render migrated R plots on synthetic inputs
+        if: always()
+        run: Rscript tests/smoke_results_plots.R
       - run: snakemake -s Snakefile_LRS_update --list-rules
         if: always()
         working-directory: snakemake_pipelines/lrs
@@ -43,12 +48,12 @@ jobs:
         working-directory: snakemake_pipelines/lrs_downstream_reanalysis
         run: |
           snakemake -s Snakefile --list-rules --config input_root=/tmp sample_ids=11446 > /tmp/saved_lrs_rules.txt
-          grep -qx 'finalize_candidate_ranking' /tmp/saved_lrs_rules.txt
+          grep -qx 'build_results' /tmp/saved_lrs_rules.txt
           grep -qx 'genomiser_genome' /tmp/saved_lrs_rules.txt
           grep -qx 'annotsv_phenotype_validation' /tmp/saved_lrs_rules.txt
-          grep -qx 'sv_review_validation' /tmp/saved_lrs_rules.txt
+          grep -qx 'rank_sv_events' /tmp/saved_lrs_rules.txt
           grep -qx 'all_saved_thesis_plots' /tmp/saved_lrs_rules.txt
-          if grep -Eq '^(binned_read_depth|samplot_candidate_breakpoints)$' /tmp/saved_lrs_rules.txt; then
+          if grep -Eq '^(binned_read_depth|samplot_candidate_breakpoints|finalize_candidate_ranking|rank_sv_gene_events)$' /tmp/saved_lrs_rules.txt; then
             echo "Unexpected BAM-dependent rule registered"
             exit 1
           fi

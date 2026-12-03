@@ -149,33 +149,12 @@ class SavedOutputTests(unittest.TestCase):
             self.assertIn("CMPL", unresolved["ANNOTSV_INVALID_GENE_LABELS"])
             self.run_script("rebuild_sv_results.py",*args,success=False)
 
-    def test_rank_counts_master_id_once_across_breakpoint_annotations(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d=Path(tmp);(d/"genes").write_text("A\n");(d/"panel").write_text("A\n")
-            table(d/"hpo",[],["gene_symbol","hpo_id","optic_neuropathy_anchor"])
-            table(
-                d/"hon_seeds.tsv",
-                [{
-                    "hpo_id":"HP:0000648",
-                    "hpo_label":"Optic atrophy",
-                    "hon_seed_role":"CORE_OCULAR_HON",
-                }],
-            )
-            table(
-                d/"edges.tsv",
-                [],
-                ["subject","object","predicate","category"],
-            )
-            table(d/"ann",[{"ID":"v","AnnotSV_ID":endpoint,"Gene_name":"A","Annotation_mode":"split"} for endpoint in ["left","right"]])
-            self.run_script(
-                "rank_sv_gene_candidates.py",
-                "--annotsv",d/"ann","--genes",d/"genes",
-                "--phenotypes",d/"hpo","--panel",d/"panel",
-                "--hpo-seeds",d/"hon_seeds.tsv","--edges",d/"edges.tsv",
-                "--output",d/"rank",
-            )
-            r=read(d/"rank")[0]
-            self.assertEqual(r["SV_count"],"1")
+    def test_rank_counts_master_id_once_across_model_annotations(self):
+        from results_views import event_rows, sv_gene_rows
+        row = dict(SOURCE="SV", SV_ID="v", GENE="A", RANK_GROUP="CLASSIFIED_CNV", SV_RANK="1")
+        rows = [dict(row, GENOMISER_MOI=m) for m in ("AD", "AR")]
+        self.assertEqual(len(event_rows(rows)), 1)
+        self.assertEqual(len(sv_gene_rows(rows)), 1)
 
     def test_vep_audit_separates_nearby_genes_from_unannotated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
