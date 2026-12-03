@@ -410,12 +410,14 @@ def phenotype_evidence(gene, model, patient, gene_hpo, ancestors=None):
     observed = query - {OPTIC_ATROPHY} if oa_fallback else query
     curated_terms = terms(model.get("hpo_terms", "."))
     fields, positive, matched, excluded = describe_phenotype(
-        model, observed, absent, oa_fallback, ancestors, curated_terms)
+        model, observed, absent, ancestors, curated_terms)
     if not query:
         status = "UNKNOWN_PATIENT_PHENOTYPES"
     elif known(model.get("disease_id")):
         if excluded:
             status = "DISEASE_EXCLUDES_PATIENT_TERM_REVIEW"
+        elif oa_fallback and fields["ALLELE_DISEASE_OPTIC_ATROPHY_MATCH"] == "EXPLICITLY_EXCLUDED":
+            status = "DISEASE_EXCLUDES_CONFIRMED_OA_QUERY_REVIEW"
         elif not positive:
             status = "UNKNOWN_REFERENCE_PHENOTYPES"
         elif fields["ALLELE_DISEASE_ABSENT_PATIENT_HPO_REPORTED"] != ".":
@@ -528,7 +530,7 @@ def hypothesis_key(row):
     inheritance = row.get("ALLELE_INHERITANCE_STATUS", "UNKNOWN")
     phenotype = row.get("ALLELE_PHENOTYPE_STATUS", "UNKNOWN")
     conflict = (any("CONFLICT" in status or "MISMATCH" in status for status in (mechanism, inheritance))
-                or phenotype == "DISEASE_EXCLUDES_PATIENT_TERM_REVIEW"
+                or phenotype in {"DISEASE_EXCLUDES_PATIENT_TERM_REVIEW", "DISEASE_EXCLUDES_CONFIRMED_OA_QUERY_REVIEW"}
                 or relevance == "CONFLICTING_HON_EVIDENCE")
     return (
         conflict,

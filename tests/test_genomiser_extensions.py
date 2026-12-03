@@ -276,6 +276,16 @@ class EditableGenomeAnalysisTests(unittest.TestCase):
         self.assertNotIn("variantEffectFilter",steps)
         self.assertNotIn("qualityFilter",steps)
 
+    def test_invalid_combined_priority_filter_fails_before_java(self):
+        import yaml
+        analysis = validate_analysis(self.baseline())
+        analysis["steps"].append({"priorityScoreFilter": {"priorityType":"COMBINED","minPriorityScore":0.7}})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"analysis.yml"
+            path.write_text(yaml.safe_dump(analysis))
+            with self.assertRaisesRegex(ValueError,"COMBINED is not a prioritiser"):
+                validate_analysis(path)
+
     def test_reject_exome_like_interval_filter(self):
         import yaml
         analysis = validate_analysis(self.baseline())

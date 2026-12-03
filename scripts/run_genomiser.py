@@ -72,6 +72,16 @@ def validate_analysis(path):
                 f"{name} would restrict genome-wide prioritization; "
                 "remove it from the Genomiser analysis YAML"
             )
+        if name == "priorityScoreFilter":
+            if not isinstance(options, dict):
+                raise ValueError("priorityScoreFilter must be a YAML mapping")
+            supported = {"HIPHIVE_PRIORITY", "EXOMEWALKER_PRIORITY", "PHENIX_PRIORITY",
+                         "PHIVE_PRIORITY", "OMIM_PRIORITY", "NONE"}
+            if options.get("priorityType") not in supported:
+                raise ValueError("Unsupported priorityType for Exomiser 15.1.0; COMBINED is not a prioritiser")
+            score = options.get("minPriorityScore")
+            if not isinstance(score, (int, float)) or not 0 <= score <= 1:
+                raise ValueError("minPriorityScore must be between 0 and 1")
         if name == "variantEffectFilter":
             if not isinstance(options, dict):
                 raise ValueError("variantEffectFilter must be a YAML mapping")

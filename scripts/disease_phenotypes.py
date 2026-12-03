@@ -27,9 +27,9 @@ def load_disease_phenotypes(genes, nodes_path, edges_path):
         for row in reader:
             ident = row["id"]
             if ident.startswith("HGNC:"):
-                for name in {row.get("symbol", "").upper(), row.get("name", "").upper()} & genes:
+                for name in {(row.get("symbol") or "").strip().upper(), (row.get("name") or "").strip().upper()} & genes:
                     exact[name].add(ident)
-                for name in set(row.get("synonym", "").upper().split("|")) & genes:
+                for name in {name.strip().upper() for name in (row.get("synonym") or "").split("|")} & genes:
                     aliases[name].add(ident)
             elif ident.startswith(DISEASE_PREFIXES):
                 names[ident] = row["name"] or ident
@@ -107,20 +107,21 @@ def enrich_models(curated, links, profiles, names):
     return models
 
 
-def describe_phenotype(model, observed, absent, oa_fallback, ancestors, curated_terms):
+def describe_phenotype(model, observed, absent, ancestors, curated_terms):
     """Compare one disease profile, never a union of phenotypes across diseases."""
     positive = set(model.get("_disease_positive", ())) | curated_terms
     negative = set(model.get("_disease_negative", ()))
     sources = set(model.get("_disease_sources", ()))
     if curated_terms:
-        sources.add(model.get("hpo_source") or model.get("source") or "CURATED_MODEL")
+        source = model.get("hpo_source")
+        sources.add(source if source not in {None, "", "."} else model.get("source", "CURATED_MODEL"))
     # Positive match: disease annotation is equal to or more specific than query.
     expanded = set().union(*(ancestors(term) for term in positive))
     matched = observed & expanded
     # Explicit disease exclusions apply to observed descendants of that exclusion.
     excluded = {term for term in observed if ancestors(term) & negative}
     oa_positive = OPTIC_ATROPHY in expanded
-    oa_negative = any(OPTIC_ATROPHY in ancestors(term) for term in negative if term == OPTIC_ATROPHY) or bool(ancestors(OPTIC_ATROPHY) & negative)
+    oa_negative = bool(ancestors(OPTIC_ATROPHY) & negative)
     curated_hon = model.get("hon_relevance", "UNKNOWN")
     if (oa_positive and (oa_negative or curated_hon == "OTHER_DISEASE")) or (oa_negative and curated_hon == "SUPPORTS_HON"):
         oa = "CONFLICTING_EVIDENCE"
