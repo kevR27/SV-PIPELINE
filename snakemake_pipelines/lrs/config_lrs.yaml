@@ -3,11 +3,12 @@
 # ============================================================
 
 samples:
-  # Always quote sample IDs that are numeric.
-  "21930": "/DATA/casadei7/nanopore/WGS/CONTROL/21930/21930.merged.sort.bam"
-  "25428": "/DATA/casadei7/nanopore/WGS/CONTROL/25428/25428.merged.sort.bam"
-  "14996": "/DATA/casadei7/nanopore/WGS/14996_HMW_bam/14996_HMW_merged.bam"
-  "13048": "/DATA/casadei7/nanopore/WGS/2026_04_02_WGS_13048/bam/WGS_2026_04_02.bam"
+  # Quote numeric sample IDs. Specify the directory containing one indexed BAM.
+  # Explicit BAM paths are still allowed when a directory contains multiple BAMs.
+  "21930": "/DATA/casadei7/nanopore/WGS/CONTROL/21930"
+  "25428": "/DATA/casadei7/nanopore/WGS/CONTROL/25428"
+  "14996": "/DATA/casadei7/nanopore/WGS/14996_HMW_bam"
+  "13048": "/DATA/casadei7/nanopore/WGS/2026_04_02_WGS_13048/bam"
 
 path: "/DATA/casadei7/nanopore/WGS/RESULTS/"
 ref: "/DATA/Reference/hg38.fa"
@@ -387,16 +388,11 @@ r_plot_top_candidates: 50
 # FOR QC PARAMETERS
 # ============================================================
 # Dorado sequencing summary and read-length QC are mandatory LRS QC outputs.
-# Dorado officially defines `dorado summary <bam>` for BAMs produced from
-# Dorado basecalling. These paths currently point to the WGS BAMs used by the
-# pipeline; if a BAM no longer retains the required Dorado metadata, replace
-# that sample path with its original Dorado basecalled BAM.
+# Dorado summary uses the discovered alignment BAM by default.
+# Override only samples that need the original Dorado basecalled BAM
+# because their alignment no longer contains the required metadata.
 dorado_bin: "/home/casadei7/dorado-1.3.0/bin/dorado"
-dorado_summary_bams:
-  "21930": "/DATA/casadei7/nanopore/WGS/CONTROL/21930/21930.merged.sort.bam"
-  "25428": "/DATA/casadei7/nanopore/WGS/CONTROL/25428/25428.merged.sort.bam" 
-  "14996": "/DATA/casadei7/nanopore/WGS/14996_HMW_bam/14996_HMW_merged.bam"
-  "13048": "/DATA/casadei7/nanopore/WGS/2026_04_02_WGS_13048/bam/WGS_2026_04_02.bam"
+dorado_summary_bams: {}
 
 # Read-length threshold used to report the long-read subset separately from
 # all reads. N50 itself is a QC metric; this threshold is what separates the
