@@ -16,6 +16,18 @@ from audit_saved_lrs_outputs import required_sources
 def cleanup_groups(folder, platform):
     """For each group, list the retained outputs and their disposable working paths."""
     sample = folder.name
+    # Retired preflight reports and leftover declared Snakemake temp files.
+    # Do not remove the ordinary QC summaries or other run manifests.
+    yield [f"{sample}_results.tsv.gz"], [
+        f"qc/{platform}_preflight.tsv", f"qc/{platform}_preflight.json",
+        f"logs/qc/{platform}_preflight.log",
+    ]
+    yield [f"{sample}_results.tsv.gz",
+           f"gene_discovery/final/{sample}_large_sv_genes.tsv",
+           f"gene_discovery/final/{sample}_snv_sv_candidates.tsv"], [
+        "sv/annotsv/phenotype.tsv", "interpretation/sv_rank.tsv.gz",
+        f"gene_discovery/final/{sample}_gene_effects.tsv.gz",
+    ]
     combined = f"genomiser/{sample}.genomiser.input.vcf.gz"
     projected = ["genomiser/small.renamed.vcf.gz", "genomiser/sv.patient.vcf.gz",
                  "genomiser/sv.genomiser.prepared.vcf.gz"]
@@ -60,10 +72,10 @@ def cleanup_groups(folder, platform):
             cache_paths = None
         needlr = f"sv/needlr/{sample}_needLR_RESULTS"
         for extension, canonical in (("_RESULTS.tsv", needlr + ".tsv"),
-                                     (".vcf.gz", needlr + ".vcf.gz")):
+                                     ("_RESULTS.vcf.gz", needlr + ".vcf.gz")):
             if cache_paths is None or not retained_file(folder, canonical):
                 continue
-            for candidate in sorted(native_root.glob("run.*/*" + extension)):
+            for candidate in sorted(native_root.glob("run.*/**/*" + extension)):
                 if (candidate.is_file() and not candidate.is_symlink()
                         and candidate.resolve() == candidate
                         and candidate.resolve() not in cache_paths
@@ -113,6 +125,9 @@ def cleanup_tool(name):
     for prefix, tool in (
         ("genomiser/", "genomiser"), ("sv/merged/", "merge"), ("sv/delly/", "delly"),
         ("coverage/", "mosdepth"), ("gene_discovery/.postprocess_tmp/", "postprocess"),
+        ("qc/", "preflight"), ("logs/qc/", "preflight"),
+        ("sv/annotsv/phenotype.tsv", "postprocess"), ("interpretation/sv_rank.tsv.gz", "postprocess"),
+        ("gene_discovery/final/", "postprocess"),
         ("sv/needlr/", "needlr"), ("sv/cutesv/", "cutesv"), ("snp_clair3/", "clair3"),
         ("snp_deepvariant/", "deepvariant"), ("sv/manta/", "manta"), ("sv/gridss/", "gridss"),
         ("mei/melt/", "melt"), ("sv/integrated/", "integration"),
@@ -187,7 +202,7 @@ def main():
     parser.add_argument("--delete", action="store_true", help="Delete listed paths. The default is a preview.")
     parser.add_argument("--tool", action="append", choices=[
         "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
-        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration"
+        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight"
     ], help="Limit cleanup to selected tools (repeatable); default: all supported tools")
     args = parser.parse_args()
     folder = args.sample_directory.resolve(strict=True)
