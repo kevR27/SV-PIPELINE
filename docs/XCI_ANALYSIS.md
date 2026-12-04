@@ -6,7 +6,7 @@ Adaptive sampling is not required for the skew calculation. The published method
 
 ## Biological scope
 
-Run the module only for confirmed female patients with appropriate XX chromosome context and native-DNA methylation information. Both methylation and XCI are restricted by the private clinical `sex=FEMALE` field or the explicitly confirmed `female_samples` list. XCI additionally requires selection in `xci_samples` and adequate chrX quality. Unknown sex is not eligible. No patient sex is inferred from sample IDs. The BAM used by the LRS workflow must retain ONT modified-base MM/ML tags. XCI skew is tissue dependent, so blood/saliva/buccal results should not automatically be interpreted as the XCI state of another tissue.
+With `xci_samples: auto`, screen known-female and unknown-sex patients for XX-compatible chrX coverage, heterozygosity and both phased haplotypes with native MM/ML tags. Known males are not selected. The checkpoint writes a per-patient eligibility TSV; unsuitable samples do not schedule phased modkit/XCI. A compatible sample with unknown sex receives a research estimate explicitly labelled as sex unconfirmed, not a clinical sex or karyotype assignment. Genome-wide methylation retains its confirmed-female selection. No patient sex is inferred from sample IDs. The BAM must retain ONT modified-base MM/ML tags. XCI skew is tissue dependent, so blood/saliva/buccal results should not automatically be interpreted as the XCI state of another tissue.
 
 The output is a research measurement of XCI skew. It is not a pathogenicity classification and does not by itself establish whether an X-linked variant is causal.
 
@@ -63,7 +63,7 @@ The continuous GLOBAL_FOLDED_SKEW_P and XCI_MAJOR_MINOR_RATIO should be reported
 
 ## Configuration
 
-In snakemake_pipelines/lrs/config_lrs.yaml set xci_samples only for appropriate XX samples and provide a GRCh38 chrX CpG-island BED. xci_xist_promoter_bed is optional but recommended for correct XIST promoter orientation.
+In snakemake_pipelines/lrs/config_lrs.yaml use xci_samples: auto to screen eligible patients or an explicit list ([] disables XCI), and provide a GRCh38 chrX CpG-island BED. xci_xist_promoter_bed is optional but recommended for correct XIST promoter orientation.
 
 ## Reference files: CpG islands and XIST promoter
 
@@ -364,7 +364,7 @@ After the upstream LRS update has generated WhatsHap/LongPhase phasing and mosde
 
 snakemake --snakefile Snakefile_LRS_postprocess --configfile config_lrs.yaml --use-conda --conda-prefix /home/casadei7/snakemake_envs/envs/ --cores 32 xci_analysis
 
-Add -n -p first for a dry run. all_thesis_plots also includes XCI plots for samples listed in xci_samples.
+Add -n -p first for a dry run. The default postprocess target now includes the eligibility report and XCI estimates for suitable samples. all_thesis_plots and xci_analysis include XCI plots for suitable samples.
 
 ## QC and limitations
 
