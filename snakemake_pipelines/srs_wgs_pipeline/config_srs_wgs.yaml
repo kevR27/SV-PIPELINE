@@ -229,6 +229,8 @@ downstream_inv_strong_reads: 5       # Higher support tier, not validation.
 # The same clinical/biological questions as LRS, with short-read evidence.
 srs_event_breakpoint_gene_tolerance: 10000
 srs_large_sv_depth_min_size: 100000   # Evaluate DEL/DUP >=100 kb.
+depth_min_interior_bins: 3
+depth_min_flank_bins: 2       # Valid coverage bins required on each flank.
 # With conventional short reads, SNV-SV cis/trans phase is unresolved unless
 # independently established; WhatsHap small-variant phasing is not SV phasing.
 
