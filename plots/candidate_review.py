@@ -39,7 +39,7 @@ STATE_LABELS = {
     "NOT_APPLICABLE": "Not applicable",
 }
 DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "Local depth", "SV phase", "SNV + SV", "Straglr", "TLDR", "Methylation"]
-SRS_DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "CNVpytor depth", "GRIDSS", "Repeat locus", "MELT"]
+SRS_DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "Local depth", "CNVpytor depth", "GRIDSS", "Repeat locus", "MELT"]
 
 
 def domains_for(platform="lrs"):
@@ -221,9 +221,27 @@ def event_frequency_table(raw):
         raise ValueError("Frequency/count plots need nonmissing master SV IDs")
     rows = []
     for sv_id, group in raw.groupby("SV_ID", sort=False):
-        parsed = [population_af(row, .01) for row in group.to_dict("records")]
-        measured = [item[0] for item in parsed if item[0] is not None]
-        invalid = any(item[1] == "INVALID_AF_REVIEW" for item in parsed)
+        records = group.to_dict("records")
+        if {"POPULATION_AF", "AF_STATUS"}.issubset(group.columns):
+            # The plot explicitly displays a 1% reference line, irrespective
+            # of the configured candidate review cutoff.
+            measured = []
+            invalid = False
+            for row in records:
+                status = text(row, ["AF_STATUS"])
+                value = number(row, ["POPULATION_AF"])
+                invalid |= status == "INVALID_AF_REVIEW"
+                if status in {"MEASURED_ABOVE_CUTOFF", "MEASURED_AT_OR_BELOW_CUTOFF", "INVALID_AF_REVIEW"}:
+                    if value is not None and 0 <= value <= 1:
+                        measured.append(value)
+                    elif status != "INVALID_AF_REVIEW":
+                        invalid = True
+                elif status not in {"AF_UNKNOWN", "."}:
+                    invalid = True
+        else:
+            parsed = [population_af(row, .01) for row in records]
+            measured = [item[0] for item in parsed if item[0] is not None]
+            invalid = any(item[1] == "INVALID_AF_REVIEW" for item in parsed)
         maximum = max(measured) if measured else float("nan")
         status = ("MEASURED_ABOVE_CUTOFF" if measured and maximum > .01 else
                   "INVALID_AF_REVIEW" if invalid else "AF_UNKNOWN" if not measured else "MEASURED_AT_OR_BELOW_CUTOFF")
