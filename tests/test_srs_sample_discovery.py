@@ -31,6 +31,15 @@ class SrsSampleDiscoveryTests(unittest.TestCase):
                 {"7009": a, "7444": b},
             )
 
+    def test_numeric_suffix_samples_are_discovered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bam = self.make_bam(root, "1000-1")
+            self.make_bam(root, "HG002")
+            self.make_bam(root, "1000-control")
+            self.assertEqual(discover_srs_samples(root), {"1000-1": bam})
+            self.assertEqual(discover_srs_samples(root, sample_ids=["1000-1"]), {"1000-1": bam})
+
     def test_excluded_low_quality_samples_are_not_scheduled(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
