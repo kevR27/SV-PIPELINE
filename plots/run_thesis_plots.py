@@ -123,13 +123,12 @@ def _main(args, stack):
         "tldr": out / "07_complementary_evidence" / "tldr",
         "phasing": out / "08_phasing",
         "methylation": out / "09_methylation",
-        "integration": out / "10_integrated_evidence",
         "associations": out / "11_sv_gene_associations",
         "loci": out / "12_candidate_loci" / f"top_{args.locus_top_n}",
         "mitochondrial": out / "14_mitochondrial_context",
     }
     if args.platform == "srs":
-        for name in ["straglr", "tldr", "methylation", "integration"]:
+        for name in ["straglr", "tldr", "methylation"]:
             folders.pop(name)
     if not args.dry_run:
         for folder in folders.values():
