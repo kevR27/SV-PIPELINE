@@ -24,7 +24,7 @@ def profile_cli_argument(wc):
         PATIENT_PROFILE_SOURCE and os.path.isfile(PATIENT_PROFILE_SOURCE)
     ) else ""
 
-DEFAULT_OA_QUERY = config.get("default_optic_atrophy_query", True)
+DEFAULT_OA_QUERY = config.get("default_optic_atrophy_query", False)
 if not isinstance(DEFAULT_OA_QUERY, bool):
     raise ValueError("default_optic_atrophy_query must be true or false")
 OA_EXCLUDED = config.get("default_oa_exclude_samples") or []
