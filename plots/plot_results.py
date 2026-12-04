@@ -160,7 +160,7 @@ def main():
         p.error("--top-n must be positive")
     rows, fields = read_results(args.input)
     raw = pd.DataFrame(sv_gene_rows(rows), columns=[f for f in fields if not f.startswith("GENOMISER_")])
-    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","SV_RANK_CATEGORY","SV_RANK"])
+    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","SV_RANK_CATEGORY","SV_RANK","SV_SIZE_BP"])
     frame = raw.loc[known(series(raw, "GENE"))].copy()
     out = Path(args.out_dir)
     def prefix(folder, name):
