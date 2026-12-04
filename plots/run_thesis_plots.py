@@ -64,9 +64,9 @@ def first_glob(root: Path, patterns: list[str]) -> Path | None:
     return None
 
 
-def run(command: list[str], required_paths: list[Path], dry_run: bool):
+def run(command: list[str], required_paths: list[Path], dry_run: bool, planned_paths=()):
     label = Path(command[1]).name if len(command) > 1 else command[0]
-    missing = [p for p in required_paths if not p.exists()]
+    missing = [p for p in required_paths if not p.exists() and not (dry_run and p in planned_paths)]
     if missing:
         RUN_RECORDS.append({"PLOT_SCRIPT": label, "STATUS": "SKIPPED_MISSING_INPUT", "DETAIL": ";".join(map(str, missing))})
         print("[SKIP] missing:", ", ".join(str(p) for p in missing), flush=True)
@@ -158,7 +158,11 @@ def _main():
         raise FileNotFoundError(f"Missing authoritative results: {results_path}; run the results target first")
     sys.path.insert(0, str(HERE.parent / "scripts"))
     from results_views import write_sv_view
-    integrated = candidate_source = write_sv_view(results_path, out / "sv_gene_view.tsv.gz")
+    candidate_source = integrated = out / "sv_gene_view.tsv.gz"
+    # Dry-run must not write or read a stale generated view.
+    if not args.dry_run:
+        write_sv_view(results_path, candidate_source)
+    planned_paths = {candidate_source} if args.dry_run else set()
     needlr = sample_root / "sv" / "needlr" / f"{s}_needLR_RESULTS.tsv"
     straglr = sample_root / "sv" / "straglr" / f"{s}_straglr.annotated.tsv"
     tldr = sample_root / "mei" / "tldr" / f"{s}.tldr.table.txt"
@@ -213,7 +217,7 @@ def _main():
         print("[SKIP] no mosdepth summary found")
 
     # Review outputs run first. No variant calling or ranking is invoked here.
-    if not candidate_source.exists():
+    if not args.dry_run and not candidate_source.exists():
         raise FileNotFoundError(f"No completed SV-gene candidate table found: {candidate_source}")
     jobs.extend([
         ([py, str(HERE / "build_candidate_review.py"), "--input", str(candidate_source),
@@ -227,8 +231,7 @@ def _main():
           "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"])], [candidate_source]),
     ])
     counts_cmd = jobs[-1][0]
-    if integrated.exists():
-        counts_cmd += ["--master-table", str(integrated), "--selection-table", str(shortlist)]
+    counts_cmd += ["--master-table", str(integrated), "--selection-table", str(shortlist)]
     if args.gene_bed:
         counts_cmd += ["--gene-bed",args.gene_bed]
     if caller_summary.exists():
@@ -263,11 +266,19 @@ def _main():
     else:
         print("[SKIP] no gene BED supplied; candidate-specific locus plots skipped")
 
-    overview_table = integrated if integrated.exists() else candidate_source
-    has_sv_rows = not pd.read_csv(overview_table, sep="\t", nrows=1).empty
+    # Read the authoritative table for the cross-source summary, including
+    # small variants and other independent evidence. Do not rank them as SVs.
+    jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(results_path),
+                  "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
+                 [results_path]))
+    if args.dry_run:
+        has_sv_rows = any(chunk["SOURCE"].eq("SV").any() for chunk in
+                          pd.read_csv(results_path, sep="\t", usecols=["SOURCE"], chunksize=50000))
+    else:
+        has_sv_rows = not pd.read_csv(integrated, sep="\t", nrows=1).empty
     if args.review_only or not has_sv_rows:
         for command, required in jobs:
-            run(command, required, args.dry_run)
+            run(command, required, args.dry_run, planned_paths)
         if not has_sv_rows:
             print("[SKIP] no SV rows: saved QC and review summaries; SV overview figures are unavailable")
         print(f"[OK] start at {folders['review'] / 'START_HERE.txt'}")
@@ -347,7 +358,7 @@ def _main():
 
     # A disabled MitoCarta branch has no mitochondrial annotation columns.
     # Do not interpret its presence in an older result file as a current analysis.
-    mito_columns = set(pd.read_csv(integrated, sep="\t", nrows=0).columns) if integrated.exists() else set()
+    mito_columns = set(pd.read_csv(results_path, sep="\t", nrows=0).columns)
     if {"MITOCARTA_STATUS", "MITOCARTA_ENCODING"}.issubset(mito_columns):
         jobs.extend([
             ([py, str(HERE / "plot_mitocarta_sv_genes.py"), "--input", str(integrated),
@@ -424,12 +435,8 @@ def _main():
     elif args.platform == "lrs":
         print("[SKIP] no modkit bedMethyl/.bed.gz file found")
 
-    jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(candidate_source),
-                  "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
-                 [candidate_source]))
-
     for command, required in jobs:
-        run(command, required, args.dry_run)
+        run(command, required, args.dry_run, planned_paths)
 
     print(f"[OK] plot directory: {out}")
 
