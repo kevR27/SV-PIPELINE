@@ -22,10 +22,10 @@ def sample_sexes(config, samples):
                 value = (row.get("sex") or "").strip().upper()
                 if value in {"", ".", "NA", "N/A", "NONE", "NULL", "UNKNOWN", "UNKNOWN_SEX", "NAN", "NOT_AVAILABLE"}:
                     value = "UNKNOWN_SEX"
-                if value not in {"MALE", "FEMALE", "UNKNOWN_SEX"}:
-                    raise ValueError("Invalid sex entry for " + sample)
                 if sample not in samples:
                     continue
+                if value not in {"MALE", "FEMALE", "UNKNOWN_SEX"}:
+                    raise ValueError("Invalid sex entry for " + sample)
                 if sample in sex and sex[sample] != value:
                     raise ValueError("Conflicting sex entries for " + sample)
                 sex[sample] = value
