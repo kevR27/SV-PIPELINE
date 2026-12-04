@@ -301,7 +301,7 @@ def main():
         assemblies = dict(zip(assembly_table["SV_ID"].astype(str), assembly_table["PAF_PATH"].astype(str)))
 
     id_col = first_existing(df, ["SV_ID", "ID"])
-    gene_col = first_existing(df, ["GENES", "ANNotsv_Gene", "Gene", "GENE"])
+    gene_col = first_existing(df, ["GENE", "GENES", "ANNotsv_Gene", "Gene"])
     chrom_col = first_existing(df, ["CHROM", "chrom"])
     start_col = first_existing(df, ["START", "POS"])
     end_col = first_existing(df, ["END"])
@@ -330,8 +330,11 @@ def main():
             "EVENT_RANK_WITHIN_PANEL_STATUS",
         ],
     )
+    native_rank = {"SV_RANK_CATEGORY", "SV_RANK"}.issubset(df.columns)
+    if native_rank:
+        rank_col, score_col = "SV_RANK", None
     caller_col = first_existing(df, ["CALLER_COUNT", "SUPP"])
-    af_col = first_existing(df, ["NEEDLR_AF"])
+    af_col = first_existing(df, ["POPULATION_AF", "NEEDLR_AF"])
 
     if None in (id_col, gene_col, chrom_col, start_col):
         raise ValueError("Input needs SV_ID, gene, chromosome and start columns.")
@@ -376,16 +379,18 @@ def main():
         .copy()
     )
 
-    if {"SV_RANK_CATEGORY", "SV_RANK"}.issubset(df.columns):
-        # The input is already ordered by its two separate rank groups.
-        order = {(str(r[id_col]), str(r[gene_col])): i for i, (_, r) in enumerate(df.iterrows())}
-        work["_results_order"] = [order[(str(r[id_col]), str(r["_gene"]))] for _, r in work.iterrows()]
-        work = work.sort_values("_results_order")
+    if native_rank:
+        # Never compare numeric rank across categories or replace it with a
+        # legacy composite score. The display number is not an event rank.
+        work["_category_order"] = work["SV_RANK_CATEGORY"].map({"ACMG_CLASSIFIED_CNV": 0, "OTHER_SV": 1})
+        if work["_category_order"].isna().any() or work["_final_rank"].isna().any():
+            raise ValueError("Invalid native SV rank category or rank")
+        work = work.sort_values(["_category_order", "_final_rank", id_col, "_gene"], kind="stable")
     if args.selection_table:
         shortlist = read_tsv(args.selection_table, required=["SV_ID", "GENE"])
         chosen_keys = set(zip(shortlist["SV_ID"].astype(str), shortlist["GENE"].astype(str)))
         work = work.loc[[(str(r[id_col]), str(r["_gene"])) in chosen_keys for _, r in work.iterrows()]].copy()
-    bucket_col = first_existing(work, ["EVENT_REVIEW_BUCKET"]) if not args.selection_table else None
+    bucket_col = first_existing(work, ["EVENT_REVIEW_BUCKET"]) if not args.selection_table and not native_rank else None
     bucket_rank_col = first_existing(work, ["EVENT_RANK_WITHIN_BUCKET"])
     bucket_order = [
         "BREAKPOINT_GENE_CANDIDATE",
@@ -729,30 +734,30 @@ def main():
         observations = event_evidence(row,platform=args.platform)
         evidence = [
             ("Overlapping gene", gene),
-            ("Final event rank", (
-                f"{int(row['_final_rank'])}"
+            ("Rank within group", (
+                (evidence_value(row, ["SV_RANK_CATEGORY"]) + ": " if native_rank else "") + str(int(row["_final_rank"]))
                 if pd.notna(row["_final_rank"])
                 else "."
             )),
-            ("Native HPO score", evidence_value(row, ["EXOMISER_HPO_SCORE", "FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"])),
-            ("Event bucket", compact_text(evidence_value(row, ["EVENT_REVIEW_BUCKET"]), 52, 2)),
+            ("Native HPO", observations["Gene relevance"][1].replace("\n", " ")),
+            ("Candidate status", compact_text(evidence_value(row, ["CANDIDATE_STATUS", "EVENT_REVIEW_BUCKET"]), 52, 2)),
             ("Gene relationship", compact_text(evidence_value(row, ["SV_GENE_EFFECT", "SV_GENE_RELATIONSHIP"]), 52, 2)),
             ("SV gene count", evidence_value(row, ["GENES_AFFECTED", "SV_GENE_COUNT"])),
             ("Callers", evidence_value(row, ["CALLERS"])),
             ("Caller count", evidence_value(row, ["CALLER_COUNT", "SUPP"])),
-            ("Read support", evidence_value(row, ["READ_SUPPORT", "CALLER_READ_SUPPORT", "EVENT_MAX_CALLER_READ_SUPPORT"])),
-            ("needLR AF", evidence_value(row, ["NEEDLR_AF"])),
+            ("Read support", evidence_value(row, ["MAX_CALLER_READS", "READ_SUPPORT", "CALLER_READ_SUPPORT", "EVENT_MAX_CALLER_READ_SUPPORT"])),
+            ("Maximum AF", evidence_value(row, ["POPULATION_AF"]) if "POPULATION_AF" in row.index else observations["Population"][1].replace("\n", " ")),
             ("Population state", observations["Population"][1].replace("\n", " ")),
-            ("gnomAD event AF", evidence_value(row, ["GNOMAD_SV_AF"])),
+            ("AF source", evidence_value(row, ["AF_SOURCE"])),
             ("Panel status", evidence_value(row, ["PANEL_STATUS"])),
-            ("Phenotype scope", compact_text(evidence_value(row, ["FINAL_PHENOTYPE_RANKING_SCOPE", "PHENOTYPE_SCORE_SCOPE"]), 48, 2)),
-            ("Mechanism", compact_text(evidence_value(row, ["FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS"]), 48, 2)),
-            ("Depth evidence", observations["CNVpytor depth" if args.platform == "srs" else "Local depth"][1].replace("\n", " ")),
+            ("Phenotype scope", compact_text(evidence_value(row, ["EXOMISER_HPO_QUERY_SCOPE", "FINAL_PHENOTYPE_RANKING_SCOPE", "PHENOTYPE_SCORE_SCOPE"]), 48, 2)),
+            ("Mechanism", compact_text(evidence_value(row, ["ALLELE_DISEASE_MECHANISM_STATUS", "FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS"]), 48, 2)),
+            ("Depth evidence", observations["Local depth" if "Local depth" in observations else "CNVpytor depth"][1].replace("\n", " ")),
             ("Transcript shown", compact_text(transcript, 48, 2)),
             ("Exon display basis", "VEP canonical" if transcript_basis.startswith("VEP") else "Largest exon length" if not shown_exons.empty else "Unavailable"),
             ("GRIDSS" if args.platform == "srs" else "LongPhase", evidence_value(row, ["GRIDSS_SUPPORT"] if args.platform == "srs" else ["LONGPHASE_PHASED", "LONGPHASE", "LONGPHASE_MATCH"])),
             ("Repeat locus / MELT" if args.platform == "srs" else "Straglr / TLDR", evidence_value(row, ["EXPANSIONHUNTER_LOCUS_OVERLAP"] if args.platform == "srs" else ["STRAGLR", "STRAGLR_MATCH"]) + " / " + evidence_value(row, ["MELT_SUPPORT"] if args.platform == "srs" else ["TLDR", "TLDR_MATCH"])),
-            ("SV phase" if args.platform == "srs" else "SNV + SV pairing", "Unavailable: small-variant phase only" if args.platform == "srs" else compact_text(evidence_value(row, ["RECESSIVE_PAIR_STATUS"]), 48, 2)),
+            ("CNVpytor depth" if args.platform == "srs" else "SNV + SV pairing", observations["CNVpytor depth"][1].replace("\n", " ") if args.platform == "srs" else compact_text(evidence_value(row, ["SECOND_HIT_STATUS", "RECESSIVE_PAIR_STATUS"]), 48, 2)),
             ("Methylation context", "Unavailable from SRS" if args.platform == "srs" else observations["Methylation"][1]),
         ]
         ax_ev.axis("off")
@@ -828,7 +833,8 @@ def main():
                 "start": start,
                 "end": end,
                 "svtype": svtype,
-                "priority_score": row["_priority"],
+                "priority_score": row["_priority"] if score_col else ".",
+                "selection_rank_category": evidence_value(row, ["SV_RANK_CATEGORY"]),
                 "selection_rank": (
                     int(row["_final_rank"])
                     if pd.notna(row["_final_rank"])
@@ -836,7 +842,9 @@ def main():
                 ),
                 "selection_rank_field": rank_col or ".",
                 "selection_score_field": score_col or ".",
-                "needLR_AF": row["_af"] if pd.notna(row["_af"]) else ".",
+                "population_AF": row["_af"] if pd.notna(row["_af"]) else ".",
+                "population_AF_field": af_col or ".",
+                "needLR_AF": evidence_value(row, ["NEEDLR_AF"]),
                 "large_gene_centered_view": "YES" if large_gene_centered else "NO",
                 "sv_span_bp": sv_span,
                 "figure_prefix": str(outdir / stem),

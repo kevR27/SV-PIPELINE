@@ -31,7 +31,7 @@ def write_review(events, sample, out, candidate_path, evidence_path, platform="l
         record.update({
             "SAMPLE": sample, "SV_ID": row["SV_ID"], "GENE": row["GENE"], "PANEL_STATUS": row["_panel_group"],
             "STRUCTURAL_CHANGE": f"{text(row, ['SVTYPE'])} {text(row, ['CHROM'])}:{text(row, ['START', 'POS'])}-{text(row, ['END'])}; {text(row, ['SV_GENE_EFFECT', 'SV_GENE_RELATIONSHIP'])}",
-            "GENE_RELEVANCE_CONTEXT": ("Native HPO: " + text(row, ["EXOMISER_HPO_SCORE"]) + "; " + text(row, ["EXOMISER_HPO_STATUS"]) if "EXOMISER_HPO_STATUS" in row else text(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"]) + "; " + text(row, ["FINAL_PHENOTYPE_RANKING_SCOPE", "GENE_RELEVANCE_PHENOTYPE_SCOPE", "PHENOTYPE_SCORE_SCOPE"])),
+            "GENE_RELEVANCE_CONTEXT": ("Native HPO: " + text(row, ["EXOMISER_HPO_SCORE"]) + "; " + text(row, ["EXOMISER_HPO_STATUS"]) + "; " + text(row, ["EXOMISER_HPO_QUERY_SCOPE"]) if "EXOMISER_HPO_STATUS" in row else text(row, ["FINAL_GENE_RELEVANCE_TIER", "GENE_RELEVANCE_TIER"]) + "; " + text(row, ["FINAL_PHENOTYPE_RANKING_SCOPE", "GENE_RELEVANCE_PHENOTYPE_SCOPE", "PHENOTYPE_SCORE_SCOPE"])),
             "REPORTED_CONTEXT": "; ".join(context), "SUPPORTING_OBSERVATIONS": "; ".join(support), "REVIEW_FLAGS": "; ".join(flags), "WHAT_REMAINS_UNKNOWN": "; ".join(unknown),
             "SOURCE_CANDIDATE_TABLE": str(Path(candidate_path).resolve()), "SOURCE_EVIDENCE_TABLE": str(Path(evidence_path).resolve()) if evidence_path else "",
         })
@@ -52,6 +52,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input", required=True)
     p.add_argument("--evidence-table")
+    p.add_argument("--source-results", help="Authoritative results from which the SV-only input was generated")
     p.add_argument("--sample", required=True)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--top-n", type=int, default=5, help="Initial review rows per panel group")
@@ -61,7 +62,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     events = enrich_events(select_events(read_tsv(args.input), args.top_n), args.evidence_table)
     events.drop(columns=["_source_order"], errors="ignore").to_csv(out / f"{args.sample}_candidate_shortlist.tsv", sep="\t", index=False)
-    records = write_review(events, args.sample, out, args.input, args.evidence_table, args.platform)
+    source_results = args.source_results or args.input
+    records = write_review(events, args.sample, out, source_results, args.evidence_table, args.platform)
     context_limit = "prove that an overlapping repeat locus is expanded" if args.platform == "srs" else "prove that methylation is abnormal"
     clinical_table = (f"../../diagnostic_review/{args.sample}.clinical_candidates.tsv" if args.platform == "srs"
                       else f"../../gene_discovery/final/{args.sample}_clinical_candidates.ranked.tsv")
@@ -72,8 +74,9 @@ def main():
 1. Check coverage QC in ../01_qc and your existing alignment QC
    before reviewing candidates.
 2. Open {args.sample}_candidate_review.tsv in Excel or a TSV viewer.
-   It starts with up to {args.top_n} panel and {args.top_n} non-panel associations.
-   Rows with unknown panel membership are shown separately if present.
+   For current results, it starts with up to {args.top_n} associations per
+   native rank category and panel group. Unknown panel membership is separate.
+   Native ranks are not comparable across categories.
    This is an initial workload choice, not a biological exclusion threshold.
 3. Use {args.sample}_candidate_shortlist.tsv for copied pipeline fields.
    Track each review by SAMPLE + SV_ID + GENE, never by gene name alone.
@@ -86,7 +89,7 @@ def main():
    They show measured coverage and matched caller VCF breakpoints, NOT
    read-level or laboratory validation. Real exon tracks require a GRCh38 GTF.
    More detailed candidate cards may be available in ../12_candidate_loci/
-   only after an explicitly requested extended plot run.
+   when gene resources are configured.
    Genome-level distribution is in ../03_sv_landscape/. Missing panels mean
    that evidence was unavailable, not that an SV is absent.
 7. Add lower-ranked direct disruptions or independent repeat/MEI findings
@@ -101,7 +104,8 @@ and shortlist are refreshed. Reconcile new candidates by SAMPLE + SV_ID +
 GENE; do not paste notes by row number. No selected candidate means an empty
 shortlist, not proof that there is no causal event.
 
-Candidate input: {Path(args.input).resolve()}
+Authoritative candidate source: {Path(source_results).resolve()}
+Generated SV-only view (reproducible): {Path(args.input).resolve()}
 Detailed evidence: {Path(args.evidence_table).resolve() if args.evidence_table else 'Not supplied'}
 Generated rows: {len(records)}
 """

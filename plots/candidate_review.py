@@ -39,7 +39,7 @@ STATE_LABELS = {
     "NOT_APPLICABLE": "Not applicable",
 }
 DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "Local depth", "SV phase", "SNV + SV", "Straglr", "TLDR", "Methylation"]
-SRS_DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "CNVpytor depth", "GRIDSS", "Repeat locus", "MELT"]
+SRS_DOMAINS = ["Gene relevance", "Gene effect", "Mechanism", "Call support", "Population", "Local depth", "CNVpytor depth", "GRIDSS", "Repeat locus", "MELT"]
 
 
 def domains_for(platform="lrs"):
@@ -64,6 +64,10 @@ EVIDENCE_FIELDS = [
     "DIAGNOSTIC_FOCUS", "TECHNICAL_SUPPORT", "CNVPYTOR_READ_DEPTH_MATCH",
     "CNVPYTOR_STATUS", "CNVPYTOR_LEVEL", "CNVPYTOR_FLAGS", "GRIDSS_SUPPORT",
     "MELT_SUPPORT", "EXPANSIONHUNTER_LOCUS_OVERLAP",
+    "EXOMISER_HPO_SCORE", "EXOMISER_HPO_STATUS", "EXOMISER_HPO_QUERY_SCOPE",
+    "ALLELE_DISEASE_MECHANISM_STATUS", "ALLELE_DISEASE_MECHANISM",
+    "MAX_CALLER_READS", "QUALITY_CHECK", "POPULATION_AF", "AF_STATUS", "AF_SOURCE",
+    "POPULATION_CHECK", "DEPTH_QUALITY", "SECOND_HIT_STATUS",
 ]
 
 
@@ -107,7 +111,12 @@ def normalise_events(df):
         work["PLOT_ORDER_SCORE"] = float("nan")
         work["PLOT_ORDER_BASIS"] = "SV_RANK_WITHIN_GROUP"
         work["_source_order"] = range(len(work))
-        return work.drop_duplicates(["SV_ID", "GENE"]).reset_index(drop=True)
+        order = work["SV_RANK_CATEGORY"].map({"ACMG_CLASSIFIED_CNV": 0, "OTHER_SV": 1})
+        if order.isna().any() or work["_rank"].isna().any() or (work["_rank"] < 1).any():
+            raise ValueError("Invalid native SV rank or rank category")
+        work["_category_order"] = order
+        return (work.sort_values(["_category_order", "_rank", "SV_ID", "GENE"], kind="stable")
+                .drop_duplicates(["SV_ID", "GENE"]).drop(columns="_category_order").reset_index(drop=True))
     rank_col = first_existing(work, ["DIAGNOSTIC_REVIEW_RANK", "FINAL_EVENT_RANK_WITHIN_PANEL_STATUS", "EVENT_RANK_WITHIN_PANEL_STATUS", "FINAL_EVENT_RANK_GLOBAL", "EVENT_RANK_GLOBAL", "RANK_WITHIN_PANEL_STATUS"])
     score_col = first_existing(work, ["FINAL_GENE_RELEVANCE_DISPLAY_SCORE", "GENE_RELEVANCE_DISPLAY_SCORE", "GENE_RELEVANCE_SCORE", "EVENT_GENE_RELEVANCE_SCORE", "INTEGRATED_DISCOVERY_SCORE", "PHENOTYPE_SCORE"])
     work["_rank"] = numeric(work[rank_col]) if rank_col else float("nan")
@@ -212,9 +221,27 @@ def event_frequency_table(raw):
         raise ValueError("Frequency/count plots need nonmissing master SV IDs")
     rows = []
     for sv_id, group in raw.groupby("SV_ID", sort=False):
-        parsed = [population_af(row, .01) for row in group.to_dict("records")]
-        measured = [item[0] for item in parsed if item[0] is not None]
-        invalid = any(item[1] == "INVALID_AF_REVIEW" for item in parsed)
+        records = group.to_dict("records")
+        if {"POPULATION_AF", "AF_STATUS"}.issubset(group.columns):
+            # The plot explicitly displays a 1% reference line, irrespective
+            # of the configured candidate review cutoff.
+            measured = []
+            invalid = False
+            for row in records:
+                status = text(row, ["AF_STATUS"])
+                value = number(row, ["POPULATION_AF"])
+                invalid |= status == "INVALID_AF_REVIEW"
+                if status in {"MEASURED_ABOVE_CUTOFF", "MEASURED_AT_OR_BELOW_CUTOFF", "INVALID_AF_REVIEW"}:
+                    if value is not None and 0 <= value <= 1:
+                        measured.append(value)
+                    elif status != "INVALID_AF_REVIEW":
+                        invalid = True
+                elif status not in {"AF_UNKNOWN", "."}:
+                    invalid = True
+        else:
+            parsed = [population_af(row, .01) for row in records]
+            measured = [item[0] for item in parsed if item[0] is not None]
+            invalid = any(item[1] == "INVALID_AF_REVIEW" for item in parsed)
         maximum = max(measured) if measured else float("nan")
         status = ("MEASURED_ABOVE_CUTOFF" if measured and maximum > .01 else
                   "INVALID_AF_REVIEW" if invalid else "AF_UNKNOWN" if not measured else "MEASURED_AT_OR_BELOW_CUTOFF")
@@ -229,6 +256,21 @@ def event_frequency_table(raw):
 
 
 def population(row, rare_af=0.01):
+    # Current results already contain the validated maximum AF and its status.
+    # Do not recreate it from a subset of population resources.
+    status = text(row, ["AF_STATUS"])
+    if status != ".":
+        af = number(row, ["POPULATION_AF"])
+        if status == "AF_UNKNOWN":
+            return "UNAVAILABLE", "AF unknown"
+        if status == "INVALID_AF_REVIEW" or af is None or not 0 <= af <= 1:
+            return "REVIEW", "Invalid/unresolved AF"
+        if status in {"MEASURED_ABOVE_CUTOFF", "MEASURED_AT_OR_BELOW_CUTOFF"}:
+            state = "REVIEW" if af > rare_af or status == "MEASURED_ABOVE_CUTOFF" else "REPORTED"
+            if "CONFLICT" in text(row, ["POPULATION_CHECK"]).upper():
+                state = "REVIEW"
+            return state, f"max AF\n{af:.2g}"
+        return "UNRESOLVED", "AF status unresolved"
     sources = []
     for col in ["NEEDLR_AF", "GNOMAD_SV_AF"]:
         values = af_values(row.get(col, "."))
@@ -262,30 +304,39 @@ def event_evidence(row, rare_af=0.01, platform="lrs"):
     result["Gene relevance"] = ("UNAVAILABLE", "Unknown") if tier == "." else ("REPORTED", tier.title())
     if "EXOMISER_HPO_SCORE" in row:
         score = number(row, ["EXOMISER_HPO_SCORE"])
-        result["Gene relevance"] = (("REPORTED", f"Native HPO {score:.2g}") if score is not None
+        scope = text(row, ["EXOMISER_HPO_QUERY_SCOPE"])
+        basis = ("Assumed OA" if "ASSUMED_OPTIC_ATROPHY_QUERY" in scope else
+                 "Cohort OA" if "CONFIRMED_OA_COHORT_FALLBACK" in scope else
+                 "Mixed/reference HPO" if "SHARED_HON_REFERENCE" in scope else
+                 "Observed HPO" if scope == "PATIENT_OBSERVED" else "Query scope unknown")
+        result["Gene relevance"] = (("REPORTED", f"Native HPO {score:.2g}\n{basis}")
+                                    if score is not None and text(row, ["EXOMISER_HPO_STATUS"]) == "EVALUATED"
                                     else ("UNAVAILABLE", "Native HPO unavailable"))
     effect = text(row, ["SV_GENE_EFFECT", "SV_GENE_RELATIONSHIP"])
     result["Gene effect"] = ("UNRESOLVED", "Unresolved") if effect == "." or "UNRESOLVED" in effect else ("REPORTED", effect.replace("_", " ").lower())
-    mechanism = text(row, ["FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS"])
-    supported = {"STRONG_DOSAGE_OR_BIALLELIC_COMPATIBILITY", "SUPPORTED_DISEASE_MECHANISM", "AR_TRANS_SECOND_ALLELE_SUPPORTED"}
+    mechanism = text(row, ["ALLELE_DISEASE_MECHANISM_STATUS", "FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS"])
+    supported = {"DISEASE_MECHANISM_COMPATIBLE", "STRONG_DOSAGE_OR_BIALLELIC_COMPATIBILITY", "SUPPORTED_DISEASE_MECHANISM", "AR_TRANS_SECOND_ALLELE_SUPPORTED"}
     if mechanism in supported:
         result["Mechanism"] = ("SUPPORTING", "Compatible")
-    elif mechanism in MISSING or mechanism == "UNRESOLVED":
+    elif mechanism in MISSING or "UNKNOWN" in mechanism or mechanism == "UNRESOLVED":
         result["Mechanism"] = ("UNRESOLVED", "Unresolved")
     else:
         result["Mechanism"] = ("REVIEW", mechanism.replace("_", " ").lower())
     count = number(row, ["CALLER_COUNT", "SUPP"])
-    support = text(row, ["READ_SUPPORT", "CALLER_READ_SUPPORT", "EVENT_MAX_CALLER_READ_SUPPORT"])
+    support = text(row, ["MAX_CALLER_READS", "READ_SUPPORT", "CALLER_READ_SUPPORT", "EVENT_MAX_CALLER_READ_SUPPORT"])
     flags = text(row, ["CALLER_EVIDENCE_FLAGS"])
     match = text(row, ["CALLER_EVIDENCE_MATCH"])
     review = text(row, ["EVENT_TECHNICAL_REVIEW"])
-    flagged = flags.upper() not in MISSING | {"PASS", "NONE", "NO_FLAGS"} or "AMBIGUOUS" in match or review.startswith("REVIEW_REQUIRED")
+    quality_check = text(row, ["QUALITY_CHECK"])
+    flagged = (flags.upper() not in MISSING | {"PASS", "NONE", "NO_FLAGS"}
+               or "AMBIGUOUS" in match or review.startswith("REVIEW_REQUIRED")
+               or quality_check.upper() not in MISSING | {"PASS", "NONE", "NO_FLAGS"})
     if count is None and support == "." and flagged:
         result["Call support"] = ("REVIEW", "QC flag\nsupport unknown")
     elif count is None and support == ".":
         result["Call support"] = ("UNAVAILABLE", "Unknown")
     else:
-        reads = number(row, ["EVENT_MAX_CALLER_READ_SUPPORT"])
+        reads = number(row, ["MAX_CALLER_READS", "EVENT_MAX_CALLER_READ_SUPPORT"])
         if reads is None:
             reads = number(row, ["READ_SUPPORT", "CALLER_READ_SUPPORT"])
         label = f"{count:g} callers" if count is not None else "Reads reported"
@@ -303,6 +354,10 @@ def event_evidence(row, rare_af=0.01, platform="lrs"):
         result["Local depth"] = ("NOT_APPLICABLE", "n/a")
     elif svtype not in {"DEL", "DUP", "CNV"} or depth_status in {"NOT_AVAILABLE", "NO_RESULT", "NOT_EVALUATED", "NO_DEPTH_SUMMARY"}:
         result["Local depth"] = ("UNAVAILABLE", "No depth result")
+    elif depth_status == "REQUIRED_DEPTH_UNRESOLVED" or pattern == "NOT_EVALUABLE":
+        result["Local depth"] = ("UNRESOLVED", text(row, ["DEPTH_QUALITY"], "Insufficient depth evidence").replace("_", " ").lower())
+    elif depth_status == "EVALUATED" and text(row, ["DEPTH_SUPPORT_CLASS"]) == "DOES_NOT_SHOW_EXPECTED_COPY_CHANGE":
+        result["Local depth"] = ("REVIEW", f"ratio {ratio:.2f}\nno expected change" if ratio is not None else "No expected copy change")
     elif pattern in {"CONSISTENT_WITH_LOSS", "CONSISTENT_WITH_GAIN"}:
         expected = "CONSISTENT_WITH_LOSS" if svtype == "DEL" else "CONSISTENT_WITH_GAIN" if svtype == "DUP" else pattern
         state = "SUPPORTING" if pattern == expected else "REVIEW"
@@ -348,7 +403,7 @@ def event_evidence(row, rare_af=0.01, platform="lrs"):
         # Use short-read evidence actually produced by this workflow. The
         # local small-variant phase is not an SV phase or an SV+SNV pairing.
         focus = text(row, ["DIAGNOSTIC_FOCUS"])
-        if tier == "." and focus != ".":
+        if "EXOMISER_HPO_SCORE" not in row and tier == "." and focus != ".":
             result["Gene relevance"] = ("REPORTED", focus.replace("_", " ").lower())
         depth_match = text(row, ["CNVPYTOR_READ_DEPTH_MATCH"]).upper()
         depth_qc = text(row, ["CNVPYTOR_STATUS"]).upper()

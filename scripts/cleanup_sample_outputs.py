@@ -158,6 +158,11 @@ def final_archive_groups(folder, platform):
                    str(candidate.with_name("phase_pairs_source.tsv").relative_to(folder))], [
                 str(candidate.relative_to(folder))
             ]
+        # A generated SV-only projection is reproducible from the retained
+        # authoritative results; keep it during standard/resumable cleanup.
+        yield [f"{sample}_results.tsv.gz", f"{plot_root}/plot_run_manifest.tsv"], [
+            f"{plot_root}/sv_gene_view.tsv.gz",
+        ]
         yield [f"{sample}_results.tsv.gz"], [f"{plot_root}/plot_run_manifest.tsv"]
     yield [f"{sample}_results.tsv.gz",
            f"gene_discovery/{sample}_allele_assessment.tsv",

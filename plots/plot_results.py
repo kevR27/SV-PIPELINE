@@ -69,10 +69,84 @@ def native_hpo(frame, prefix):
         ax.invert_yaxis()
         ax.set_xlim(-.02, 1.02)
         ax.set_xlabel("Native AnnotSV / Exomiser phenotype score (not pathogenicity)")
-    ax.set_title("Phenotype query evidence by SV–gene association")
+    scopes = sorted({str(s) for s in source["EXOMISER_HPO_QUERY_SCOPE"] if str(s) not in MISSING})
+    scope_labels = {"PATIENT_OBSERVED": "Observed HPO",
+                    "CONFIRMED_OA_COHORT_FALLBACK": "Confirmed cohort OA fallback",
+                    "ASSUMED_OPTIC_ATROPHY_QUERY": "Assumed OA query, not observed",
+                    "SHARED_HON_REFERENCE": "Shared HON reference"}
+    scope_text = "; ".join(dict.fromkeys(scope_labels.get(token, token.replace("_", " ").lower())
+                           for scope in scopes for token in scope.split(";"))) or "Query provenance unavailable"
+    ax.set_title("Phenotype query evidence by SV–gene association\n" + scope_text, fontsize=11)
     fig.tight_layout()
     save_figure(fig, prefix, dpi=300)
     plt.close(fig)
+
+def genomiser_summary(rows, prefix):
+    """Report separate SV and small-variant units, not another candidate rank."""
+    sv = {}
+    small = {}
+    for row in rows:
+        source = row.get("SOURCE")
+        if source == "SV":
+            ident = row["SV_ID"]
+            kind = row.get("SVTYPE", ".")
+            status = row.get("GENOMISER_EVENT_REPORT_STATUS", ".")
+            entry = sv.setdefault(ident, (kind, set()))
+            if entry[0] != kind:
+                raise ValueError(f"Conflicting SV type for {ident}")
+            entry[1].add(status)
+        elif source == "GENOMISER_SMALL":
+            key = tuple(str(row.get(field, ".")) for field in ("CHROM", "START", "END", "REF", "ALT"))
+            if any(part.upper() in MISSING for part in key):
+                continue  # An incomplete allele cannot define a unique small variant.
+            small.setdefault(key, set()).add(str(row.get("GENOMISER_CONTRIBUTING", ".")).upper())
+    if not any(status != "." for _, statuses in sv.values() for status in statuses) and not small:
+        return
+    sv_records = []
+    for ident, (kind, statuses) in sv.items():
+        status = next(iter(statuses)) if len(statuses) == 1 else "CONFLICTING_REPORT_STATUS"
+        sv_records.append({"SV_ID": ident, "SVTYPE": kind, "REPORT_STATUS": status})
+    allele_records = []
+    for allele, states in small.items():
+        yes = {"1", "TRUE", "YES"}
+        no = {"0", "FALSE", "NO"}
+        status = ("At least one contributing model" if states & yes else
+                  "Noncontributing in all reported models" if states and states <= no else "Contribution unresolved")
+        allele_records.append(dict(zip(("CHROM", "START", "END", "REF", "ALT"), allele),
+                                   CONTRIBUTION_STATUS=status))
+    event_df = pd.DataFrame(sv_records, columns=["SV_ID", "SVTYPE", "REPORT_STATUS"])
+    allele_df = pd.DataFrame(allele_records, columns=["CHROM", "START", "END", "REF", "ALT", "CONTRIBUTION_STATUS"])
+    prefix.parent.mkdir(parents=True, exist_ok=True)
+    sv_counts = pd.crosstab(event_df["SVTYPE"], event_df["REPORT_STATUS"])
+    allele_counts = allele_df["CONTRIBUTION_STATUS"].value_counts()
+    # Export aggregated figure data, not another copy of the complete callset.
+    sv_counts.to_csv(str(prefix) + "_sv_counts.tsv", sep="\t")
+    allele_counts.rename("UNIQUE_REPORTED_ALLELES").to_csv(str(prefix) + "_small_counts.tsv", sep="\t", header=True)
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6), gridspec_kw={"width_ratios": [1.35, 1]})
+    if sv_counts.empty:
+        axes[0].text(.5, .5, "No master SVs", ha="center", transform=axes[0].transAxes)
+        axes[0].set_axis_off()
+    else:
+        sv_counts = sv_counts.rename(columns=lambda s: str(s).replace("_", " ").lower())
+        sv_counts.plot.barh(stacked=True, ax=axes[0])
+        axes[0].set_xlabel("Unique master SV IDs")
+        axes[0].set_ylabel("")
+        axes[0].legend(fontsize=7, loc="best")
+    axes[0].set_title("Genomiser reporting coverage")
+    if allele_counts.empty:
+        axes[1].text(.5, .5, "No identifiable reported small alleles", ha="center", transform=axes[1].transAxes)
+        axes[1].set_axis_off()
+    else:
+        allele_counts.sort_values().plot.barh(ax=axes[1])
+        axes[1].set_xlabel("Unique reported small alleles")
+        axes[1].set_ylabel("")
+    axes[1].set_title("Small-variant model contribution")
+    fig.suptitle("Native Genomiser results — independent evidence, not a combined rank")
+    fig.text(.5, .01, "Unreported master SVs are not necessarily filtered out or benign. Small alleles are counted only within reported Genomiser records; model contribution does not establish pathogenicity.", ha="center", fontsize=8, wrap=True)
+    fig.tight_layout(rect=(0, .08, 1, .94))
+    save_figure(fig, prefix, dpi=300)
+    plt.close(fig)
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -86,11 +160,15 @@ def main():
         p.error("--top-n must be positive")
     rows, fields = read_results(args.input)
     raw = pd.DataFrame(sv_gene_rows(rows), columns=[f for f in fields if not f.startswith("GENOMISER_")])
-    events = pd.DataFrame(event_rows(rows), columns=["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","SV_RANK_CATEGORY","SV_RANK"])
+    event_columns = ["SV_ID","SVTYPE","CHROM","START","END","CHR2","POS2","SVLEN","SV_RANK_CATEGORY","SV_RANK"]
+    if "SV_SIZE_BP" in fields:
+        event_columns.append("SV_SIZE_BP")
+    events = pd.DataFrame(event_rows(rows), columns=event_columns)
     frame = raw.loc[known(series(raw, "GENE"))].copy()
     out = Path(args.out_dir)
     def prefix(folder, name):
         return out / folder / (args.sample + "_" + name)
+    genomiser_summary(rows, prefix("05_candidate_prioritization", "genomiser_reporting"))
     # Select display genes from both existing event groups, preserving order.
     selected_genes = list(dict.fromkeys(g for _, group in frame.groupby("SV_RANK_CATEGORY", sort=False)
                                        for g in group["GENE"].drop_duplicates().head(args.top_n)))

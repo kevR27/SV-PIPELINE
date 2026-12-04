@@ -121,6 +121,15 @@ def normalize_svtype(series: pd.Series) -> pd.Series:
 
 
 def abs_svlen(df: pd.DataFrame) -> pd.Series:
+    # Current results already contain the validated event size. Missing sizes
+    # are intentional (e.g. unknown insertion length), not zero-length SVs.
+    if "SV_SIZE_BP" in df:
+        values = numeric(df["SV_SIZE_BP"])
+        values = values.where(values.gt(0) & np.isfinite(values))
+        type_col = first_existing(df, ["SVTYPE", "SV_type", "Type"])
+        if type_col:
+            values = values.mask(normalize_svtype(df[type_col]).eq("BND"))
+        return values
     col = first_existing(df, ["SVLEN", "SV_Length", "SV_length", "Length"])
     if col is not None:
         values = numeric(df[col]).abs()

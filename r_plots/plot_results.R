@@ -26,17 +26,23 @@ draw <- function() {
     effect <- unknown(field(dt, "SV_GENE_RELATIONSHIP"))
     af <- suppressWarnings(as.numeric(field(dt, "POPULATION_AF")))
     af_group <- ifelse(is.na(af) | af < 0 | af > 1, "Unknown", ifelse(af > .01, ">1%", ifelse(af == 0, "AF=0", "0–1%")))
+    af_status <- field(dt, "AF_STATUS")
+    af_group[!is.na(af_status) & af_status == "INVALID_AF_REVIEW"] <- "Invalid AF: review"
+    af_group[!is.na(af_status) & af_status == "AF_UNKNOWN"] <- "Unknown"
     counts <- table(effect, af_group)
     par(mar=c(13, 5, 3, 1))
-    barplot(t(counts), las=2, legend.text=TRUE, col=c("#80B1D3", "#FDB462", "#B3DE69", "#BDBDBD"),
+    af_colors <- c("AF=0"="#80B1D3", "0–1%"="#B3DE69", ">1%"="#FDB462", "Unknown"="#BDBDBD", "Invalid AF: review"="#CC79A7")
+    barplot(t(counts), las=2, legend.text=TRUE, col=unname(af_colors[colnames(counts)]),
             ylab="Distinct SV–gene associations", main="Population AF by SV–gene geometry", cex.names=.65)
   } else if (mode == "phenotype") {
     vals <- suppressWarnings(as.numeric(field(selected, "EXOMISER_HPO_SCORE")))
     status <- field(selected, "EXOMISER_HPO_STATUS")
     vals[is.na(status) | status != "EVALUATED"] <- NA_real_
-    par(mar=c(5, 16, 3, 1))
+    scopes <- unique(na.omit(field(selected, "EXOMISER_HPO_QUERY_SCOPE")))
+    scope_note <- if (!length(scopes)) "Query provenance unavailable" else if (any(grepl("ASSUMED_OPTIC_ATROPHY_QUERY", scopes, fixed=TRUE))) "Assumed optic atrophy query, not observed" else if (any(grepl("CONFIRMED_OA_COHORT_FALLBACK", scopes, fixed=TRUE))) "Confirmed cohort OA fallback" else if (any(grepl("SHARED_HON_REFERENCE", scopes, fixed=TRUE))) "Shared reference HPO included" else if (all(scopes == "PATIENT_OBSERVED")) "Observed patient HPO" else "See results for query provenance"
+    par(mar=c(5, 16, 4, 1))
     plot(vals, seq_along(vals), xlim=c(0,1), ylim=c(length(vals)+.5,.5), yaxt="n",
-         xlab="Native Exomiser HPO score", ylab="", pch=19, main="Phenotype query evidence")
+         xlab="Native Exomiser HPO score", ylab="", pch=19, main=paste("Phenotype query evidence", scope_note, sep="\n"))
     axis(2, at=seq_along(vals), labels=label, las=2, cex.axis=.55)
     if (anyNA(vals)) text(rep(.01, sum(is.na(vals))), which(is.na(vals)), "Unavailable", pos=4, cex=.6)
   } else if (mode == "checks") {
