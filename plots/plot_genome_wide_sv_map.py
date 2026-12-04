@@ -290,7 +290,7 @@ def draw_map(events, lengths, tracks, depth, labels, prefix):
     status = events["MAP_STATUS"].value_counts().to_dict()
     note = f"Each master SV is counted once; {status.get('PLOTTED', 0):,} anchors plotted; {len(events)-status.get('PLOTTED', 0):,} off-map/invalid/conflicting (see TSV)."
     note += "\nArcs connect reported BND/TRA partners; they do not reconstruct a rearrangement. Small events appear as points."
-    note += "\nDepth ribbon: measured depth pooled into 1 Mb bins, not absolute copy number; use local depth/Samplot for individual DEL/DUP." if not depth.empty else "\nDepth ribbon unavailable: no binned measured coverage supplied."
+    note += "\nDepth ribbon: measured depth pooled into 1 Mb bins, not absolute copy number; use the local depth plot for individual DEL/DUP." if not depth.empty else "\nDepth ribbon unavailable: no binned measured coverage supplied."
     fig.text(.5, .015, note, ha="center", fontsize=9)
     fig.subplots_adjust(left=.065, right=.91, top=.95, bottom=footer_height+legend_height+.09)
     save_figure(fig, prefix)
