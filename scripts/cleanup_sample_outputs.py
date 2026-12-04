@@ -21,7 +21,8 @@ def cleanup_groups(folder, platform):
                  "genomiser/sv.genomiser.prepared.vcf.gz"]
     yield [combined, combined + ".tbi", "genomiser/sv.genotype_projection.tsv",
            "genomiser/sv.genomiser.large_deletion_changes.tsv"], (
-        projected + [path + ".tbi" for path in projected] + ["genomiser/.sort_tmp/"]
+        projected + [path + ".tbi" for path in projected] + [path + ".csi" for path in projected]
+        + ["genomiser/sv.patient.vcf", "genomiser/small.sample_name.txt", "genomiser/.sort_tmp/"]
     )
 
     merged = f"sv/merged/{sample}_merged_SV"
@@ -31,6 +32,43 @@ def cleanup_groups(folder, platform):
     ]
     delly = f"sv/delly/{sample}_delly"
     if platform == "lrs":
+        coverage = f"coverage/{sample}"
+        # Full-resolution per-base coverage is not consumed by the current DAG.
+        # Keep the original QC statistics and the actual binned coverage.
+        yield [coverage + ".mosdepth.summary.txt", coverage + ".mosdepth.global.dist.txt",
+               f"coverage/binned/{sample}.10kb.regions.bed.gz"], [
+            coverage + ".per-base.bed.gz", coverage + ".per-base.bed.gz.csi",
+            coverage + ".per-base.bed.gz.tbi",
+        ]
+        final_evidence = f"gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz"
+        yield [final_evidence], [
+            f"gene_discovery/.postprocess_tmp/{sample}.{suffix}.tsv.gz"
+            for suffix in ("sv_evidence", "gnomad.delta", "complementary.delta", "multimodal.delta", "mitocarta.delta")
+        ]
+        # A previous needLR implementation kept a second copy in its native run.
+        # Only remove files that are byte-identical to the canonical results,
+        # and are not currently referenced by the cache manifest.
+        native_root = folder / "sv/needlr/annotate_out"
+        cache_manifest = native_root / ".completed_run.json"
+        if cache_manifest.is_file():
+            try:
+                cache_paths = {Path(row["path"]).resolve() for row in
+                               json.loads(cache_manifest.read_text())["outputs"]}
+            except (OSError, ValueError, KeyError, TypeError):
+                cache_paths = None
+        else:
+            cache_paths = None
+        needlr = f"sv/needlr/{sample}_needLR_RESULTS"
+        for extension, canonical in (("_RESULTS.tsv", needlr + ".tsv"),
+                                     (".vcf.gz", needlr + ".vcf.gz")):
+            if cache_paths is None or not retained_file(folder, canonical):
+                continue
+            for candidate in sorted(native_root.glob("run.*/*" + extension)):
+                if (candidate.is_file() and not candidate.is_symlink()
+                        and candidate.resolve() == candidate
+                        and candidate.resolve() not in cache_paths
+                        and filecmp.cmp(candidate, folder / canonical, shallow=False)):
+                    yield [canonical], [str(candidate.relative_to(folder))]
         yield [delly + ".vcf"], [delly + ".bcf"]
         yield [f"sv/cutesv/{sample}_cutesv.vcf"], ["sv/cutesv/tmp/"]
         clair3 = f"snp_clair3/{sample}.vcf.gz"
@@ -55,6 +93,11 @@ def cleanup_groups(folder, platform):
     ]
     gridss = f"sv/gridss/{sample}.gridss.vcf.gz"
     yield [gridss, gridss + ".tbi"], [f"sv/gridss/work/{sample}.gridss.vcf"]
+    # Only the scratch target BED is disposable; the focused VCF is retained.
+    focused = f"snp_deepvariant/{sample}.nuclear_mito_candidates.vcf.gz"
+    yield [focused, focused + ".tbi"], [f"snp_deepvariant/{sample}.nuclear_mito_targets.bed"]
+    melt_merged = f"mei/melt/{sample}.MEI.merged.vcf.gz"
+    yield [melt_merged, melt_merged + ".tbi"], ["mei/melt/.sorttmp/"]
     integrated = f"sv/integrated/{sample}_integrated_SV.vcf"
     yield [integrated + ".gz", integrated + ".gz.tbi"], [integrated]
     for vcf in sorted((folder / "mei/melt/families").glob("*.final_comp.vcf")):
@@ -64,6 +107,19 @@ def cleanup_groups(folder, platform):
                 yield [str(vcf.relative_to(folder)), f"mei/melt/{sample}.MEI.merged.vcf.gz"], [
                     f"mei/melt/work/{family}/run/",
                 ]
+
+
+def cleanup_tool(name):
+    for prefix, tool in (
+        ("genomiser/", "genomiser"), ("sv/merged/", "merge"), ("sv/delly/", "delly"),
+        ("coverage/", "mosdepth"), ("gene_discovery/.postprocess_tmp/", "postprocess"),
+        ("sv/needlr/", "needlr"), ("sv/cutesv/", "cutesv"), ("snp_clair3/", "clair3"),
+        ("snp_deepvariant/", "deepvariant"), ("sv/manta/", "manta"), ("sv/gridss/", "gridss"),
+        ("mei/melt/", "melt"), ("sv/integrated/", "integration"),
+    ):
+        if name.startswith(prefix):
+            return tool
+    raise ValueError(f"Unclassified cleanup path: {name}")
 
 
 def retained_file(folder, name):
@@ -125,6 +181,10 @@ def main():
     parser.add_argument("--platform", required=True, choices=["srs", "lrs"])
     parser.add_argument("sample_directory", type=Path, help="Completed output directory for one sample")
     parser.add_argument("--delete", action="store_true", help="Delete listed paths. The default is a preview.")
+    parser.add_argument("--tool", action="append", choices=[
+        "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
+        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration"
+    ], help="Limit cleanup to selected tools (repeatable); default: all supported tools")
     args = parser.parse_args()
     folder = args.sample_directory.resolve(strict=True)
     completed_at = completed_results(folder, args.platform)
@@ -132,6 +192,9 @@ def main():
     skipped = False
     for retained, candidates in cleanup_groups(folder, args.platform):
         for name in candidates:
+            tool = cleanup_tool(name)
+            if args.tool and tool not in args.tool:
+                continue
             path = folder / name
             if path.parent.resolve() != path.parent:
                 print(f"Skip {path} (parent is a symbolic link)")
@@ -155,10 +218,10 @@ def main():
                 print(f"Skip {path} ({error})")
                 skipped = True
                 continue
-            plan.append((path, directory, size))
+            plan.append((path, directory, size, tool))
 
-    for path, directory, size in plan:
-        print(f"{'Removing' if args.delete else 'Would remove'} {path} ({size:,} bytes)", flush=True)
+    for path, directory, size, tool in plan:
+        print(f"[{tool}] {'Removing' if args.delete else 'Would remove'} {path} ({size:,} bytes)", flush=True)
         if args.delete:
             if directory:
                 shutil.rmtree(path)
