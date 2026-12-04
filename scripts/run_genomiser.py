@@ -97,7 +97,7 @@ def validate_analysis(path):
     return analysis
 
 
-def prepare_vcf(vcf, sample, target, namefile):
+def prepare_vcf(vcf, sample, target, namefile, expected_sm=None):
     """Prepare an indexed, single-sample VCF without altering original variant calls."""
     observed = samples(vcf)
     if len(observed) != 1:
@@ -113,7 +113,7 @@ def prepare_vcf(vcf, sample, target, namefile):
             target.unlink()
         target.symlink_to(Path(vcf).resolve())
     else:
-        if observed[0].isdecimal() and sample.isdecimal():
+        if observed[0].isdecimal() and sample.isdecimal() and observed[0] != expected_sm:
             raise ValueError(f"Small-variant VCF belongs to sample {observed[0]}, expected {sample}")
         # A previous run may have linked this working path to the original VCF.
         if target.is_symlink():
@@ -165,6 +165,7 @@ def build_java_command(args, combined, options_file):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
+    parser.add_argument("--expected-sm", help="Documented BAM sample-name alias")
     parser.add_argument("--small-vcf", required=True)
     parser.add_argument("--sv-vcf", required=True)
     parser.add_argument("--sv-evidence", required=True, help="Integrated original caller evidence for the master SV VCF")
@@ -220,7 +221,7 @@ def main():
     out = Path(args.outdir)
     out.mkdir(parents=True, exist_ok=True)
     small, old_small = prepare_vcf(args.small_vcf, args.sample, out / "small.renamed.vcf.gz",
-                                   out / "small.sample_name.txt")
+                                   out / "small.sample_name.txt", args.expected_sm)
     # Jasmine and SURVIVOR merge calls rather than genotype a patient.
     old_sv = samples(args.sv_vcf)
     projected = out / "sv.patient.vcf"

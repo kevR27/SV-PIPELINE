@@ -35,10 +35,12 @@ def main():
     parser.add_argument("--bins-output", required=True)
     parser.add_argument("--min-size", type=int, default=100_000)
     parser.add_argument("--max-flank", type=int, default=5_000_000)
+    parser.add_argument("--min-interior-bins", type=int, default=3)
+    parser.add_argument("--min-flank-bins", type=int, default=2, help="Minimum valid bins on each side")
     args = parser.parse_args()
 
-    if args.min_size < 1:
-        parser.error("--min-size must be positive")
+    if min(args.min_size, args.max_flank, args.min_interior_bins, args.min_flank_bins) < 1:
+        parser.error("Size, flank and bin-count minima must be positive")
 
     candidates = pd.read_csv(args.candidates, sep="\t", dtype=str, low_memory=False)
     coverage = pd.read_csv(
@@ -52,6 +54,20 @@ def main():
     coverage["START"] = pd.to_numeric(coverage["START"], errors="coerce")
     coverage["END"] = pd.to_numeric(coverage["END"], errors="coerce")
     coverage["DEPTH"] = pd.to_numeric(coverage["DEPTH"], errors="coerce")
+    # mosdepth emits non-overlapping bins. Reject malformed or overlapping
+    # archived coverage instead of counting the same region as multiple bins.
+    geometry_valid = (
+        coverage["CHROM_NORMALIZED"].notna()
+        & np.isfinite(coverage["START"]) & np.isfinite(coverage["END"])
+        & (coverage["START"] >= 0) & (coverage["END"] > coverage["START"])
+        & (coverage["START"] % 1 == 0) & (coverage["END"] % 1 == 0)
+    )
+    if not geometry_valid.all():
+        raise ValueError("Coverage BED contains invalid bin coordinates")
+    coverage = coverage.sort_values(["CHROM_NORMALIZED", "START", "END"])
+    previous_end = coverage.groupby("CHROM_NORMALIZED")["END"].shift()
+    if (coverage["START"] < previous_end).any():
+        raise ValueError("Coverage BED contains duplicate or overlapping bins")
 
     candidates = candidates[candidates["SVTYPE"].isin(["DEL", "DUP"])].copy()
     candidates["START_NUM"] = pd.to_numeric(candidates["START"], errors="coerce")
@@ -110,16 +126,28 @@ def main():
             & (coverage["START"] < region_end)
         ].copy()
 
-        # Only complete interior/flank windows support the copy-depth comparison.
-        local["REGION"] = np.where(local["END"] <= start, "LEFT_FLANK",
-            np.where(local["START"] >= end, "RIGHT_FLANK",
+        # Use complete, non-overlapping bins; BED starts are zero-based, whereas
+        # VCF POS is one-based. Exclude bins crossing either SV breakpoint.
+        local["REGION"] = np.where((local["END"] <= start) & (local["START"] >= region_start), "LEFT_FLANK",
+            np.where((local["START"] >= end) & (local["END"] <= region_end), "RIGHT_FLANK",
                 np.where((local["START"] >= start) & (local["END"] <= end), "SV", "BOUNDARY")))
-        local["DEPTH"] = local["DEPTH"].where(np.isfinite(local["DEPTH"]) & (local["DEPTH"] >= 0))
-        flank_depth = local.loc[local["REGION"].isin(["LEFT_FLANK", "RIGHT_FLANK"]), "DEPTH"].median()
-        inside_depth = local.loc[local["REGION"] == "SV", "DEPTH"].median()
+        local["DEPTH"] = local["DEPTH"].where(np.isfinite(local["DEPTH"]) & (local["DEPTH"] >= 0) & (local["END"] > local["START"]))
+        interior = local.loc[local["REGION"] == "SV", "DEPTH"].dropna()
+        left = local.loc[local["REGION"] == "LEFT_FLANK", "DEPTH"].dropna()
+        right = local.loc[local["REGION"] == "RIGHT_FLANK", "DEPTH"].dropna()
+        flank_depth = pd.concat([left, right]).median()
+        inside_depth = interior.median()
         depth_ratio = inside_depth / flank_depth if pd.notna(flank_depth) and flank_depth > 0 else np.nan
+        if len(interior) < args.min_interior_bins:
+            depth_quality = "INSUFFICIENT_INTERIOR_BINS"
+        elif min(len(left), len(right)) < args.min_flank_bins:
+            depth_quality = "INSUFFICIENT_FLANK_BINS"
+        elif not (left.median() > 0 and right.median() > 0):
+            depth_quality = "UNUSABLE_FLANK_BASELINE"
+        else:
+            depth_quality = "ENOUGH_VALID_BINS"
 
-        if not np.isfinite(depth_ratio):
+        if depth_quality != "ENOUGH_VALID_BINS" or not np.isfinite(depth_ratio):
             pattern = "NOT_EVALUABLE"
         elif sv["SVTYPE"] == "DEL":
             pattern = "CONSISTENT_WITH_LOSS" if depth_ratio < 0.75 else "NOT_CLEAR"
@@ -144,6 +172,10 @@ def main():
             "MEDIAN_DEPTH_FLANKS": round(float(flank_depth), 3) if pd.notna(flank_depth) else ".",
             "DEPTH_RATIO": round(float(depth_ratio), 4) if pd.notna(depth_ratio) else ".",
             "DEPTH_PATTERN": pattern,
+            "DEPTH_QUALITY": depth_quality,
+            "DEPTH_INTERIOR_BINS": len(interior),
+            "DEPTH_LEFT_FLANK_BINS": len(left),
+            "DEPTH_RIGHT_FLANK_BINS": len(right),
             "DEPTH_INTERPRETATION_SCOPE": (
                 "DESCRIPTIVE_SAME_BAM_LOCAL_DEPTH_NOT_INDEPENDENT_VALIDATION"
             ),
@@ -176,7 +208,8 @@ def main():
             "PANEL_GENES_IN_SV", "MITOCARTA_GENES_IN_SV", "TOP_RELEVANT_GENES",
             "CHROM", "START", "END", "SVTYPE",
             "SV_SIZE_BP", "MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS",
-            "DEPTH_RATIO", "DEPTH_PATTERN", "DEPTH_INTERPRETATION_SCOPE",
+            "DEPTH_RATIO", "DEPTH_PATTERN", "DEPTH_QUALITY", "DEPTH_INTERIOR_BINS",
+            "DEPTH_LEFT_FLANK_BINS", "DEPTH_RIGHT_FLANK_BINS", "DEPTH_INTERPRETATION_SCOPE",
             "PLOT_BIN_BP",
         ],
     )

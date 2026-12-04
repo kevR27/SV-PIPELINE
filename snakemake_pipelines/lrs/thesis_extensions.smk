@@ -10,8 +10,12 @@ VEP_ASSEMBLY_EXT = config.get("vep_assembly", "GRCh38")
 VEP_CACHE_VERSION_EXT = int(config.get("vep_cache_version", 116))
 
 if not BAM_FREE_DOWNSTREAM:
+    lrs_preflight_bam = postprocess_bam
+    include: "../common/lrs_bam_preflight.smk"
+
     rule binned_read_depth:
         input:
+            preflight=rules.lrs_bam_preflight.output.tsv,
             bam=postprocess_bam,
             bai=lambda wc: bam_index_path(postprocess_bam(wc))
         output:

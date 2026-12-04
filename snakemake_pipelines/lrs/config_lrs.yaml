@@ -10,6 +10,10 @@ samples:
   "14996": "/DATA/casadei7/nanopore/WGS/14996_HMW_bam"
   "13048": "/DATA/casadei7/nanopore/WGS/2026_04_02_WGS_13048/bam"
 
+# Optional documented alignment read-group SM aliases (clinical ID -> BAM SM).
+# Missing SM is reported as REVIEW; a conflicting SM stops the run.
+bam_sample_names: {}
+
 path: "/DATA/casadei7/nanopore/WGS/RESULTS/"
 ref: "/DATA/Reference/hg38.fa"
 threads: 32
@@ -359,6 +363,8 @@ xci_threads: 32
 depth_base_bin_bp: 10000
 depth_min_mapq: 20
 large_sv_depth_min_size: 100000
+depth_min_interior_bins: 3
+depth_min_flank_bins: 2       # Valid coverage bins required on each flank.
 
 # Number of top genes/candidate gene-SV rows shown in the main thesis figures.
 # Change this single value to 20 or 30 if you want a shorter/longer display.

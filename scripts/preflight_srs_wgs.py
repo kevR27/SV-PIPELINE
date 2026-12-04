@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check SRS files and references before expensive analyses begin."""
+"""Check an original WGS alignment and reference before expensive analysis."""
 
 from __future__ import annotations
 
@@ -36,9 +36,9 @@ def record_file_check(
     return checked_path
 
 
-def check_bam_reference(bam_path, index_path, reference_index, checks):
+def check_bam_reference(bam_path, index_path, reference_index, checks, *, platform="srs", expected_sm=None):
     """Check actual alignment metadata; existing filenames alone are insufficient."""
-    label = "BAM/reference compatibility and paired reads"
+    label = "BAM/reference compatibility and alignment type"
     status = "FAIL"
     detail = "BAM, index or reference index is missing"
     if all(Path(path).is_file() for path in [bam_path, index_path, reference_index]):
@@ -70,8 +70,19 @@ def check_bam_reference(bam_path, index_path, reference_index, checks):
                     paired += int(read.is_paired)
                     if observed >= 1000:
                         break
-                status = "PASS" if same_reference and sorted_bam and indexed and tool_visible_index and paired > 0 else "FAIL"
+                correct_reads = observed > 0 and (paired > 0 if platform == "srs" else paired == 0)
+                status = "PASS" if same_reference and sorted_bam and indexed and tool_visible_index and correct_reads else "FAIL"
                 detail = f"same_reference={same_reference};coordinate_sorted={sorted_bam};paired_reads={paired}/{observed} checked;tool_visible_index={tool_visible_index}"
+                if expected_sm is not None:
+                    groups = bam.header.to_dict().get("RG", [])
+                    names = {str(rg["SM"]).strip() for rg in groups
+                             if rg.get("SM") and str(rg["SM"]).strip()}
+                    missing_sm = sum(not str(rg.get("SM") or "").strip() for rg in groups)
+                    identity_status = ("FAIL" if names and names != {str(expected_sm)} else
+                                       "REVIEW" if not names or missing_sm else "PASS")
+                    checks.append({"check": "BAM read-group sample identity",
+                                   "path": f"{bam_path};expected_SM={expected_sm};observed_SM={','.join(sorted(names)) or 'UNAVAILABLE'};read_groups_without_SM={missing_sm}",
+                                   "status": identity_status})
                 if mismatches:
                     detail += f";mismatching_contigs={len(mismatches)};examples=" + ",".join(mismatches[:5])
         except (ValueError, OSError) as error:
@@ -100,7 +111,7 @@ def write_results(
         writer.writerows(checks)
 
     report = {
-        "status": "FAIL" if failed else "PASS",
+        "status": "FAIL" if failed else "REVIEW" if any(c["status"] == "REVIEW" for c in checks) else "PASS",
         "failed": failed,
         "checks": checks,
     }
@@ -114,18 +125,21 @@ def write_results(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--platform", choices=["srs", "lrs"], default="srs")
+    parser.add_argument("--sample-id", help="Configured clinical sample ID (one BAM)")
+    parser.add_argument("--expected-sm", help="Documented BAM read-group SM alias; defaults to sample ID")
     parser.add_argument("--reference", required=True)
-    parser.add_argument("--panel-bed", required=True)
-    parser.add_argument("--gene-list", required=True)
-    parser.add_argument("--nuclear-mito-bed", required=True)
-    parser.add_argument("--gene-bed", required=True)
-    parser.add_argument("--exclude-bed", required=True)
-    parser.add_argument("--repeat-catalog", required=True)
-    parser.add_argument("--hpo-seeds", required=True)
-    parser.add_argument("--monarch-nodes", required=True)
-    parser.add_argument("--monarch-edges", required=True)
-    parser.add_argument("--annotsv-dir", required=True)
-    parser.add_argument("--vep-cache-dir", required=True)
+    parser.add_argument("--panel-bed")
+    parser.add_argument("--gene-list")
+    parser.add_argument("--nuclear-mito-bed")
+    parser.add_argument("--gene-bed")
+    parser.add_argument("--exclude-bed")
+    parser.add_argument("--repeat-catalog")
+    parser.add_argument("--hpo-seeds")
+    parser.add_argument("--monarch-nodes")
+    parser.add_argument("--monarch-edges")
+    parser.add_argument("--annotsv-dir")
+    parser.add_argument("--vep-cache-dir")
     parser.add_argument("--vep-cache-version", default="116")
     parser.add_argument("--gridss-enabled", choices=["true", "false"])
     parser.add_argument("--mt-enabled", choices=["true", "false"])
@@ -160,21 +174,28 @@ def main() -> int:
         (args.annotsv_dir, "AnnotSV directory"),
         (args.vep_cache_dir, "VEP cache directory"),
     ]
-    for path, label in required_resources:
-        record_file_check(path, label, checks)
+    if args.platform == "srs":
+        for path, label in required_resources:
+            if not path:
+                parser.error(f"SRS preflight requires {label}")
+            record_file_check(path, label, checks)
 
     for bam in args.bam:
         record_file_check(bam, "sample BAM", checks)
     for index in args.bai:
         record_file_check(index, "sample BAM index", checks)
-    if len(args.bam) != len(args.bai):
+    if not args.bam or len(args.bam) != len(args.bai):
         parser.error("Provide one BAM index per BAM in the same order")
+    if (args.sample_id or args.expected_sm) and len(args.bam) != 1:
+        parser.error("Sample identity validation requires exactly one BAM")
     for bam, index in zip(args.bam, args.bai):
-        check_bam_reference(bam, index, reference_index, checks)
-    record_file_check(
-        str(Path(args.vep_cache_dir) / "homo_sapiens" / f"{args.vep_cache_version}_GRCh38"),
-        "matching human GRCh38 VEP cache release", checks,
-    )
+        check_bam_reference(bam, index, reference_index, checks, platform=args.platform,
+                            expected_sm=args.expected_sm or args.sample_id)
+    if args.platform == "srs":
+        record_file_check(
+            str(Path(args.vep_cache_dir) / "homo_sapiens" / f"{args.vep_cache_version}_GRCh38"),
+            "matching human GRCh38 VEP cache release", checks,
+        )
 
     if args.gridss_enabled == "true":
         for suffix in (".amb", ".ann", ".bwt", ".pac", ".sa"):
@@ -220,6 +241,9 @@ def main() -> int:
         )
         raise SystemExit(f"Preflight failed: {details}")
 
+    for check in checks:
+        if check["status"] == "REVIEW":
+            print(f"[REVIEW] {check['check']}: {check['path']}")
     print(f"[OK] preflight_checks={len(checks)} output={args.output_tsv}")
     return 0
 

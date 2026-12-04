@@ -16,6 +16,11 @@ input_root: "/DATA/casadei7/Illumina_WGS"
 # Optional: skip previously excluded poor-quality sample directories.
 exclude_samples: ["7511", "7861"]
 
+# In auto mode, null discovers all eligible patients; a list selects only these.
+sample_ids: null
+# Optional documented alignment read-group SM aliases (clinical ID -> BAM SM).
+bam_sample_names: {}
+
 path: "/DATA/casadei7/Illumina_WGS/RESULTS"
 # Must match the actual aligner reference for all selected BAMs.
 ref: "/DATA/Reference/GRCh38_full_analysis_set_plus_decoy_hla.fa"
@@ -224,6 +229,8 @@ downstream_inv_strong_reads: 5       # Higher support tier, not validation.
 # The same clinical/biological questions as LRS, with short-read evidence.
 srs_event_breakpoint_gene_tolerance: 10000
 srs_large_sv_depth_min_size: 100000   # Evaluate DEL/DUP >=100 kb.
+depth_min_interior_bins: 3
+depth_min_flank_bins: 2       # Valid coverage bins required on each flank.
 # With conventional short reads, SNV-SV cis/trans phase is unresolved unless
 # independently established; WhatsHap small-variant phasing is not SV phasing.
 

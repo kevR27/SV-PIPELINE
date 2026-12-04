@@ -12,7 +12,9 @@ rule summarize_large_sv_depth:
         summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
         bins=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth_bins.tsv"
     params:
-        min_size=LARGE_SV_DEPTH_MIN_SIZE
+        min_size=LARGE_SV_DEPTH_MIN_SIZE,
+        min_interior_bins=int(config.get("depth_min_interior_bins", 3)),
+        min_flank_bins=int(config.get("depth_min_flank_bins", 2))
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -23,7 +25,8 @@ rule summarize_large_sv_depth:
             --coverage {input.coverage:q} \
             --summary-output {output.summary:q} \
             --bins-output {output.bins:q} \
-            --min-size {params.min_size}
+            --min-size {params.min_size} \
+            --min-interior-bins {params.min_interior_bins} --min-flank-bins {params.min_flank_bins}
         test -s {output.summary:q}
         test -s {output.bins:q}
         """
