@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 
-def female_samples(config, samples):
+def sample_sexes(config, samples):
     samples = [str(sample) for sample in samples]
     manual = config.get("female_samples") or []
     if not isinstance(manual, list):
@@ -20,6 +20,10 @@ def female_samples(config, samples):
             for row in reader:
                 sample = row["sample_id"].strip()
                 value = (row.get("sex") or "").strip().upper()
+                if value in {"", ".", "NA", "N/A", "NONE", "NULL", "UNKNOWN", "UNKNOWN_SEX", "NAN", "NOT_AVAILABLE"}:
+                    value = "UNKNOWN_SEX"
+                if value not in {"MALE", "FEMALE", "UNKNOWN_SEX"}:
+                    raise ValueError("Invalid sex entry for " + sample)
                 if sample not in samples:
                     continue
                 if sample in sex and sex[sample] != value:
@@ -30,7 +34,12 @@ def female_samples(config, samples):
             female.add(sample)
         elif value == "MALE" and sample in female:
             raise ValueError("female_samples conflicts with patient sex for " + sample)
-    return [sample for sample in samples if sample in female]
+    return {sample: "FEMALE" if sample in female else sex.get(sample, "UNKNOWN_SEX")
+            for sample in samples}
+
+
+def female_samples(config, samples):
+    return [sample for sample, sex in sample_sexes(config, samples).items() if sex == "FEMALE"]
 
 
 def sample_pattern(samples):
