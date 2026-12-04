@@ -61,10 +61,12 @@ def main():
     bed["CHROM"] = bed["CHROM"].map(normalize_chrom)
     bed["GENE_START"] = pd.to_numeric(bed["GENE_START"], errors="coerce")
     bed["GENE_END"] = pd.to_numeric(bed["GENE_END"], errors="coerce")
+    # Repeated names may describe transcripts or separate genomic loci.
+    # Keep every distinct interval so later overlaps are not lost.
     bed = (
         bed.dropna(subset=["GENE_START", "GENE_END", "GENE"])
+        .drop_duplicates(["CHROM", "GENE_START", "GENE_END", "GENE"])
         .sort_values(["CHROM", "GENE_START", "GENE_END", "GENE"])
-        .drop_duplicates(["CHROM", "GENE"])
     )
 
     candidate_cols = [

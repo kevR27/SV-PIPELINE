@@ -57,7 +57,7 @@ EVIDENCE_FIELDS = [
     "NEEDLR_AF", "NEEDLR_STATUS", "POPULATION_STATUS", "GNOMAD_SV_AF", "GNOMAD_SV_EXACT_MATCH",
     "GNOMAD_SV_MATCH_SCOPE", "EVENT_POPULATION_AF_CONFLICT",
     "DEPTH_EVALUATION", "DEPTH_RATIO", "DEPTH_PATTERN", "DEPTH_SUPPORT_CLASS",
-    "LONGPHASE", "LONGPHASE_MATCH", "LONGPHASE_GT", "LONGPHASE_PS", "LONGPHASE_PHASED",
+    "LONGPHASE", "LONGPHASE_MATCH", "LONGPHASE_GT", "LONGPHASE_PS", "LONGPHASE_PHASED", "LONGPHASE_MATCH_METHOD",
     "RECESSIVE_PAIR_STATUS", "GENE_INHERITANCE_CLASS", "GENE_MOI_SET",
     "STRAGLR", "STRAGLR_MATCH", "STRAGLR_CONTEXT", "TLDR", "TLDR_MATCH",
     "METHYLATION_CONTEXT", "METHYLATION_5MC_MEAN_PERCENT", "ALLELE_GENOTYPE", "GENOTYPE",
@@ -370,7 +370,9 @@ def event_evidence(row, rare_af=0.01, platform="lrs"):
     gt = text(row, ["LONGPHASE_GT"])
     ps = text(row, ["LONGPHASE_PS"])
     match = text(row, ["LONGPHASE", "LONGPHASE_MATCH"])
-    if (match in {"NO", "NOT_AVAILABLE", "NO_MATCH"} or phased == "NO") and "|" in gt and ps != ".":
+    if text(row, ["LONGPHASE_MATCH_METHOD"]) == "COORDINATE_ONLY":
+        result["SV phase"] = ("UNRESOLVED", "Nearby variant only")
+    elif (match in {"NO", "NOT_AVAILABLE", "NO_MATCH"} or phased == "NO") and "|" in gt and ps != ".":
         result["SV phase"] = ("UNRESOLVED", "Phase/link conflict")
     elif (phased == "YES" or "|" in gt) and ps != ".":
         result["SV phase"] = ("REPORTED", gt if gt != "." else "Phased")

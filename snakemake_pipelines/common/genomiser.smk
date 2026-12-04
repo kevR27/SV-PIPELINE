@@ -16,6 +16,7 @@ rule genomiser_genome:
         remm=config["genomiser_remm_hg38"],
         remm_index=config["genomiser_remm_hg38"] + ".tbi",
         runner=SCRIPTS + "/run_genomiser.py",
+        sample_names=SCRIPTS + "/discover_srs_samples.py",
         sv_normalizer=SCRIPTS + "/prepare_genomiser_sv_vcf.py"
     output:
         genes=PATH + "{sample}/genomiser/{sample}.genomiser.genes.tsv",

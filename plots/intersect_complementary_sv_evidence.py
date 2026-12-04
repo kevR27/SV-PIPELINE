@@ -3,7 +3,8 @@
 
 The Jasmine master SV set is never replaced. Straglr and TLDR are
 coordinate-aware complementary discovery layers; LongPhase is used as SV phasing
-evidence. Straglr loci merely located inside a large interval are recorded as
+evidence only when the original caller ID and breakpoints match. Nearby
+LongPhase records remain coordinate context. Straglr loci inside a large interval are recorded as
 context, not as support for that SV. Independent Straglr/TLDR findings without a
 same-locus master-SV match can be written to a separate table.
 """
@@ -167,11 +168,15 @@ def load_longphase(path: str) -> list[dict]:
     records = []
     with open_vcf(path) as fh:
         for line in fh:
+            if line.startswith("#CHROM"):
+                if len(line.rstrip("\n").split("\t")) != 10:
+                    raise ValueError("LongPhase evidence requires a single-patient VCF")
+                continue
             if line.startswith("#"):
                 continue
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 10:
-                continue
+            if len(fields) != 10:
+                raise ValueError("Malformed LongPhase VCF record")
 
             info = parse_info(fields[7])
             fmt = fields[8].split(":")
@@ -195,7 +200,10 @@ def load_longphase(path: str) -> list[dict]:
                     "svtype": svtype.upper(),
                     "gt": gt,
                     "ps": ps,
-                    "phased": "YES" if "|" in gt and len(set(gt.split("|"))) == 2 and "." not in gt and ps not in {"", "."} else "NO",
+                    "phased": "YES" if (
+                        gt in {"0|1", "1|0"} and "," not in fields[4]
+                        and fields[6] in {"PASS", "."} and ps not in {"", "."}
+                    ) else "NO",
                 }
             )
     return records
@@ -209,62 +217,71 @@ def chrom_index(records: list[dict]) -> dict[str, list[dict]]:
 
 
 def longphase_indexes(records: list[dict], bin_size: int):
-    by_id = {}
+    by_id = defaultdict(list)
     by_bin = defaultdict(list)
     for record in records:
         if record["id"] not in {"", ".", "NA"}:
-            by_id[record["id"]] = record
+            by_id[record["id"]].append(record)
         if record["start"] is not None:
             key = (record["chrom"], record["svtype"], record["start"] // bin_size)
             by_bin[key].append(record)
     return by_id, by_bin
 
 
-def find_longphase_match(row, svtype, chrom, start, end, id_columns, by_id, by_bin, tol):
-    ids = []
-    for col in id_columns:
-        if col in row.index:
-            ids.extend(split_ids(row[col]))
+def longphase_distance(row, svtype, chrom, start, end, record, tolerance):
+    if record["chrom"] != chrom or record["svtype"] != svtype:
+        return None
+    if svtype == "BND":
+        return same_breakend(row.to_dict(), record, tolerance)
+    if start is None or record["start"] is None:
+        return None
+    distance = abs(start - record["start"])
+    if svtype != "INS":
+        if end is None or record["end"] is None:
+            return None
+        distance = max(distance, abs(end - record["end"]))
+    return distance if distance <= tolerance else None
 
-    for candidate_id in ids:
-        if candidate_id in by_id:
-            rec = by_id[candidate_id]
-            if rec["chrom"] == chrom and (not svtype or rec["svtype"] == svtype):
-                if svtype == "BND" and same_breakend(row.to_dict(), rec, tol) is None:
-                    continue
-                return rec, 0
+
+def find_longphase_match(row, svtype, chrom, start, end, id_columns, by_id, by_bin, tol):
+    source_ids = set()
+    for column in id_columns:
+        for identifier in split_ids(row[column]):
+            # The discovery workflow phases Sniffles, the first Jasmine input.
+            if identifier.startswith("0_"):
+                source_ids.add(identifier[2:])
+            elif not re.match(r"^\d+_", identifier):
+                source_ids.add(identifier)
+
+    linked = []
+    for identifier in sorted(source_ids):
+        records = by_id.get(identifier, [])
+        if len(records) != 1:
+            continue
+        record = records[0]
+        distance = longphase_distance(row, svtype, chrom, start, end, record, tol)
+        if distance is not None:
+            linked.append((record, distance))
+    if len(linked) == 1:
+        record, distance = linked[0]
+        return record, distance, "CALLER_ID"
+    if len(linked) > 1:
+        return None, None, "AMBIGUOUS_CALLER_IDS"
 
     if svtype not in {"DEL", "INS", "DUP", "INV"} or start is None:
-        return None, None
-
+        return None, None, "NO_MATCH"
     center = start // tol
-    candidates = []
-    for b in [center - 1, center, center + 1]:
-        candidates.extend(by_bin.get((chrom, svtype, b), []))
+    nearby = []
+    for bin_number in [center - 1, center, center + 1]:
+        for record in by_bin.get((chrom, svtype, bin_number), []):
+            distance = longphase_distance(row, svtype, chrom, start, end, record, tol)
+            if distance is not None:
+                nearby.append((record, distance))
+    if len(nearby) == 1:
+        record, distance = nearby[0]
+        return record, distance, "COORDINATE_ONLY"
+    return None, None, "AMBIGUOUS_COORDINATES" if nearby else "NO_MATCH"
 
-    valid_candidates = []
-    best = None
-    best_distance = None
-    for rec in candidates:
-        if rec["start"] is None:
-            continue
-        start_dist = abs(start - rec["start"])
-        if svtype == "INS":
-            distance = start_dist
-            valid = start_dist <= tol
-        else:
-            rec_end = rec["end"] if rec["end"] is not None else rec["start"]
-            end_dist = abs(end - rec_end) if end is not None else start_dist
-            distance = max(start_dist, end_dist)
-            valid = start_dist <= tol and end_dist <= tol
-
-        if valid:
-            valid_candidates.append(rec)
-        if valid and (best_distance is None or distance < best_distance):
-            best = rec
-            best_distance = distance
-
-    return (best, best_distance) if len(valid_candidates) == 1 else (None, None)
 
 
 def main():
@@ -310,6 +327,7 @@ def main():
         ("LONGPHASE_PS", "."),
         ("LONGPHASE_PHASED", "NO" if args.longphase_vcf else "NOT_AVAILABLE"),
         ("LONGPHASE_MATCH_DISTANCE", "."),
+        ("LONGPHASE_MATCH_METHOD", "NOT_AVAILABLE"),
     ]:
         out[column] = default
 
@@ -397,13 +415,15 @@ def main():
                         if t["span_reads"] not in {"", ".", "nan"}:
                             tspan.append(t["span_reads"])
 
-            lp_rec, lp_dist = (None, None)
+            lp_rec, lp_dist = None, None
+            lp_method = "NO_MATCH" if args.longphase_vcf else "NOT_AVAILABLE"
             if args.longphase_vcf and start is not None:
-                lp_rec, lp_dist = find_longphase_match(
+                lp_rec, lp_dist, lp_method = find_longphase_match(
                     row, svtype, chrom, start, end, id_columns,
                     lp_by_id, lp_by_bin, max(args.longphase_breakpoint_tol, 1),
                 )
 
+            phase_linked = lp_rec is not None and lp_method == "CALLER_ID"
             evidence = {
                 "COMPLEMENTARY_MATCH_SCOPE": (
                     "FIRST_BREAKPOINT_CONTEXT" if svtype == "BND"
@@ -424,10 +444,11 @@ def main():
                 "TLDR_SPAN_READS": ";".join(sorted(set(tspan))) if tspan else ".",
                 "LONGPHASE_MATCH": "YES" if lp_rec else ("NO" if args.longphase_vcf else "NOT_AVAILABLE"),
                 "LONGPHASE_ID": lp_rec["id"] if lp_rec else ".",
-                "LONGPHASE_GT": lp_rec["gt"] if lp_rec else ".",
-                "LONGPHASE_PS": lp_rec["ps"] if lp_rec else ".",
-                "LONGPHASE_PHASED": lp_rec["phased"] if lp_rec else ("NO" if args.longphase_vcf else "NOT_AVAILABLE"),
+                "LONGPHASE_GT": lp_rec["gt"] if phase_linked else ".",
+                "LONGPHASE_PS": lp_rec["ps"] if phase_linked else ".",
+                "LONGPHASE_PHASED": lp_rec["phased"] if phase_linked else ("NO" if args.longphase_vcf else "NOT_AVAILABLE"),
                 "LONGPHASE_MATCH_DISTANCE": str(lp_dist) if lp_dist is not None else ".",
+                "LONGPHASE_MATCH_METHOD": lp_method,
             }
             cache[master_id] = evidence
 
