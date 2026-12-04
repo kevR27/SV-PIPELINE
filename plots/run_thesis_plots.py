@@ -174,9 +174,11 @@ def _main():
             "phasing/**/*phased*.vcf.gz",
         ],
     )
-    longphase = first_glob(sample_root, [
-        "phasing_longphase/*.longphase_SV.vcf.gz",
-        "phasing_longphase/*.longphase_SV.vcf",
+    # Compare like with like: WhatsHap and LongPhase small-variant VCFs.
+    # Joint SV phasing remains in candidate locus / allele-pair evidence.
+    longphase = first_existing_path([
+        sample_root / "phasing_longphase" / f"{s}.longphase.vcf.gz",
+        sample_root / "phasing_longphase" / f"{s}.longphase.vcf",
     ])
 
     methylation = first_glob(
@@ -222,7 +224,7 @@ def _main():
     jobs.extend([
         ([py, str(HERE / "build_candidate_review.py"), "--input", str(candidate_source),
           "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"]),
-          "--top-n", str(args.review_top_n)], [candidate_source]),
+          "--source-results", str(results_path), "--top-n", str(args.review_top_n)], [candidate_source, results_path]),
         ([py, str(HERE / "plot_candidate_evidence_matrix.py"), "--input", str(candidate_source),
           "--platform", args.platform,
           "--out-prefix", str(folders["candidates"] / f"{s}_candidate_evidence"),
