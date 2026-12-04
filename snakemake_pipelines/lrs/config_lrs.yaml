@@ -281,22 +281,11 @@ methylation_units: "percent"  # modkit bedMethyl column 11
 # ============================================================
 #  X-CHROMOSOME INACTIVATION (XCI)
 # ============================================================
-# Both methylation and XCI are limited to confirmed female samples.
-# Use sex=FEMALE in the private patient table or list confirmed IDs here.
-# Do not infer sex from sample IDs. An empty list does not mean all patients.
+# Genome-wide methylation retains its confirmed-female selection.
+# XCI auto screens known-female and unknown-sex samples using chrX evidence.
+# A missing sex is not a female assignment. Known males are not selected.
 female_samples: []
-# Run XCI only on appropriate XX samples with native-DNA ONT MM/ML methylation
-# tags. Do not add an XY sample simply because chrX reads are present.
-#
-# Example:
-# xci_samples:
-#   - "sample_A"
-#   - "sample_B"
-xci_samples: 
-  - "21930"
-  - "25428"
-  - "14996"
-  - "13048"
+xci_samples: auto  # auto, explicit patient list, or [] to disable
 
 # GRCh38 CpG-island BED used for read-level methylation clustering.
 # Required only when xci_samples is non-empty.
