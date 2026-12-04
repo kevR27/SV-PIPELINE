@@ -40,6 +40,7 @@ FIRST = [
     "SAMPLE_AUTOSOMAL_MEAN_DEPTH", "BLACKLIST_STATUS",
     "ALLELE_TECHNICAL_STATUS", "ALLELE_GENOTYPE", "DEPTH_EVALUATION", "DEPTH_SUPPORT_CLASS",
     "MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
+    "DEPTH_QUALITY", "DEPTH_INTERIOR_BINS", "DEPTH_LEFT_FLANK_BINS", "DEPTH_RIGHT_FLANK_BINS",
     "INVERSION_SUPPORT", "QUALITY_CHECK", "POPULATION_AF", "AF_STATUS",
     "AF_SOURCE", "POPULATION_CHECK", "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF",
     # Biological validity: predicted disruption, dosage and mechanism.
@@ -194,7 +195,9 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
         if item:
             check_event_fields(row, item, ("CHROM", "START", "END", "SVTYPE"), "depth summary")
         for name in ("MEDIAN_DEPTH_INSIDE", "MEDIAN_DEPTH_FLANKS", "DEPTH_RATIO",
-                     "DEPTH_PATTERN", "DEPTH_INTERPRETATION_SCOPE", "PLOT_BIN_BP"):
+                     "DEPTH_PATTERN", "DEPTH_QUALITY", "DEPTH_INTERIOR_BINS",
+                     "DEPTH_LEFT_FLANK_BINS", "DEPTH_RIGHT_FLANK_BINS",
+                     "DEPTH_INTERPRETATION_SCOPE", "PLOT_BIN_BP"):
             row[name] = value(item, name)
         kind = value(row, "SVTYPE")
         size, _ = event_size(row)
