@@ -13,7 +13,7 @@ from filter_sv_evidence import configured_blacklist
 from female_samples import female_samples, sample_pattern
 CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 
-from discover_srs_samples import resolve_sample_bams, bam_index_path
+from discover_srs_samples import resolve_sample_bams, bam_index_path, expected_bam_sm
 
 BAMS = resolve_sample_bams(config["samples"])
 SAMPLES = list(BAMS)
@@ -135,6 +135,7 @@ GENOMISER_TARGETS = expand(
 
 rule all:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         # QC
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt", sample=SAMPLES),
@@ -217,8 +218,17 @@ rule all:
 # QC           #
 ################
 
+# Shared LRS validation runs once per patient, before BAM-dependent jobs.
+def lrs_preflight_bam(wc):
+    return BAMS[wc.sample]
+
+
+include: "../common/lrs_bam_preflight.smk"
+
+
 rule mosdepth_coverage:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample])
     output:
@@ -233,13 +243,14 @@ rule mosdepth_coverage:
         """
         set -euo pipefail
         mkdir -p "$(dirname {output.global_dist:q})"
-        mosdepth -t {threads} {params.prefix:q} {input.bam:q}
+        mosdepth -t {threads} --no-per-base {params.prefix:q} {input.bam:q}
         test -s {output.global_dist:q}
         test -s {output.summary:q}
         """
 
 rule dorado_summary:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: DORADO_SUMMARY_BAMS[wc.sample]
     output:
         tsv=PATH + "{sample}/qc/{sample}.dorado_summary.tsv"
@@ -275,6 +286,7 @@ rule summarize_dorado_qc:
 
 rule read_length_n50:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         script=SCRIPTS + "/calc_bam_n50.py"
     output:
@@ -298,6 +310,7 @@ rule read_length_n50:
 
 rule clair3_snp_calling:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -357,6 +370,7 @@ rule secondary_mtdna_candidate_review:
 
 rule whatsHap_phasing:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         vcf=rules.clair3_snp_calling.output.vcf,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
@@ -399,6 +413,7 @@ rule whatsHap_phasing:
 
 rule sniffles2_sv:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -430,6 +445,7 @@ rule sniffles2_sv:
 
 rule cutesv:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -468,11 +484,12 @@ rule cutesv:
 
 rule delly_lr:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
-        bcf=PATH + "{sample}/sv/delly/{sample}_delly.bcf",
+        bcf=temp(PATH + "{sample}/sv/delly/{sample}_delly.bcf"),
         vcf=PATH + "{sample}/sv/delly/{sample}_delly.vcf"
     params:
         outdir=PATH + "{sample}/sv/delly"
@@ -726,6 +743,7 @@ rule summarize_caller_support:
 
 rule sniffles2_needlr_query:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -825,6 +843,7 @@ rule needlr_annotation:
 
 rule straglr:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -1013,6 +1032,7 @@ rule modkit_pileup:
     wildcard_constraints:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -1061,6 +1081,7 @@ rule modkit_extract:
     wildcard_constraints:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
@@ -1091,6 +1112,7 @@ rule modkit_extract:
 
 rule longphase_phasing:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         vcf=rules.clair3_snp_calling.output.vcf,
         # Use the same-patient genotyped Sniffles VCF for phasing. Jasmine is
         # the annotation/master consensus, but its cross-caller merge is not a
@@ -1139,6 +1161,7 @@ rule longphase_phasing:
 
 rule tldr_mei_confirmation:
     input:
+        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
