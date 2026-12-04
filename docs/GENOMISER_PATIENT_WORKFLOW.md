@@ -4,7 +4,7 @@ Genomiser uses the configured Exomiser CLI (15.1.0 and compatible 2512 resources
 
 Obtain the GRCh38 ReMM resource and its matching index from the official release, for example [ReMM v0.4 hg38](https://kircherlab.bihealth.org/download/ReMM/ReMM.v0.4.hg38.tsv.gz). Verify the release checksum and index before use. Configure the private patient profiles TSV using `reference/patient_profiles.template.tsv`; keep patient data outside Git.
 
-Use observed HPO terms in the primary patient query. A confirmed optic-atrophy cohort may use `confirmed_optic_atrophy_cohort: true` only if independently confirmed for that patient group. Never apply the fallback to technical controls. Shared HON reference terms are optional reference assumptions, not documented symptoms. Preserve the phenotype provenance in the output.
+Use observed HPO terms when available. With `default_optic_atrophy_query: true`, missing clinical rows or positive HPO use HP:0000648 as an explicitly assumed research query, not an observed phenotype. The independently confirmed cohort setting remains distinct. Explicit OA absence is not overridden; technical controls must be listed in `default_oa_exclude_samples` (GIAB IDs are excluded automatically). Unknown age/sex remain unknown. The assumed query is not passed as an observed finding to allele assessment. Shared HON terms remain optional reference assumptions. Preserve the clinical-context provenance.
 
 ## Input and execution
 
