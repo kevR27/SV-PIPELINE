@@ -10,12 +10,8 @@ VEP_ASSEMBLY_EXT = config.get("vep_assembly", "GRCh38")
 VEP_CACHE_VERSION_EXT = int(config.get("vep_cache_version", 116))
 
 if not BAM_FREE_DOWNSTREAM:
-    lrs_preflight_bam = postprocess_bam
-    include: "../common/lrs_bam_preflight.smk"
-
     rule binned_read_depth:
         input:
-            preflight=rules.lrs_bam_preflight.output.tsv,
             bam=postprocess_bam,
             bai=lambda wc: bam_index_path(postprocess_bam(wc))
         output:
@@ -63,7 +59,7 @@ rule vep_small_variants:
             --output_file {output.txt:q} \
             --cache \
             --offline \
-            --dir_cache {VEP_CACHE_DIR_EXT} \
+            --dir_cache {VEP_CACHE_DIR_EXT:q} \
             --cache_version {VEP_CACHE_VERSION_EXT} \
             --assembly {VEP_ASSEMBLY_EXT} \
             --canonical \
@@ -74,7 +70,7 @@ rule vep_small_variants:
             --regulatory \
             --allele_number \
             --uploaded_allele \
-            --force_overwrite \
+            --force_overwrite --no_stats \
             --fork {threads}
         test -s {output.txt:q}
         """
