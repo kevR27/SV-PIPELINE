@@ -1,3 +1,8 @@
+LARGE_SV_DEPTH_MIN_SIZE = int(config.get(
+    "srs_large_sv_depth_min_size" if MASTER_REVIEW_PLATFORM == "srs" else "large_sv_depth_min_size",
+    100000,
+))
+
 # Native AnnotSV patient phenotype evidence. Uses the same Phenopacket as Genomiser.
 # The separate positive-control target below is intentionally explicit.
 rule annotsv_patient_phenotype:
@@ -148,7 +153,7 @@ rule build_results:
     output:
         tsv=PATH + "{sample}/{sample}_results.tsv.gz"
     params:
-        depth_min=config.get("srs_large_sv_depth_min_size", 100000) if MASTER_REVIEW_PLATFORM == "srs" else config.get("large_sv_depth_min_size", 100000),
+        depth_min=LARGE_SV_DEPTH_MIN_SIZE,
         size=config.get("downstream_size_cutoff_bp", config.get("downstream_size_cutoff", 1000)),
         af=config.get("downstream_max_population_af", config.get("downstream_max_af", 0.01)),
         inv_min=config.get("downstream_inv_min_reads", 3),

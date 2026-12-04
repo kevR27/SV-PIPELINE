@@ -575,32 +575,11 @@ rule gridss_sv_calling:
 # Use the shared scripts to compare caller evidence in a consistent table.
 # ============================================================
 
-rule manta_caller_parse:
-    input:
-        vcf=rules.manta_sv_calling.output.vcf
-    output:
-        tsv=PATH + "{sample}/parsed/{sample}.manta.caller.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/parse_sv_caller_vcf.py --vcf {input.vcf:q} --caller Manta --output {output.tsv:q}
-        """
-
-
-rule delly_caller_parse:
-    input:
-        vcf=rules.delly_sv_calling.output.vcf
-    output:
-        tsv=PATH + "{sample}/parsed/{sample}.delly.caller.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/parse_sv_caller_vcf.py --vcf {input.vcf:q} --caller Delly --output {output.tsv:q}
-        """
+SV_CALLERS = {
+    "manta": ("Manta", rules.manta_sv_calling.output.vcf),
+    "delly": ("Delly", rules.delly_sv_calling.output.vcf),
+}
+include: "../common/parse_sv_callers.smk"
 
 
 rule filter_manta_sv:
@@ -611,7 +590,7 @@ rule filter_manta_sv:
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.manta_sv_calling.output.vcf,
-        tsv=rules.manta_caller_parse.output.tsv
+        tsv=PATH + "{sample}/parsed/{sample}.manta.caller.tsv"
     output:
         tsv=PATH + "{sample}/parsed/{sample}.manta.evidence.filtered.tsv",
         ids=PATH + "{sample}/parsed/{sample}.manta.pass.ids.txt",
@@ -643,7 +622,7 @@ rule filter_delly_sv:
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         vcf=rules.delly_sv_calling.output.vcf,
-        tsv=rules.delly_caller_parse.output.tsv
+        tsv=PATH + "{sample}/parsed/{sample}.delly.caller.tsv"
     output:
         tsv=PATH + "{sample}/parsed/{sample}.delly.evidence.filtered.tsv",
         ids=PATH + "{sample}/parsed/{sample}.delly.pass.ids.txt",
@@ -934,81 +913,9 @@ rule combine_sv_and_cnv_calls:
 # AnnotSV describes gene overlap; Monarch adds phenotype context.
 # ============================================================
 
-rule annotsv_annotations_check:
-    input:
-        genes=lambda wc: [str(p) for p in (Path(ANNOTSV_ANNOTATIONS_DIR) / "Annotations_Human" / "Genes" / "GRCh38").glob("genes.ENSEMBL.sorted*.bed")]
-    output:
-        marker=PATH + "reference_checks/annotsv_annotations.ok"
-    params:
-        annotations=ANNOTSV_ANNOTATIONS_DIR
-    shell:
-        """
-        set -euo pipefail
-        test -d {params.annotations:q}/Annotations_Human
-        python {SCRIPTS:q}/check_annotsv_gene_resource.py --annotations-dir {params.annotations:q}
-        mkdir -p "$(dirname {output.marker:q})"
-        touch {output.marker:q}
-        """
-
-
-# Shared annotation checks used by both LRS and SRS.
+ANNOTSV_CHECK_MARKER = PATH + "reference_checks/annotsv_annotations.ok"
+include: "../common/sv_annotation.smk"
 include: "../common/annotsv_evidence_audit.smk"
-
-
-rule annotsv_annotation:
-    input:
-        vcf=rules.combine_sv_and_cnv_calls.output.vcf,
-        marker=rules.annotsv_annotations_check.output.marker
-    output:
-        tsv=PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.tsv",
-        unannotated=PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.unannotated.tsv"
-    params:
-        outdir=PATH + "{sample}/sv/annotsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        set -euo pipefail
-        mkdir -p {params.outdir:q}
-        : > {output.unannotated:q}
-        AnnotSV -SVinputFile {input.vcf:q} -annotationsDir {ANNOTSV_ANNOTATIONS_DIR:q} \
-            -outputDir {params.outdir:q} -outputFile {wildcards.sample}_merged_SV.annotsv.tsv \
-            -genomeBuild GRCh38 -candidateGenesFile {GENE_LIST:q} -candidateGenesFiltering 0 \
-            -tx ENSEMBL -REreport 1 -benignAF {ANNOTSV_BENIGN_AF} -hpo ""
-        """
-
-
-
-rule extract_sv_genes:
-    input:
-        annotsv=rules.annotsv_annotation.output.tsv
-    output:
-        genes=PATH + "{sample}/gene_discovery/{sample}_SV_genes.txt"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.genes:q})"
-        python {SCRIPTS:q}/extract_annotsv_genes.py --annotsv {input.annotsv:q} --output {output.genes:q}
-        """
-
-
-
-rule human_gene_phenotypes:
-    input:
-        genes=rules.extract_sv_genes.output.genes,
-        hpo=DISCOVERY_HPO_FILE,
-        nodes=MONARCH_NODES,
-        edges=MONARCH_EDGES
-    output:
-        tsv=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        python {SCRIPTS:q}/monarch_human_gene_phenotypes.py --genes {input.genes:q} --hpo-anchors {input.hpo:q} \
-            --nodes {input.nodes:q} --edges {input.edges:q} --output {output.tsv:q}
-        """
 
 
 rule vep_sv_annotation:
@@ -1416,6 +1323,9 @@ rule benchmark_sv_callset:
 include: "../common/patient_profiles.smk"
 include: "../common/annotsv_phenotype.smk"
 include: "../common/genomiser.smk"
-include: "srs_interpretation.smk"
+SV_DEPTH_COVERAGE = rules.mosdepth_coverage.output.regions
+SMALL_VARIANT_VEP = rules.vep_small_variants.output.tsv
+PHASED_SMALL_VARIANTS = rules.whatshap_phasing.output.phased
+include: "../common/sv_interpretation.smk"
 include: "../common/benchmark_genomiser.smk"
 

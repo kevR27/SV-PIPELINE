@@ -1,5 +1,21 @@
 # Repository-wide audit
 
+## Shared workflow rules
+
+The reference inventory establishes where a utility is used. It also needs a comparison of the rule bodies to identify duplicated workflow code.
+
+SRS and LRS now include three shared files under `snakemake_pipelines/common/`:
+
+- `parse_sv_callers.smk` replaces five copies of the caller parser rule with one rule and a caller-to-VCF mapping in each discovery workflow.
+- `sv_annotation.smk` contains the resource check, genome-wide AnnotSV annotation, gene extraction and Monarch gene-phenotype annotation used by both discovery workflows.
+- `sv_interpretation.smk` contains large-SV depth assessment, large-SV gene context and small-variant pairing. Each workflow supplies its coverage, VEP and phased VCF inputs.
+
+The duplicated `srs_interpretation.smk` file was removed. The shared depth threshold also supplies the final result assembly. Unused `GENEBED`, `HON_HPO_SEEDS` and `ROOT` assignments were removed from the LRS postprocessing and archive wrappers.
+
+For explicit SRS rule targets, use `summarize_large_sv_depth`, `build_large_sv_gene_context` and `build_snv_sv_candidates`. Caller parsing is requested by its output TSV, such as `<results>/<sample>/parsed/<sample>.delly.caller.tsv`. The usual per-sample results target continues to select all required rules.
+
+This consolidation received static source and dependency review. Existing source-location assertions were updated. Tests and workflows were not executed.
+
 ## Scope and reproducibility
 
 The pre-cleanup repository at commit `38cc1fe96d9eff203461e82e5c3fa289ced322f4` contained 243 tracked files, 223 scanned text sources, 94 utilities and 58 reference/configuration/environment resources. The [full CI run](https://github.com/kevR27/SV-PIPELINE/actions/runs/47183161454) passed 343 Python tests, R rendering, SRS/LRS and archived workflow parsing including Genomiser. The repository inventory test traverses all tracked text files, identifies explicit dependency references and reports utility/resource reachability. It is conservative, not proof of semantic correctness, runtime coverage, or the completeness of external reference data.

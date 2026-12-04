@@ -4,7 +4,6 @@
 
 DEPTH_BASE_BIN_BP = config.get("depth_base_bin_bp", 10000)
 DEPTH_MIN_MAPQ = config.get("depth_min_mapq", 20)
-LARGE_SV_DEPTH_MIN_SIZE = config.get("large_sv_depth_min_size", 100000)
 R_TOP_CANDIDATES = config.get("r_plot_top_candidates", 50)
 VEP_CACHE_DIR_EXT = config.get("vep_cache_dir")
 VEP_ASSEMBLY_EXT = config.get("vep_assembly", "GRCh38")
@@ -39,56 +38,6 @@ if not BAM_FREE_DOWNSTREAM:
             test -s {output.regions:q}
             test -s {output.summary:q}
             """
-
-
-rule summarize_large_sv_depth:
-    input:
-        candidates=rules.sv_gene_effects.output.tsv,
-        coverage=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
-        relationship=SCRIPTS + "/sv_gene_relationship.py",
-        size_script=SCRIPTS + "/sv_review.py",
-        script=SCRIPTS + "/summarize_large_sv_depth.py"
-    output:
-        summary=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth.tsv",
-        bins=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_depth_bins.tsv"
-    params:
-        min_size=LARGE_SV_DEPTH_MIN_SIZE
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} \
-            --candidates {input.candidates:q} \
-            --coverage {input.coverage:q} \
-            --summary-output {output.summary:q} \
-            --bins-output {output.bins:q} \
-            --min-size {params.min_size}
-        test -e {output.summary:q}
-        test -e {output.bins:q}
-        """
-
-
-rule build_large_sv_gene_context:
-    input:
-        candidates=rules.sv_gene_effects.output.tsv,
-        depth=rules.summarize_large_sv_depth.output.summary,
-        gene_bed=GENE_BED,
-        script=SCRIPTS + "/build_large_sv_gene_context.py"
-    output:
-        tsv=PATH + "{sample}/gene_discovery/final/{sample}_large_sv_genes.tsv"
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} \
-            --candidates {input.candidates:q} \
-            --depth-summary {input.depth:q} \
-            --gene-bed {input.gene_bed:q} \
-            --output {output.tsv:q}
-        test -e {output.tsv:q}
-        """
 
 
 rule vep_small_variants:
@@ -126,26 +75,10 @@ rule vep_small_variants:
         """
 
 
-rule build_snv_sv_candidates:
-    input:
-        vep=rules.vep_small_variants.output.txt,
-        phased=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
-        sv=rules.sv_gene_effects.output.tsv,
-        script=SCRIPTS + "/build_snv_sv_candidates.py"
-    output:
-        tsv=PATH + "{sample}/gene_discovery/final/{sample}_snv_sv_candidates.tsv"
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        python {input.script:q} \
-            --vep {input.vep:q} \
-            --phased-vcf {input.phased:q} \
-            --sv-candidates {input.sv:q} \
-            --output {output.tsv:q}
-        test -e {output.tsv:q}
-        """
+SV_DEPTH_COVERAGE = PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz"
+SMALL_VARIANT_VEP = rules.vep_small_variants.output.txt
+PHASED_SMALL_VARIANTS = PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz"
+include: "../common/sv_interpretation.smk"
 
 
 rule r_population_gene_effect:

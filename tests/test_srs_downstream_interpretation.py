@@ -35,11 +35,11 @@ class SrsDownstreamInterpretationTests(unittest.TestCase):
         self.assertIn("SURVIVOR merge {output.list_file:q}", snake)
         self.assertIn("{SURVIVOR_MIN_SUPPORT}", snake)
         self.assertIn("combine_sv_and_cnv_calls.output.vcf", snake)
-        self.assertIn('include: "srs_interpretation.smk"', snake)
+        self.assertIn('include: "../common/sv_interpretation.smk"', snake)
 
     def test_srs_review_outputs_are_in_default_target(self):
         snake = (SRS / "Snakefile_SRS_WGS").read_text()
-        module = (SRS / "srs_interpretation.smk").read_text()
+        module = (SRS.parent / "common" / "sv_interpretation.smk").read_text()
         for suffix in (
             "_results.tsv.gz",
             "_large_sv_depth.tsv",
@@ -48,8 +48,8 @@ class SrsDownstreamInterpretationTests(unittest.TestCase):
         ):
             self.assertIn(suffix, snake)
         for rule in (
-            "srs_large_sv_depth",
-            "srs_snv_sv_candidates",
+            "summarize_large_sv_depth",
+            "build_snv_sv_candidates",
         ):
             self.assertIn(f"rule {rule}:", module)
 

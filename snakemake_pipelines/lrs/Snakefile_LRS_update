@@ -494,61 +494,12 @@ rule delly_lr:
 # Caller evidence normalization + filter  #
 ############################################
 
-rule sniffles2_caller_parse:
-    input:
-        parser_script=SCRIPTS + "/parse_sv_caller_vcf.py",
-        parser_common=SCRIPTS + "/sv_evidence_common.py",
-        vcf=rules.sniffles2_sv.output.vcf
-    output:
-        tsv=PATH + "{sample}/parsed/{sample}.sniffles.caller.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/parse_sv_caller_vcf.py \
-            --vcf {input.vcf:q} \
-            --caller Sniffles2 \
-            --output {output.tsv:q}
-        """
-
-
-rule cutesv_caller_parse:
-    input:
-        parser_script=SCRIPTS + "/parse_sv_caller_vcf.py",
-        parser_common=SCRIPTS + "/sv_evidence_common.py",
-        vcf=rules.cutesv.output.vcf
-    output:
-        tsv=PATH + "{sample}/parsed/{sample}.cutesv.caller.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/parse_sv_caller_vcf.py \
-            --vcf {input.vcf:q} \
-            --caller cuteSV \
-            --output {output.tsv:q}
-        """
-
-
-rule delly_caller_parse:
-    input:
-        parser_script=SCRIPTS + "/parse_sv_caller_vcf.py",
-        parser_common=SCRIPTS + "/sv_evidence_common.py",
-        vcf=rules.delly_lr.output.vcf
-    output:
-        tsv=PATH + "{sample}/parsed/{sample}.delly.caller.tsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/parse_sv_caller_vcf.py \
-            --vcf {input.vcf:q} \
-            --caller delly \
-            --output {output.tsv:q}
-        """
+SV_CALLERS = {
+    "sniffles": ("Sniffles2", rules.sniffles2_sv.output.vcf),
+    "cutesv": ("cuteSV", rules.cutesv.output.vcf),
+    "delly": ("delly", rules.delly_lr.output.vcf),
+}
+include: "../common/parse_sv_callers.smk"
 
 
 rule filter_sniffles_sv:
@@ -559,7 +510,7 @@ rule filter_sniffles_sv:
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.sniffles2_sv.output.vcf,
-        caller_tsv=rules.sniffles2_caller_parse.output.tsv
+        caller_tsv=PATH + "{sample}/parsed/{sample}.sniffles.caller.tsv"
     output:
         tsv=PATH + "{sample}/parsed/{sample}.sniffles.evidence.filtered.tsv",
         ids=PATH + "{sample}/parsed/{sample}.sniffles.pass.ids.txt",
@@ -601,7 +552,7 @@ rule filter_cutesv_sv:
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.cutesv.output.vcf,
-        caller_tsv=rules.cutesv_caller_parse.output.tsv
+        caller_tsv=PATH + "{sample}/parsed/{sample}.cutesv.caller.tsv"
     output:
         tsv=PATH + "{sample}/parsed/{sample}.cutesv.evidence.filtered.tsv",
         ids=PATH + "{sample}/parsed/{sample}.cutesv.pass.ids.txt",
@@ -642,7 +593,7 @@ rule filter_delly_sv:
         reference_fai=REF + ".fai",
         coverage=rules.mosdepth_coverage.output.summary,
         caller_vcf=rules.delly_lr.output.vcf,
-        caller_tsv=rules.delly_caller_parse.output.tsv
+        caller_tsv=PATH + "{sample}/parsed/{sample}.delly.caller.tsv"
     output:
         tsv=PATH + "{sample}/parsed/{sample}.delly.evidence.filtered.tsv",
         ids=PATH + "{sample}/parsed/{sample}.delly.pass.ids.txt",
@@ -926,104 +877,8 @@ rule straglr_annotation:
 # AnnotSV — master genome-wide annotation from Jasmine VCF    #
 ###############################################################
 
-rule annotsv_annotations_check:
-    input:
-        script=SCRIPTS + "/check_annotsv_gene_resource.py",
-        common=SCRIPTS + "/sv_evidence_common.py",
-        genes=lambda wc: [str(p) for p in (Path(ANNOTSV_ANNOTATIONS_DIR) / "Annotations_Human" / "Genes" / "GRCh38").glob("genes.ENSEMBL.sorted*.bed")]
-    output:
-        marker=ANNOTSV_ANNOTATIONS_DIR + "/.installed"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        set -euo pipefail
-        test -d {ANNOTSV_ANNOTATIONS_DIR}/Annotations_Human
-        python {input.script:q} --annotations-dir {ANNOTSV_ANNOTATIONS_DIR:q}
-        touch {output.marker:q}
-        """
-
-
-rule annotsv_annotation:
-    input:
-        vcf=rules.jasmine_merge.output.vcf,
-        annotations=rules.annotsv_annotations_check.output.marker
-    output:
-        tsv=PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.tsv",
-        unannotated=PATH + "{sample}/sv/annotsv/{sample}_merged_SV.annotsv.unannotated.tsv"
-    params:
-        outdir=PATH + "{sample}/sv/annotsv"
-    conda:
-        CONDAENV + "annotsv.yaml"
-    shell:
-        """
-        set -euo pipefail
-        mkdir -p {params.outdir:q}
-
-        : > {output.unannotated:q}
-        AnnotSV \
-            -SVinputFile {input.vcf:q} \
-            -annotationsDir {ANNOTSV_ANNOTATIONS_DIR} \
-            -outputDir {params.outdir:q} \
-            -outputFile {wildcards.sample}_merged_SV.annotsv.tsv \
-            -genomeBuild GRCh38 \
-            -candidateGenesFile {GENE_LIST} \
-            -candidateGenesFiltering 0 \
-            -tx ENSEMBL \
-            -REreport 1 \
-            -benignAF {ANNOTSV_BENIGN_AF} \
-            -hpo ""
-
-        test -s {output.tsv:q}
-        """
-
-
-
-####################################
-# Genome-wide human gene discovery #
-####################################
-
-rule extract_sv_genes:
-    input:
-        script=SCRIPTS + "/extract_annotsv_genes.py",
-        common=SCRIPTS + "/sv_evidence_common.py",
-        annotsv=rules.annotsv_annotation.output.tsv
-    output:
-        genes=PATH + "{sample}/gene_discovery/{sample}_SV_genes.txt"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.genes:q})"
-        python {SCRIPTS:q}/extract_annotsv_genes.py \
-            --annotsv {input.annotsv:q} \
-            --output {output.genes:q}
-        """
-
-
-
-rule human_gene_phenotypes:
-    input:
-        # Use ALL SV-overlapping genes. Panel membership is an annotation, not
-        # an exclusion criterion for phenotype retrieval.
-        genes=rules.extract_sv_genes.output.genes,
-        hpo=DISCOVERY_HPO_FILE,
-        nodes=MONARCH_NODES,
-        edges=MONARCH_EDGES
-    output:
-        tsv=PATH + "{sample}/gene_discovery/{sample}_human_gene_phenotypes.tsv"
-    conda:
-        CONDAENV + "monarch.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {output.tsv:q})"
-        python {SCRIPTS:q}/monarch_human_gene_phenotypes.py \
-            --genes {input.genes:q} \
-            --hpo-anchors {input.hpo:q} \
-            --nodes {input.nodes:q} \
-            --edges {input.edges:q} \
-            --output {output.tsv:q}
-        """
+ANNOTSV_CHECK_MARKER = ANNOTSV_ANNOTATIONS_DIR + "/.installed"
+include: "../common/sv_annotation.smk"
 
 
 rule integrated_sv_gene_table:
