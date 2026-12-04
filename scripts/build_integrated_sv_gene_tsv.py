@@ -285,11 +285,22 @@ def read_panel(path: str | None) -> set[str]:
     if not path:
         return set()
     with open_text(path) as fh:
-        return {
+        genes = {
             line.strip().upper()
             for line in fh
             if line.strip() and not line.startswith("#")
         }
+    # The panel uses current HGNC symbols; older VEP/AnnotSV releases can
+    # still report previous symbols for the same Ensembl gene. Expand only
+    # membership, not the physical panel or the reported annotation symbol.
+    for current, previous in (
+        ("MTRFR", "C12ORF65"),
+        ("NDUFAF8", "C17ORF89"),
+        ("COXFA4", "NDUFA4"),
+    ):
+        if current in genes or previous in genes:
+            genes.update((current, previous))
+    return genes
 
 
 def read_vcf(path: str):
