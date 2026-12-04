@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import re
 from pathlib import Path
 
@@ -20,12 +21,12 @@ def read_flagstat(path: str) -> tuple[int | None, int | None]:
     ).splitlines()
 
     for line in lines:
-        match = re.match(r"(\d+) \+ \d+ (.+)", line)
+        match = re.match(r"(\d+) \+ (\d+) (.+)", line)
         if not match:
             continue
 
-        value = int(match.group(1))
-        label = match.group(2)
+        value = int(match.group(1)) + int(match.group(2))
+        label = match.group(3)
 
         if label.startswith("in total"):
             total_reads = value
@@ -45,11 +46,14 @@ def read_mean_coverage(path: str) -> float | None:
 
     total_row = next(
         (row for row in rows if row.get("chrom") == "total"),
-        rows[-1],
+        None,
     )
 
+    if total_row is None:
+        return None
     try:
-        return float(total_row["mean"])
+        mean = float(total_row["mean"])
+        return mean if math.isfinite(mean) and mean >= 0 else None
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -89,7 +93,7 @@ def main() -> int:
     total_reads, mapped_reads = read_flagstat(args.flagstat)
     mean_coverage = read_mean_coverage(args.mosdepth_summary)
 
-    if total_reads and mapped_reads is not None:
+    if total_reads and mapped_reads is not None and 0 <= mapped_reads <= total_reads:
         mapped_percent = 100.0 * mapped_reads / total_reads
     else:
         mapped_percent = None
