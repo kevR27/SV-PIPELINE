@@ -36,7 +36,7 @@ def eligibility_report(coverage, phase, chrom, counts, clinical_sex, min_coverag
         "CLINICAL_SEX": clinical_sex, "XCI_ELIGIBILITY": status,
         "CHRX_MEAN_COVERAGE": x_depth, "AUTOSOME_MEDIAN_MEAN_COVERAGE": auto_depth,
         "CHRX_AUTOSOME_COVERAGE_RATIO": ratio, "WHATSHAP_CHRX_HET_SNVS": het_count,
-        "HP1_PS_MM_ML_READS": counts[1], "HP2_PS_MM_ML_READS": counts[2],
+        "HP1_PS_5MC_TAGGED_READS": counts[1], "HP2_PS_5MC_TAGGED_READS": counts[2],
         "INTERPRETATION": "Screening for XCI suitability; not a clinical sex or karyotype determination",
     }
 
@@ -92,9 +92,14 @@ def main():
         if read.has_tag("PS"):
             ps = str(read.get_tag("PS"))
             ps_reads += 1
-            if ((read.has_tag("MM") and read.has_tag("ML"))
+            if args.eligibility_output and (
+                    (read.has_tag("MM") and read.has_tag("ML"))
                     or (read.has_tag("Mm") and read.has_tag("Ml"))):
-                modified[hp] += 1
+                # Presence of arbitrary modified-base tags is not evidence of 5mC.
+                mods = read.modified_bases or {}
+                if any(key[0] == "C" and key[2] == "m" and calls
+                       for key, calls in mods.items()):
+                    modified[hp] += 1
 
         records.append(
             {
