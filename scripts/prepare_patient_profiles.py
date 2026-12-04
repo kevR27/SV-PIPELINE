@@ -89,7 +89,8 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
     maximum = years(row.get("onset_max_years"), "onset_max_years")
     if minimum is not None and maximum is not None and minimum > maximum:
         raise ValueError("onset_min_years exceeds onset_max_years")
-    onset_status = optional_text(row.get("onset_status")).lower()
+    raw_onset_status = str(row.get("onset_status") or "").strip().lower()
+    onset_status = "unknown" if raw_onset_status == "unknown" else optional_text(raw_onset_status).lower()
     if onset_status and onset_status not in {"confirmed", "estimated", "unknown"}:
         raise ValueError("onset_status must be confirmed, estimated or unknown")
     if (minimum is not None or maximum is not None) and onset_status == "unknown":
