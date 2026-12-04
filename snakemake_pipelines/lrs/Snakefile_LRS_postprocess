@@ -23,8 +23,9 @@ BAM_FREE_DOWNSTREAM = bool(config.get("bam_free_downstream", False))
 # Large intermediate annotation tables are temporary Snakemake outputs.
 # Plotting is intentionally excluded from this Snakefile's rule all.
 
-BAMS = {str(sample): bam for sample, bam in config["samples"].items()}
-SAMPLES = list(BAMS)
+# Interpretation only needs configured sample IDs; do not rediscover BAMs.
+# This also preserves BAM-free archived reanalysis.
+SAMPLES = [str(sample) for sample in config["samples"]]
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
 
