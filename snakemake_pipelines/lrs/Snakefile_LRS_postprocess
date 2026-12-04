@@ -38,7 +38,7 @@ from sv_evidence_common import hon_hpo_seed_path
 from filter_sv_evidence import configured_blacklist
 from audit_saved_lrs_outputs import required_sources
 from female_samples import female_samples, sample_pattern
-from discover_srs_samples import resolve_sample_bams, bam_index_path
+from discover_srs_samples import resolve_sample_bams, bam_index_path, expected_bam_sm
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
 
 
