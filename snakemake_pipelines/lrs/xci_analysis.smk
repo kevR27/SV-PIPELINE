@@ -5,12 +5,25 @@
 #   + WhatsHap HP/PS read tags -> block-wise skew
 #   + folded-binomial maximum-likelihood global skew.
 #
-# LongPhase is used as an independent phase-consistency QC layer. The analysis
-# is opt-in because XCI skew is only interpretable for appropriate XX samples
-# with native-DNA modified-base calls and sufficient chrX coverage.
+# LongPhase supplies phase-consistency QC. Automatic selection screens
+# unknown-sex and known-female samples; known males are not scheduled.
+# Suitability requires evidence of XX-compatible coverage, heterozygosity,
+# both phased haplotypes and native methylation tags.
+from female_samples import sample_sexes
+import csv
 
-XCI_REQUESTED = [str(x) for x in (config.get("xci_samples") or [])]
-XCI_SAMPLES = [sample for sample in XCI_REQUESTED if sample in FEMALE_SAMPLES]
+XCI_SEX = sample_sexes(config, SAMPLES)
+xci_setting = config.get("xci_samples", "auto")
+if xci_setting == "auto":
+    XCI_REQUESTED = list(POSTPROCESS_SAMPLES)
+elif isinstance(xci_setting, list):
+    XCI_REQUESTED = [str(x) for x in xci_setting]
+else:
+    raise ValueError("xci_samples must be auto or a YAML list (empty disables XCI)")
+XCI_SAMPLES = [] if BAM_FREE_DOWNSTREAM else [
+    sample for sample in POSTPROCESS_SAMPLES
+    if sample in XCI_REQUESTED and XCI_SEX[sample] != "MALE"
+]
 XCI_UNKNOWN = sorted(set(XCI_REQUESTED) - set(str(x) for x in SAMPLES))
 if XCI_UNKNOWN:
     raise ValueError(
@@ -73,14 +86,19 @@ if XCI_SAMPLES and not XCI_CPG_ISLANDS_BED:
         "Use a GRCh38 chrX CpG-island BED because the active LRS reference is hg38."
     )
 
-XCI_FINAL_OUTPUTS = [
-    PATH + f"{sample}/xci/{sample}_xci_summary.tsv"
-    for sample in XCI_SAMPLES
-]
-XCI_PLOT_DONE = [
-    PATH + f"{sample}/plots/15_x_inactivation/.xci_plots.done"
-    for sample in XCI_SAMPLES
-]
+def xci_analysis_targets(wc, include_plots=False):
+    """Use a checkpoint so unsuitable samples do not schedule expensive modkit."""
+    targets = []
+    for sample in XCI_SAMPLES:
+        report = checkpoints.xci_extract_haplotags.get(sample=sample).output.eligibility
+        targets.append(str(report))
+        with open(str(report), newline="") as handle:
+            row = next(csv.DictReader(handle, delimiter="\t"))
+        if row["XCI_ELIGIBILITY"] == "ELIGIBLE_XX_COMPATIBLE":
+            targets.append(PATH + f"{sample}/xci/{sample}_xci_summary.tsv")
+            if include_plots:
+                targets.append(PATH + f"{sample}/plots/15_x_inactivation/.xci_plots.done")
+    return targets
 
 
 def xci_xist_input(wc):
@@ -115,15 +133,22 @@ def xci_exclude_arg(wc):
     return shlex.quote(",".join(paths))
 
 
-rule xci_extract_haplotags:
+checkpoint xci_extract_haplotags:
     wildcard_constraints:
         sample=sample_pattern(XCI_SAMPLES)
     input:
         bam=PATH + "{sample}/phasing/{sample}.phased.bam",
-        bai=PATH + "{sample}/phasing/{sample}.phased.bam.bai"
+        bai=PATH + "{sample}/phasing/{sample}.phased.bam.bai",
+        coverage=PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt",
+        phase=PATH + "{sample}/xci/{sample}_whatshap_longphase_phase_summary.tsv",
+        script=SCRIPTS + "/extract_xci_haplotags.py",
+        qc_script=SCRIPTS + "/calculate_xci_skew.py"
     output:
         reads=PATH + "{sample}/xci/{sample}_chrX_whatshap_reads.tsv.gz",
-        summary=PATH + "{sample}/xci/{sample}_chrX_whatshap_haplotag_summary.tsv"
+        summary=PATH + "{sample}/xci/{sample}_chrX_whatshap_haplotag_summary.tsv",
+        eligibility=PATH + "{sample}/xci/{sample}_xci_eligibility.tsv"
+    params:
+        sex=lambda wc: XCI_SEX[wc.sample]
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -131,12 +156,17 @@ rule xci_extract_haplotags:
         set -euo pipefail
         mkdir -p {PATH}{wildcards.sample}/xci
 
-        python {SCRIPTS:q}/extract_xci_haplotags.py \
+        python {input.script:q} \
             --bam {input.bam:q} \
             --chrom {XCI_CHROM} \
             --output {output.reads:q} \
-            --summary-output {output.summary:q}
+            --summary-output {output.summary:q} \
+            --coverage {input.coverage:q} --phase-summary {input.phase:q} \
+            --clinical-sex {params.sex:q} --min-chrx-coverage {XCI_MIN_CHRX_COVERAGE} \
+            --min-chrx-het-snvs {XCI_MIN_CHRX_HET_SNVS} --min-phased-modified-reads {XCI_MIN_BLOCK_READS} \
+            --eligibility-output {output.eligibility:q}
 
+        test -s {output.eligibility:q}
         test -s {output.reads:q}
         test -s {output.summary:q}
         """
@@ -181,6 +211,7 @@ rule xci_modkit_phased_chrX:
         bai=PATH + "{sample}/phasing/{sample}.phased.bam.bai",
         ref=REF,
         haplotag_summary=rules.xci_extract_haplotags.output.summary,
+        eligibility=rules.xci_extract_haplotags.output.eligibility,
         cache_script=SCRIPTS + "/check_run_cache.py",
         environment=CONDAENV + "modkit.yaml"
     output:
@@ -203,6 +234,12 @@ rule xci_modkit_phased_chrX:
         mkdir -p "$outdir"
         mkdir -p "$(dirname {log:q})"
         mkdir -p "$tmpdir"
+
+        # Explicit requests for downstream files must not bypass eligibility.
+        if ! grep -q 'ELIGIBLE_XX_COMPATIBLE' {input.eligibility:q}; then
+            cat {input.eligibility:q} >&2
+            exit 1
+        fi
 
         # Check that WhatsHap produced usable chrX haplotags before asking
         # modkit for phased methylation. XCI needs reads from both haplotypes
@@ -383,6 +420,8 @@ rule xci_calculate_skew:
         blocks=PATH + "{sample}/xci/{sample}_xci_blocks.tsv",
         summary=PATH + "{sample}/xci/{sample}_xci_summary.tsv",
         sensitivity=PATH + "{sample}/xci/{sample}_xci_sensitivity.tsv"
+    params:
+        sex=lambda wc: XCI_SEX[wc.sample]
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -392,7 +431,7 @@ rule xci_calculate_skew:
         python {input.script:q} \
             --block-skew {input.blocks:q} \
             --mosdepth-summary {input.coverage:q} \
-            --haplotag-summary {input.haplotags:q} \
+            --haplotag-summary {input.haplotags:q} --clinical-sex {params.sex:q} \
             --phase-summary {input.phase:q} \
             --phase-blocks {input.phase_blocks:q} \
             --chrom {XCI_CHROM} \
@@ -477,5 +516,4 @@ rule xci_plot_analysis:
 
 rule xci_analysis:
     input:
-        XCI_FINAL_OUTPUTS,
-        XCI_PLOT_DONE
+        lambda wc: xci_analysis_targets(wc, include_plots=True)

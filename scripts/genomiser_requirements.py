@@ -18,17 +18,18 @@ def require_genomiser(config, samples):
         )
     if not samples:
         raise ValueError("Genomiser cannot run: configure at least one sample.")
-    # A missing clinical TSV is permitted ONLY for a confirmed-OA patient
-    # cohort; prepare_patient_profiles then records the HP:0000648 fallback.
+    # A missing clinical TSV is permitted with a confirmed or explicitly
+    # assumed OA research query; provenance is recorded in clinical context.
     cohort_setting = config.get("confirmed_optic_atrophy_cohort", False)
     cohort_confirmed = cohort_setting is True or (
         isinstance(cohort_setting, str)
         and cohort_setting.strip().lower() == "true"
     )
-    if not config.get("patient_profiles_tsv") and not cohort_confirmed:
-        raise ValueError(
-            "patient_profiles_tsv is required unless confirmed_optic_atrophy_cohort: true"
-        )
+    default_oa = config.get("default_optic_atrophy_query", False)
+    if not isinstance(default_oa, bool):
+        raise ValueError("default_optic_atrophy_query must be true or false")
+    if not config.get("patient_profiles_tsv") and not (cohort_confirmed or default_oa):
+        raise ValueError("patient_profiles_tsv is required without an optic-atrophy fallback")
     required = (
         "genomiser_cli_jar",
         "genomiser_data_dir",

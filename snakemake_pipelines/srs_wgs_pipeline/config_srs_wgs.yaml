@@ -81,6 +81,8 @@ hpo_include_shared_hon_seeds: false
 # Apply only to this clinically verified optic-atrophy patient input cohort.
 # NEVER enable for HG002, technical controls, or a mixed/unknown input folder.
 confirmed_optic_atrophy_cohort: true
+default_optic_atrophy_query: true
+default_oa_exclude_samples: []
 # Genomiser genome mode runs for every sample in the normal LRS/SRS targets.
 # The workflow rejects genomiser_enabled: false; do not disable it.
 genomiser_enabled: true

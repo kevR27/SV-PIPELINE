@@ -114,6 +114,9 @@ global_p <- suppressWarnings(
 )
 ratio <- first_value(summary, "XCI_MAJOR_MINOR_RATIO", ".")
 eligibility <- first_value(summary, "XCI_ANALYSIS_STATUS", "UNKNOWN")
+if (first_value(summary, "CLINICAL_SEX", "UNKNOWN_SEX") == "UNKNOWN_SEX") {
+  eligibility <- paste0(eligibility, "; clinical sex unconfirmed (research estimate)")
+}
 phase_threshold <- as.numeric(first_value(summary, "PHASE_CONCORDANCE_THRESHOLD", "0.90"))
 phase_min_snvs <- as.numeric(first_value(summary, "PHASE_MIN_SHARED_SNVS", "3"))
 ci_low <- suppressWarnings(

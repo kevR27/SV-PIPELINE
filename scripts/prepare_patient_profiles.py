@@ -14,8 +14,13 @@ from datetime import datetime, timezone
 HPO_PATTERN = re.compile(r"HP:\d{7}$")
 
 
+def optional_text(value):
+    text = str(value if value is not None else "").strip()
+    return "" if text.upper() in {"", ".", "NA", "N/A", "NAN", "NONE", "NULL", "UNKNOWN", "NOT_AVAILABLE"} else text
+
+
 def terms(value):
-    ids = [item.strip() for item in re.split(r"[,;]", value or "") if item.strip()]
+    ids = [optional_text(item) for item in re.split(r"[,;]", optional_text(value)) if optional_text(item)]
     bad = [item for item in ids if not HPO_PATTERN.fullmatch(item)]
     if bad:
         raise ValueError("Invalid HPO identifiers: " + ", ".join(bad))
@@ -23,7 +28,7 @@ def terms(value):
 
 
 def years(value, field):
-    if not str(value or "").strip():
+    if not optional_text(value):
         return None
     number = float(value)
     if not (0 <= number <= 120):
@@ -32,8 +37,8 @@ def years(value, field):
 
 
 def load_profile(path, sample, allow_missing=False):
-    # A missing entire clinical TSV may be tolerated ONLY for a cohort known
-    # independently to have optic atrophy. This does not invent other HPO terms.
+    # The caller may permit missing records for a confirmed cohort or an
+    # explicitly assumed OA research query. Other HPO terms are not invented.
     if not path or not Path(path).is_file():
         if allow_missing:
             return {"sample_id": sample, "hpo_present": "", "hpo_absent": ""}
@@ -50,7 +55,8 @@ def load_profile(path, sample, allow_missing=False):
     return matches[0]
 
 
-def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=False):
+def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=False,
+                 default_oa_fallback=False):
     # Clinical findings and shared HON references must remain distinguishable.
     observed = terms(row.get("hpo_present", ""))
     absent = terms(row.get("hpo_absent", ""))
@@ -58,14 +64,16 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
     if overlap:
         raise ValueError("HPO terms cannot be both present and absent: " + ", ".join(overlap))
     fallback_terms = []
-    if not observed and confirmed_oa_fallback:
+    if not observed and (confirmed_oa_fallback or default_oa_fallback):
         if "HP:0000648" in absent:
             raise ValueError(
                 f"{sample}: optic atrophy is explicitly absent; cannot apply OA fallback"
             )
         fallback_terms = ["HP:0000648"]
     if not observed and not fallback_terms:
-        raise ValueError(f"{sample}: no confirmed HPO terms; phenotype ranking cannot run")
+        raise ValueError(f"{sample}: no HPO terms and no permitted optic-atrophy fallback")
+    confirmed_fallback = bool(fallback_terms and confirmed_oa_fallback)
+    assumed_fallback = bool(fallback_terms and not confirmed_oa_fallback)
 
     # Shared HON reference HPO terms remain opt-in, separate from the
     # single-term fallback for patients with independently confirmed OA.
@@ -81,12 +89,13 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
     maximum = years(row.get("onset_max_years"), "onset_max_years")
     if minimum is not None and maximum is not None and minimum > maximum:
         raise ValueError("onset_min_years exceeds onset_max_years")
-    onset_status = row.get("onset_status", "").strip().lower()
+    raw_onset_status = str(row.get("onset_status") or "").strip().lower()
+    onset_status = "unknown" if raw_onset_status == "unknown" else optional_text(raw_onset_status).lower()
     if onset_status and onset_status not in {"confirmed", "estimated", "unknown"}:
         raise ValueError("onset_status must be confirmed, estimated or unknown")
     if (minimum is not None or maximum is not None) and onset_status == "unknown":
         raise ValueError("An unknown onset cannot have a numerical estimate")
-    sex = row.get("sex", "").strip().upper()
+    sex = optional_text(row.get("sex")).upper()
     if sex and sex not in {"MALE", "FEMALE", "UNKNOWN_SEX"}:
         raise ValueError("sex must be MALE, FEMALE or UNKNOWN_SEX")
 
@@ -126,10 +135,13 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
         "sample_id": sample,
         "hpo_present": observed,
         "hpo_absent": absent,
-        "hpo_confirmed_oa_fallback_applied": bool(fallback_terms),
+        "sex": sex or "UNKNOWN_SEX",
+        "age_years": years(row.get("age_years"), "age_years"),
+        "hpo_default_oa_fallback_applied": assumed_fallback,
+        "hpo_confirmed_oa_fallback_applied": confirmed_fallback,
         "hpo_confirmed_oa_fallback_source": (
             "EXPLICITLY_LISTED_CONFIRMED_OPTIC_ATROPHY_COHORT"
-            if fallback_terms else "."
+            if confirmed_fallback else "."
         ),
         "hpo_scoring_terms": scoring_terms,
         "hpo_hon_seed_profile_applied": bool(reference),
@@ -139,7 +151,8 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
         "hpo_scoring_term_sources": {
             item: (
                 "PATIENT_OBSERVED" if item in observed else
-                "CONFIRMED_OA_COHORT_FALLBACK" if item in fallback_terms else
+                "CONFIRMED_OA_COHORT_FALLBACK" if confirmed_fallback and item in fallback_terms else
+                "ASSUMED_OPTIC_ATROPHY_QUERY" if assumed_fallback and item in fallback_terms else
                 "SHARED_HON_REFERENCE"
             )
             for item in scoring_terms
@@ -147,7 +160,9 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
         "hpo_scoring_note": (
             ("Optic atrophy HP:0000648 is an explicit confirmed-cohort fallback, "
              "not a newly recorded patient-specific HPO observation. "
-             if fallback_terms else "")
+             if confirmed_fallback else "")
+            + ("Optic atrophy HP:0000648 is an assumed research query because individual HPO data are missing, not a confirmed clinical finding. "
+               if assumed_fallback else "")
             + ("Additional shared HON reference terms are included as an opt-in "
                "sensitivity analysis; their source is not patient observation. "
                if reference_added else "")
@@ -156,8 +171,8 @@ def make_profile(row, sample, labels, hon_seed_terms=(), confirmed_oa_fallback=F
         "onset_min_years": minimum,
         "onset_max_years": maximum,
         "onset_status": onset_status or "unknown",
-        "diagnostic_hypothesis": row.get("diagnostic_hypothesis", "").strip(),
-        "hypothesis_status": row.get("hypothesis_status", "").strip(),
+        "diagnostic_hypothesis": optional_text(row.get("diagnostic_hypothesis")),
+        "hypothesis_status": optional_text(row.get("hypothesis_status")),
         "interpretation": "Hypothesis and onset are for clinical review only, not scored as known disease"
     }
     return packet, context
@@ -173,6 +188,8 @@ def main():
         help="For explicitly whitelisted confirmed-OA samples, use only "
              "HP:0000648 if no patient-specific positive HPO is supplied."
     )
+    parser.add_argument("--default-oa-fallback", action="store_true",
+                        help="Use HP:0000648 as an explicitly assumed research query if no observed HPO is supplied")
     parser.add_argument(
         "--include-shared-hon-seeds", action="store_true",
         help="Opt-in legacy analysis: add cohort HON reference terms to scoring"
@@ -199,10 +216,11 @@ def main():
     if not shared_hon_terms:
         raise ValueError("HON seed table is empty")
     packet, context = make_profile(
-        load_profile(args.profiles, args.sample, allow_missing=args.confirmed_oa_fallback),
+        load_profile(args.profiles, args.sample, allow_missing=(args.confirmed_oa_fallback or args.default_oa_fallback)),
         args.sample, labels,
         hon_seed_terms=shared_hon_terms if args.include_shared_hon_seeds else (),
-        confirmed_oa_fallback=args.confirmed_oa_fallback
+        confirmed_oa_fallback=args.confirmed_oa_fallback,
+        default_oa_fallback=args.default_oa_fallback
     )
     for filename in (args.phenopacket, args.hpo_output, args.clinical_output):
         Path(filename).parent.mkdir(parents=True, exist_ok=True)
@@ -214,7 +232,7 @@ def main():
             writer.writerow([identifier, labels.get(identifier, "")])
     Path(args.clinical_output).write_text(json.dumps(context, indent=2) + "\n", encoding="utf-8")
     if args.allele_context_output:
-        row = load_profile(args.profiles, args.sample, allow_missing=args.confirmed_oa_fallback)
+        row = load_profile(args.profiles, args.sample, allow_missing=(args.confirmed_oa_fallback or args.default_oa_fallback))
         path = Path(args.allele_context_output)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("w", newline="", encoding="utf-8") as handle:
@@ -227,12 +245,14 @@ def main():
             source = (
                 "explicit_confirmed_oa_cohort_fallback"
                 if context["hpo_confirmed_oa_fallback_applied"]
+                else "assumed_oa_query_not_observed"
+                if context["hpo_default_oa_fallback_applied"]
                 else "private_patient_profiles_observed"
             )
             writer.writerow({"sample_id": args.sample, "hpo_present": ";".join(positive) or ".",
                              "hpo_absent": ";".join(context["hpo_absent"]) or ".",
-                             "sex": row.get("sex") or ".", "mother_id": row.get("mother_id") or ".",
-                             "father_id": row.get("father_id") or ".", "source": source})
+                             "sex": context["sex"], "mother_id": optional_text(row.get("mother_id")) or ".",
+                             "father_id": optional_text(row.get("father_id")) or ".", "source": source})
 
 
 if __name__ == "__main__":

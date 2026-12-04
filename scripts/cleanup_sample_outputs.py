@@ -16,6 +16,15 @@ from audit_saved_lrs_outputs import required_sources
 def cleanup_groups(folder, platform):
     """For each group, list the retained outputs and their disposable working paths."""
     sample = folder.name
+    # Presentation-only inventories have no downstream workflow consumers.
+    # Require the completed plot run, not just the earlier results table.
+    for plot_root in ("plots", "plots_reanalysis"):
+        for candidate in sorted((folder / plot_root / "12_candidate_loci").glob("top_*/candidate_locus_manifest.tsv")):
+            yield [f"{plot_root}/plot_run_manifest.tsv"], [str(candidate.relative_to(folder))]
+    if platform == "lrs":
+        yield [f"xci/{sample}_xci_summary.tsv"], [
+            f"plots/15_x_inactivation/{sample}_xci_plot_manifest.tsv",
+        ]
     # Retired preflight reports and leftover declared Snakemake temp files.
     # Do not remove the ordinary QC summaries or other run manifests.
     yield [f"{sample}_results.tsv.gz"], [
@@ -122,6 +131,10 @@ def cleanup_groups(folder, platform):
 
 
 def cleanup_tool(name):
+    if (name.startswith(("plots/12_candidate_loci/", "plots_reanalysis/12_candidate_loci/"))
+            and name.endswith("/candidate_locus_manifest.tsv")) or (
+            name.startswith("plots/15_x_inactivation/") and name.endswith("_xci_plot_manifest.tsv")):
+        return "manifests"
     for prefix, tool in (
         ("genomiser/", "genomiser"), ("sv/merged/", "merge"), ("sv/delly/", "delly"),
         ("coverage/", "mosdepth"), ("gene_discovery/.postprocess_tmp/", "postprocess"),
@@ -195,6 +208,33 @@ def path_size(path, completed_at, device):
     return size
 
 
+def plot_manifest_cutoff(folder, name, completed_at):
+    if name.startswith("plots/15_x_inactivation/"):
+        marker = folder / "plots/15_x_inactivation/.xci_plots.done"
+        summary = folder / f"xci/{folder.name}_xci_summary.tsv"
+        if not summary.is_file():
+            raise ValueError("Missing XCI summary")
+        newest_source = summary.stat().st_mtime_ns
+    else:
+        root = folder / name.split("/", 1)[0]
+        marker = root / ".thesis_plots.done"
+        run = root / "plot_run_manifest.tsv"
+        with run.open(newline="") as handle:
+            import csv
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        if any(row.get("STATUS") == "FAILED" for row in rows) or not any(
+                row.get("PLOT_SCRIPT") == "plot_candidate_locus.py" and
+                row.get("STATUS") == "COMMAND_COMPLETED" for row in rows):
+            raise ValueError("Candidate-locus plotting was not recorded as completed")
+        newest_source = max(completed_at, run.stat().st_mtime_ns)
+    if not marker.is_file() or marker.resolve() != marker:
+        raise ValueError("Missing or linked plot completion marker")
+    cutoff = marker.stat().st_mtime_ns
+    if cutoff < newest_source:
+        raise ValueError("Plot completion marker predates its inputs")
+    return cutoff
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=["srs", "lrs"])
@@ -202,7 +242,7 @@ def main():
     parser.add_argument("--delete", action="store_true", help="Delete listed paths. The default is a preview.")
     parser.add_argument("--tool", action="append", choices=[
         "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
-        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight"
+        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight", "manifests"
     ], help="Limit cleanup to selected tools (repeatable); default: all supported tools")
     args = parser.parse_args()
     folder = args.sample_directory.resolve(strict=True)
@@ -226,7 +266,13 @@ def main():
                 print(f"Skip {path} (requires saved output {', '.join(missing)})")
                 skipped = True
                 continue
-            newer = [item for item in retained if (folder / item).stat().st_mtime_ns > completed_at]
+            try:
+                cutoff = plot_manifest_cutoff(folder, name, completed_at) if tool == "manifests" else completed_at
+            except (OSError, ValueError) as error:
+                print(f"Skip {path} ({error})")
+                skipped = True
+                continue
+            newer = [item for item in retained if (folder / item).stat().st_mtime_ns > cutoff]
             if newer:
                 print(f"Skip {path} (retained outputs newer than the final results: {', '.join(newer)})")
                 skipped = True
@@ -237,7 +283,7 @@ def main():
                 skipped = True
                 continue
             try:
-                size = path_size(path, completed_at, folder.stat().st_dev)
+                size = path_size(path, cutoff, folder.stat().st_dev)
             except ValueError as error:
                 print(f"Skip {path} ({error})")
                 skipped = True

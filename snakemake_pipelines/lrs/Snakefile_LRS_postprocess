@@ -217,6 +217,7 @@ rule all:
         sample_result_targets,
         GENOMISER_TARGETS,
         GENOMISER_BENCHMARK_TARGETS,
+        lambda wc: xci_analysis_targets(wc),
 
 
 ############################################################
@@ -565,9 +566,8 @@ rule cohort_thesis_comparison:
         """
 
 
-# Optional X-chromosome inactivation module. It is opt-in through
-# config_lrs.yaml:xci_samples and reuses the existing WhatsHap, LongPhase,
-# mosdepth and native-DNA methylation information.
+# XCI is selected automatically for eligible known-female/unknown-sex samples.
+# It reuses existing phasing, coverage and native-DNA methylation information.
 include: "xci_analysis.smk"
 
 
@@ -608,6 +608,7 @@ rule all_thesis_plots:
             sample=THESIS_PLOT_QC_SAMPLES,
         ),
         COHORT_PLOT_OUTPUTS,
+        lambda wc: xci_analysis_targets(wc, include_plots=True),
 
 # Reassess from saved integrated and phenotype TSVs, including in BAM-free mode.
 # No BAM caller producer is registered in this postprocess DAG.

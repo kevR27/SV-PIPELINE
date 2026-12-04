@@ -189,8 +189,8 @@ patient_hpo_files: {}
 # One row per patient, as in reference/patient_profiles.template.tsv.
 # This same table supplies the observed HPO terms to AnnotSV and
 # Genomiser. Do not additionally set patient_hpo_files.
-# Required for every configured patient. Keep real clinical data outside GitHub.
-# Each row must contain observed HPO terms; use HP:0000648 for OA patients.
+# Missing clinical rows/HPO use HP:0000648 as an assumed research query.
+# Real patient-specific observations take precedence; other metadata remain unknown.
 patient_profiles_tsv: "/DATA/casadei7/private_clinical/patient_profiles.tsv"
 # Default: score only clinically observed HPO terms (blank means unknown).
 # Set true only for a separate legacy HON-seeded sensitivity analysis.
@@ -199,6 +199,9 @@ hpo_include_shared_hon_seeds: false
 # Switch true only for a dedicated cohort in which every processed sample
 # has independently confirmed optic atrophy. No per-sample whitelist required.
 confirmed_optic_atrophy_cohort: false
+default_optic_atrophy_query: true
+# Add technical controls here; GIAB HG001/HG002/NA12878 are always excluded.
+default_oa_exclude_samples: []
 # Genomiser genome mode runs for every sample in the normal LRS/SRS targets.
 # The workflow rejects genomiser_enabled: false; do not disable it.
 genomiser_enabled: true
@@ -278,22 +281,11 @@ methylation_units: "percent"  # modkit bedMethyl column 11
 # ============================================================
 #  X-CHROMOSOME INACTIVATION (XCI)
 # ============================================================
-# Both methylation and XCI are limited to confirmed female samples.
-# Use sex=FEMALE in the private patient table or list confirmed IDs here.
-# Do not infer sex from sample IDs. An empty list does not mean all patients.
+# Genome-wide methylation retains its confirmed-female selection.
+# XCI auto screens known-female and unknown-sex samples using chrX evidence.
+# A missing sex is not a female assignment. Known males are not selected.
 female_samples: []
-# Run XCI only on appropriate XX samples with native-DNA ONT MM/ML methylation
-# tags. Do not add an XY sample simply because chrX reads are present.
-#
-# Example:
-# xci_samples:
-#   - "sample_A"
-#   - "sample_B"
-xci_samples: 
-  - "21930"
-  - "25428"
-  - "14996"
-  - "13048"
+xci_samples: auto  # auto, explicit patient list, or [] to disable
 
 # GRCh38 CpG-island BED used for read-level methylation clustering.
 # Required only when xci_samples is non-empty.

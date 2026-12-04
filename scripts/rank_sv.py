@@ -194,9 +194,13 @@ def phenotype_query_provenance(query_terms, sample, context_path=None):
         raise ValueError("Clinical context and Phenopacket disagree")
     observed = set(context.get("hpo_present", []))
     sources = context.get("hpo_scoring_term_sources", {})
-    allowed = {"PATIENT_OBSERVED", "CONFIRMED_OA_COHORT_FALLBACK", "SHARED_HON_REFERENCE"}
+    allowed = {"PATIENT_OBSERVED", "CONFIRMED_OA_COHORT_FALLBACK",
+               "ASSUMED_OPTIC_ATROPHY_QUERY", "SHARED_HON_REFERENCE"}
     if set(sources) != query or not set(sources.values()).issubset(allowed):
         raise ValueError("Phenotype query provenance is missing or invalid")
+    assumed = {term for term, source in sources.items() if source == "ASSUMED_OPTIC_ATROPHY_QUERY"}
+    if assumed and (assumed != {"HP:0000648"} or observed or query != assumed):
+        raise ValueError("An assumed OA fallback must be the single query term, not patient observation")
     if observed != {term for term, source in sources.items() if source == "PATIENT_OBSERVED"}:
         raise ValueError("Observed HPO terms disagree with phenotype query provenance")
     return observed, ";".join(sorted(set(sources.values()))) or "QUERY_PROVENANCE_UNAVAILABLE"

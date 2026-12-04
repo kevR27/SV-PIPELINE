@@ -80,6 +80,18 @@ class PatientProfileTests(unittest.TestCase):
                          "PATIENT_OBSERVED")
         self.assertEqual(context["hpo_scoring_terms"], sorted(scored))
 
+    def test_missing_metadata_uses_assumed_oa_query_not_observed(self):
+        packet, context = make_profile(
+            {"sample_id": "TEST01", "hpo_present": ".", "sex": "NA", "onset_min_years": "NA"},
+            "TEST01", {}, default_oa_fallback=True
+        )
+        self.assertEqual([f["type"]["id"] for f in packet["phenotypicFeatures"]], ["HP:0000648"])
+        self.assertEqual(context["hpo_present"], [])
+        self.assertEqual(context["sex"], "UNKNOWN_SEX")
+        self.assertIsNone(context["age_years"])
+        self.assertIsNone(context["onset_min_years"])
+        self.assertEqual(context["hpo_scoring_term_sources"]["HP:0000648"], "ASSUMED_OPTIC_ATROPHY_QUERY")
+
     def test_no_hon_profile_imputed_to_non_oa_control(self):
         case = self.base()
         case["hpo_present"] = "HP:0001250"
@@ -367,6 +379,12 @@ class MandatoryGenomiserTests(unittest.TestCase):
         settings["patient_profiles_tsv"] = None
         with self.assertRaisesRegex(ValueError, "patient_profiles_tsv"):
             require_genomiser(settings, ["21930"])
+
+    def test_missing_patient_profiles_allowed_with_default_query(self):
+        settings = self.settings()
+        settings["patient_profiles_tsv"] = None
+        settings["default_optic_atrophy_query"] = True
+        self.assertTrue(require_genomiser(settings, ["21930"]))
 
     def test_missing_remm_is_rejected(self):
         settings = self.settings()

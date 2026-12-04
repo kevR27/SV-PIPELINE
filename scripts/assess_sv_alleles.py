@@ -436,7 +436,9 @@ def phenotype_evidence(gene, model, patient, gene_hpo, ancestors=None):
             status = "GENE_HPO_NO_EXACT_MATCH"
     detail = ("scope=" + ("DISEASE" if known(model.get("disease_id")) else "GENE_CONTEXT_ONLY")
               + ";matched=" + fields["ALLELE_DISEASE_MATCHED_PATIENT_HPO"]
-              + ";patient_query_source=" + ("CONFIRMED_OA_FALLBACK" if oa_fallback else "OBSERVED_ONLY")
+              + ";patient_query_source=" + ("CONFIRMED_OA_FALLBACK" if oa_fallback else
+                   "ASSUMED_QUERY_NOT_OBSERVED" if patient.get("source") == "assumed_oa_query_not_observed"
+                   else "OBSERVED_ONLY")
               + ";disease_profile=" + fields["ALLELE_DISEASE_PHENOTYPE_SOURCE"])
     return (status, detail), fields
 

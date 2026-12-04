@@ -303,6 +303,7 @@ def main():
     p.add_argument("--block-skew", required=True)
     p.add_argument("--mosdepth-summary", required=True)
     p.add_argument("--haplotag-summary", required=True)
+    p.add_argument("--clinical-sex", choices=["FEMALE", "MALE", "UNKNOWN_SEX"], default="UNKNOWN_SEX")
     p.add_argument("--phase-summary", required=True)
     p.add_argument("--phase-blocks", required=True)
     p.add_argument("--chrom", default="chrX")
@@ -638,6 +639,9 @@ def main():
             {
                 "chrom": args.chrom,
                 "XCI_ANALYSIS_STATUS": eligibility,
+                "CLINICAL_SEX": args.clinical_sex,
+                "XCI_INTERPRETATION_SCOPE": ("RESEARCH_ESTIMATE_SEX_UNCONFIRMED" if args.clinical_sex == "UNKNOWN_SEX"
+                                             else "RESEARCH_ESTIMATE"),
                 "CHRX_MEAN_COVERAGE": (
                     round(x_cov, 3)
                     if x_cov is not None
