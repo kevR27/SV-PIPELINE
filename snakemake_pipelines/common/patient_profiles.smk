@@ -1,5 +1,5 @@
 # Shared LRS/SRS patient profile preparation.
-# Clinical TSV is optional only for a cohort independently confirmed as OA.
+# Missing HPO can use an explicitly assumed OA research query, distinct from observations.
 import os
 import shlex
 
@@ -24,13 +24,21 @@ def profile_cli_argument(wc):
         PATIENT_PROFILE_SOURCE and os.path.isfile(PATIENT_PROFILE_SOURCE)
     ) else ""
 
+DEFAULT_OA_QUERY = config.get("default_optic_atrophy_query", True)
+if not isinstance(DEFAULT_OA_QUERY, bool):
+    raise ValueError("default_optic_atrophy_query must be true or false")
+OA_EXCLUDED = config.get("default_oa_exclude_samples") or []
+if not isinstance(OA_EXCLUDED, list):
+    raise ValueError("default_oa_exclude_samples must be a YAML list")
+OA_EXCLUDED = {str(sample).upper() for sample in OA_EXCLUDED} | {"HG002", "HG001", "NA12878"}
+
+
 def oa_profile_fallback(wc):
-    if not CONFIRMED_OA_COHORT:
+    if str(wc.sample).upper() in OA_EXCLUDED:
         return ""
-    if str(wc.sample).upper() in {"HG002", "HG001", "NA12878"}:
-        # Never construct an optic-neuropathy phenotype for a GIAB control.
-        return ""
-    return "--confirmed-oa-fallback"
+    if CONFIRMED_OA_COHORT:
+        return "--confirmed-oa-fallback"
+    return "--default-oa-fallback" if DEFAULT_OA_QUERY else ""
 
 rule prepare_patient_profile:
     input:
