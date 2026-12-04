@@ -68,6 +68,9 @@ def main():
     previous_end = coverage.groupby("CHROM_NORMALIZED")["END"].shift()
     if (coverage["START"] < previous_end).any():
         raise ValueError("Coverage BED contains duplicate or overlapping bins")
+    # Index the sorted non-overlapping bins once. This avoids scanning all
+    # genome-wide coverage bins separately for each structural variant.
+    coverage_by_chrom = {chrom: group for chrom, group in coverage.groupby("CHROM_NORMALIZED", sort=False)}
 
     candidates = candidates[candidates["SVTYPE"].isin(["DEL", "DUP"])].copy()
     candidates["START_NUM"] = pd.to_numeric(candidates["START"], errors="coerce")
@@ -120,14 +123,17 @@ def main():
         region_end = end + flank
         plot_bin = choose_plot_bin(size)
 
-        local = coverage[
-            (coverage["CHROM_NORMALIZED"] == normalize_chrom(chrom))
-            & (coverage["END"] > region_start)
-            & (coverage["START"] < region_end)
-        ].copy()
+        chrom_bins = coverage_by_chrom.get(normalize_chrom(chrom))
+        if chrom_bins is None:
+            local = coverage.iloc[:0].copy()
+        else:
+            lo = chrom_bins["END"].searchsorted(region_start, side="right")
+            hi = chrom_bins["START"].searchsorted(region_end, side="left")
+            local = chrom_bins.iloc[lo:hi].copy()
 
-        # Use complete, non-overlapping bins; BED starts are zero-based, whereas
-        # VCF POS is one-based. Exclude bins crossing either SV breakpoint.
+        # For anchor-based VCF DEL/DUP coordinates, POS is the reference
+        # anchor preceding the event, and [POS, END) is the corresponding
+        # BED interval. Exclude bins crossing either breakpoint.
         local["REGION"] = np.where((local["END"] <= start) & (local["START"] >= region_start), "LEFT_FLANK",
             np.where((local["START"] >= end) & (local["END"] <= region_end), "RIGHT_FLANK",
                 np.where((local["START"] >= start) & (local["END"] <= end), "SV", "BOUNDARY")))

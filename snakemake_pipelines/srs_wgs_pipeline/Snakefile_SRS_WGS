@@ -27,7 +27,7 @@ configfile: "config_srs_wgs.yaml"
 REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
-from discover_srs_samples import discover_srs_samples, resolve_sample_bams, expected_bam_sm
+from discover_srs_samples import discover_srs_samples, resolve_sample_bams, bam_index_path, expected_bam_sm
 
 sample_setting = config.get("samples", "auto")
 BAM_INDEXES = {str(k): str(v) for k, v in (config.get("bam_indexes") or {}).items()}
@@ -43,12 +43,13 @@ if sample_setting in (None, "auto"):
 else:
     BAMS = resolve_sample_bams(sample_setting)
 
-# Preserve configured index overrides and support either standard BAI filename.
+# Callers need an index visible beside the BAM. A custom index is allowed
+# only when the adjacent .bai points to that same file.
 for sample, bam in BAMS.items():
-    if sample not in BAM_INDEXES and not Path(bam + ".bai").is_file():
-        alternative = Path(bam).with_suffix(".bai")
-        if alternative.is_file():
-            BAM_INDEXES[sample] = str(alternative)
+    visible = bam_index_path(bam)
+    if sample in BAM_INDEXES and Path(BAM_INDEXES[sample]).resolve() != Path(visible).resolve():
+        raise ValueError(f"Sample {sample}: BAM index must be accessible beside its BAM")
+    BAM_INDEXES[sample] = visible
 SAMPLES = list(BAMS)
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
@@ -281,10 +282,6 @@ rule all:
     default_target: True
     input:
         results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
-        preflight=[
-            expand(PATH + "{sample}/qc/srs_preflight.tsv", sample=SAMPLES),
-            expand(PATH + "{sample}/qc/srs_preflight.json", sample=SAMPLES),
-        ],
         quality_control=[
             expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
             expand(PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt", sample=SAMPLES),
@@ -349,49 +346,12 @@ rule all:
         ],
 
 # ============================================================
-# 1. CHECK REFERENCE FILES, ALIGNMENT AND COVERAGE
-# Stop early when required files are missing; report coverage/alignment QC.
+# 1. ALIGNMENT AND COVERAGE QUALITY CONTROL
+# Tool-specific inputs are tracked by the rules that actually use them.
 # ============================================================
-
-rule srs_preflight:
-    input:
-        script=SCRIPTS + "/preflight_srs_wgs.py",
-        reference=REF,
-        reference_index=REF + ".fai",
-        bams=lambda wc: BAMS[wc.sample],
-        bais=lambda wc: bam_index_for(wc.sample)
-    output:
-        tsv=PATH + "{sample}/qc/srs_preflight.tsv",
-        json=PATH + "{sample}/qc/srs_preflight.json"
-    log:
-        PATH + "{sample}/logs/qc/srs_preflight.log"
-    params:
-        expected_sm=lambda wc: expected_bam_sm(config, wc.sample),
-        gridss=str(GRIDSS_ENABLED).lower(), mt=str(MTDNA_ENABLED).lower(), mito=str(MITOCARTA_ENABLED).lower(),
-        mito_file=("--mitocarta " + shlex.quote(str(MITOCARTA_FILE)) if MITOCARTA_FILE else ""),
-        pathways=("--pathways-gmx " + shlex.quote(str(MITOCARTA_PATHWAYS)) if MITOCARTA_PATHWAYS else "")
-    conda:
-        ENV_DIR + "/qc.yaml"
-    shell:
-        """
-        mkdir -p "$(dirname {log:q})"
-        python {input.script:q} --reference {REF:q} --panel-bed {PANEL_BED:q} --gene-list {GENE_LIST:q} \
-          --nuclear-mito-bed {NUCLEAR_MITO_BED:q} --gene-bed {GENE_BED:q} \
-          --exclude-bed {EXCLUDE_BED:q} --repeat-catalog {EH_CATALOG:q} --hpo-seeds {DISCOVERY_HPO_FILE:q} \
-          --monarch-nodes {MONARCH_NODES:q} --monarch-edges {MONARCH_EDGES:q} \
-          --annotsv-dir {ANNOTSV_ANNOTATIONS_DIR:q} --vep-cache-dir {VEP_CACHE_DIR:q} \
-          --vep-cache-version {VEP_CACHE_VERSION} \
-          --gridss-enabled {params.gridss} --mt-enabled {params.mt} --mt-contig {MT_CONTIG:q} \
-          --mitocarta-enabled {params.mito} {params.mito_file} {params.pathways} \
-          --platform srs --sample-id {wildcards.sample:q} --expected-sm {params.expected_sm:q} --bam {input.bams:q} --bai {input.bais:q} \
-          --output-tsv {output.tsv:q} --output-json {output.json:q} > {log:q} 2>&1 || {{ cat {log:q} >&2; exit 1; }}
-        cat {log:q}
-        """
-
 
 rule mosdepth_coverage:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample)
     output:
@@ -416,7 +376,6 @@ rule mosdepth_coverage:
 
 rule alignment_qc:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample)
     output:
@@ -460,7 +419,6 @@ rule summarize_wgs_qc:
 
 rule manta_sv_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
@@ -509,7 +467,6 @@ rule manta_sv_calling:
 
 rule delly_sv_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
@@ -533,17 +490,18 @@ rule delly_sv_calling:
 
 rule gridss_sv_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
-        fai=REF + ".fai"
+        fai=REF + ".fai",
+        bwa_index=[REF + suffix for suffix in (".amb", ".ann", ".bwt", ".pac", ".sa")],
+        exclude_bed=lambda wc: [GRIDSS_EXCLUDE_BED] if GRIDSS_EXCLUDE_BED else []
     output:
         vcf=PATH + "{sample}/sv/gridss/{sample}.gridss.vcf.gz",
         tbi=PATH + "{sample}/sv/gridss/{sample}.gridss.vcf.gz.tbi"
     params:
         workdir=PATH + "{sample}/sv/gridss/work",
-        exclude=lambda wc: ("-b " + shlex.quote(str(GRIDSS_EXCLUDE_BED))) if GRIDSS_EXCLUDE_BED else "",
+        exclude=lambda wc, input: ("-b " + shlex.quote(str(input.exclude_bed[0]))) if input.exclude_bed else "",
         skip=lambda wc: "--skipsoftcliprealignment" if GRIDSS_SKIP_SOFTCLIP else ""
     threads: GRIDSS_THREADS
     resources:
@@ -709,7 +667,6 @@ rule summarize_caller_support:
 
 rule deepvariant_snv_indel_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
@@ -746,7 +703,6 @@ rule deepvariant_snv_indel_calling:
 
 rule whatshap_phasing:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         vcf=rules.deepvariant_snv_indel_calling.output.vcf,
         tbi=rules.deepvariant_snv_indel_calling.output.tbi,
         bam=lambda wc: BAMS[wc.sample],
@@ -827,7 +783,6 @@ rule small_variant_annotation:
 
 rule cnvpytor_cnv_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         snv=rules.deepvariant_snv_indel_calling.output.vcf,
@@ -930,7 +885,7 @@ rule vep_sv_annotation:
         mkdir -p "$(dirname {output.txt:q})"
         vep --input_file {input.vcf:q} --format vcf --output_file {output.txt:q} --cache --offline \
             --dir_cache {VEP_CACHE_DIR:q} --cache_version {VEP_CACHE_VERSION} --assembly {VEP_ASSEMBLY} --canonical --overlaps \
-            --tab --force_overwrite --flag_pick --symbol --biotype --numbers --max_sv_size 250000000 --buffer_size 100 --fork {threads}
+            --tab --force_overwrite --no_stats --flag_pick --symbol --biotype --numbers --max_sv_size 250000000 --buffer_size 100 --fork {threads}
         """
 
 
@@ -1021,7 +976,6 @@ include: "../common/allele_assessment.smk"
 
 rule expansionhunter_str:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
@@ -1051,7 +1005,6 @@ rule expansionhunter_str:
 
 rule melt_mei_family:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         ref=REF,
@@ -1145,7 +1098,6 @@ rule prepare_mt_reference:
 
 rule mutserve_mtdna_calling:
     input:
-        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         mtref=lambda wc: PATH + f"reference/mt/{MT_CONTIG}.fa",

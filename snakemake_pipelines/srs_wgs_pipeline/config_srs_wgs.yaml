@@ -18,7 +18,7 @@ exclude_samples: ["7511", "7861"]
 
 # In auto mode, null discovers all eligible patients; a list selects only these.
 sample_ids: null
-# Optional documented alignment read-group SM aliases (clinical ID -> BAM SM).
+# Optional documented sequencing sample-name aliases for Genomiser VCF preparation.
 bam_sample_names: {}
 
 path: "/DATA/casadei7/Illumina_WGS/RESULTS"

@@ -104,8 +104,10 @@ def _main():
     root = Path(args.root).expanduser().resolve()
     sample_root = root / args.sample
     out = Path(args.out_dir).expanduser().resolve() if args.out_dir else sample_root / "plots"
-    out.mkdir(parents=True, exist_ok=True)
-    RUN_MANIFEST = out / "plot_run_manifest.tsv"
+    # A preview must not create output folders or overwrite a completed run.
+    if not args.dry_run:
+        out.mkdir(parents=True, exist_ok=True)
+        RUN_MANIFEST = out / "plot_run_manifest.tsv"
 
     folders = {
         "review": out / "00_start_here",
@@ -128,10 +130,11 @@ def _main():
     if args.platform == "srs":
         for name in ["straglr", "tldr", "methylation", "integration"]:
             folders.pop(name)
-    for folder in folders.values():
-        if args.platform == "srs" and folder == folders["associations"]:
-            continue
-        folder.mkdir(parents=True, exist_ok=True)
+    if not args.dry_run:
+        for folder in folders.values():
+            if args.platform == "srs" and folder == folders["associations"]:
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
 
     py = sys.executable
     s = args.sample
