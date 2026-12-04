@@ -22,7 +22,7 @@ from pathlib import Path
 
 configfile: "config_srs_wgs.yaml"
 
-# Auto mode scans immediate numeric patient directories for a single indexed BAM.
+# Auto mode scans immediate numeric or numeric-hyphenated patient directories for one indexed BAM.
 # Explicit sample-to-directory and sample-to-BAM mappings are also supported.
 REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
