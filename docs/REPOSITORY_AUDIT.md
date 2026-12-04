@@ -64,3 +64,11 @@ The final results workflow now requires the configured difficult-region BED and 
 
 
 The subsequent source review consolidated benchmark sample selection in `benchmark_genomiser.py`, bringing the inventory to 238 tracked files and 64 files in `scripts/`. The saved evidence rebuild now passes the phenotype table only when supplied. Its former `--hpo-seeds` and `--monarch-edges` options only recorded file hashes. The native phenotype and ranking workflows still use their configured resources.
+
+## Follow-up static review
+
+LongPhase phase transfer now requires one unambiguous original Sniffles ID and compatible breakpoints. Jasmine input prefixes are interpreted using the fixed Sniffles-first caller order. Coordinate-only matches retain the nearby variant ID and distance, but cannot supply genotype, phase set or cis/trans evidence. Duplicate IDs, ambiguous matches and multi-patient VCFs cannot silently supply phase. The evidence matrix labels a coordinate-only match as "Nearby variant only".
+
+Large-SV gene context retains every distinct BED interval before checking overlap and removes only exact duplicates. This avoids losing later overlapping intervals for a repeated gene name or creating a false span between separate loci with the same name. Genomiser applies the same patient-ID pattern as sample discovery, including numeric suffixes, when rejecting a mismatched patient VCF. Documented BAM sample-name aliases remain supported.
+
+Source inspection parsed all 139 Python files without executing them. Across four workflow entry points, the include/reference scan found no duplicate rule names, unresolved named-rule references or missing literal script/environment paths. Remaining utilities have workflow, import or documented maintenance references. The three panel resources each contain 115 distinct entries. Tests, Snakemake runs and patient analyses were not executed. Runtime and biological validation remain outstanding.

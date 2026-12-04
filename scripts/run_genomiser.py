@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from discover_srs_samples import SRS_PATIENT_ID
 from prepare_genomiser_sv_vcf import prepare_sv_vcf
 from project_sv_genotypes import project
 
@@ -113,7 +114,8 @@ def prepare_vcf(vcf, sample, target, namefile, expected_sm=None):
             target.unlink()
         target.symlink_to(Path(vcf).resolve())
     else:
-        if observed[0].isdecimal() and sample.isdecimal() and observed[0] != expected_sm:
+        if (SRS_PATIENT_ID.fullmatch(observed[0])
+                and SRS_PATIENT_ID.fullmatch(sample) and observed[0] != expected_sm):
             raise ValueError(f"Small-variant VCF belongs to sample {observed[0]}, expected {sample}")
         # A previous run may have linked this working path to the original VCF.
         if target.is_symlink():
