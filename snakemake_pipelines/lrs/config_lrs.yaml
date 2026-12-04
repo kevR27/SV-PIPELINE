@@ -10,6 +10,10 @@ samples:
   "14996": "/DATA/casadei7/nanopore/WGS/14996_HMW_bam"
   "13048": "/DATA/casadei7/nanopore/WGS/2026_04_02_WGS_13048/bam"
 
+# Optional documented alignment read-group SM aliases (clinical ID -> BAM SM).
+# Missing SM is reported as REVIEW; a conflicting SM stops the run.
+bam_sample_names: {}
+
 path: "/DATA/casadei7/nanopore/WGS/RESULTS/"
 ref: "/DATA/Reference/hg38.fa"
 threads: 32
