@@ -24,6 +24,24 @@ class TestLargeSVDepthBins(unittest.TestCase):
             self.assertEqual(rows["a"]["DEPTH_QUALITY"],"INSUFFICIENT_INTERIOR_BINS")
             self.assertEqual(rows["b"]["DEPTH_PATTERN"],"NOT_EVALUABLE")
 
+    def test_supported_loss_requires_interior_and_both_flanks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "sv.tsv").write_text("SV_ID\tGENE\tCHROM\tSTART\tEND\tSVTYPE\tSVLEN\na\tA\tchr1\t100000\t200000\tDEL\t100000\n")
+            bins = [
+                f"1\t{start}\t{start+10000}\t{10 if 100000 <= start < 200000 else 20}\n"
+                for start in range(0, 300000, 10000)
+            ]
+            (d / "depth.bed").write_text("".join(bins))
+            subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/summarize_large_sv_depth.py"),
+                            "--candidates", str(d / "sv.tsv"), "--coverage", str(d / "depth.bed"),
+                            "--summary-output", str(d / "summary.tsv"), "--bins-output", str(d / "bins.tsv")],
+                           check=True, capture_output=True, text=True)
+            with (d / "summary.tsv").open() as f:
+                row = next(csv.DictReader(f, delimiter="\t"))
+            self.assertEqual(row["DEPTH_PATTERN"], "CONSISTENT_WITH_LOSS")
+            self.assertEqual(row["DEPTH_QUALITY"], "ENOUGH_VALID_BINS")
+
     def test_adaptive_plot_bins(self):
         # These intentionally coarse display bins smooth local mosdepth peaks.
         # The underlying coverage calculation still uses the original 10 kb
