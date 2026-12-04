@@ -13,7 +13,8 @@ VEP_CACHE_VERSION_EXT = int(config.get("vep_cache_version", 116))
 if not BAM_FREE_DOWNSTREAM:
     rule binned_read_depth:
         input:
-            bam=lambda wc: BAMS[wc.sample]
+            bam=postprocess_bam,
+            bai=lambda wc: bam_index_path(postprocess_bam(wc))
         output:
             regions=PATH + "{sample}/coverage/binned/{sample}.10kb.regions.bed.gz",
             summary=PATH + "{sample}/coverage/binned/{sample}.10kb.mosdepth.summary.txt"
