@@ -135,8 +135,9 @@ GENOMISER_TARGETS = expand(
 
 rule all:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         # QC
+        expand(PATH + "{sample}/qc/lrs_preflight.tsv", sample=SAMPLES),
+        expand(PATH + "{sample}/qc/lrs_preflight.json", sample=SAMPLES),
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt", sample=SAMPLES),
         expand(PATH + "{sample}/qc/{sample}.dorado_summary.tsv", sample=SAMPLES),
