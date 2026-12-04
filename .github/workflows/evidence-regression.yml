@@ -24,10 +24,22 @@ jobs:
       - name: Render migrated R plots on synthetic inputs
         if: always()
         run: Rscript tests/smoke_results_plots.R
-      - run: snakemake -s Snakefile_LRS_update --list-rules
+      - name: Prepare LRS parser-only BAM path overrides
         if: always()
         working-directory: snakemake_pipelines/lrs
-      - run: snakemake -s Snakefile_LRS_postprocess --list-rules
+        run: |
+          python - <<'PY'
+          import json
+          import yaml
+          from pathlib import Path
+          config = yaml.safe_load(Path("config_lrs.yaml").read_text())
+          samples = {str(sample): f"/tmp/lrs_parse/{sample}.bam" for sample in config["samples"]}
+          Path("/tmp/lrs_parse_config.json").write_text(json.dumps({"samples": samples}))
+          PY
+      - run: snakemake -s Snakefile_LRS_update --list-rules --configfile /tmp/lrs_parse_config.json
+        if: always()
+        working-directory: snakemake_pipelines/lrs
+      - run: snakemake -s Snakefile_LRS_postprocess --list-rules --configfile /tmp/lrs_parse_config.json
         if: always()
         working-directory: snakemake_pipelines/lrs
       - name: Parse SRS automatic sample discovery
@@ -76,8 +88,8 @@ jobs:
         if: always()
         working-directory: snakemake_pipelines/lrs
         run: |
-          snakemake -s Snakefile_LRS_update --list-rules --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz
-          snakemake -s Snakefile_LRS_postprocess --list-rules --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz
+          snakemake -s Snakefile_LRS_update --list-rules --configfile /tmp/lrs_parse_config.json --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz
+          snakemake -s Snakefile_LRS_postprocess --list-rules --configfile /tmp/lrs_parse_config.json --config genomiser_enabled=true patient_profiles_tsv=/tmp/clinical.tsv genomiser_remm_hg38=/tmp/ReMM.v0.4.hg38.tsv.gz
 
       - name: Enable Genomiser rules for parser validation (SRS)
         if: always()

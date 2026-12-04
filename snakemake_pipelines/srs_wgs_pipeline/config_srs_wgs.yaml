@@ -6,9 +6,10 @@
 # ============================================================
 # 1. SAMPLES, RESULTS AND REFERENCE — edit these first
 # ============================================================
-# Discover patient IDs from <input_root>/<sample_id>/<sample_id>.bam.
-# The same folder must have <sample_id>.bam.bai (or <sample_id>.bai).
+# Discover one BAM (any filename) in each immediate numeric patient folder.
+# The BAM must have a sibling .bam.bai or .bai index; multiple BAMs are ambiguous.
 # One parent directory is sufficient; no per-sample full BAM paths needed.
+# Alternatively, replace auto with a mapping of quoted sample IDs to BAM folders.
 # This directory is a confirmed-optic-atrophy patient cohort, not HG002.
 samples: auto
 input_root: "/DATA/casadei7/Illumina_WGS"

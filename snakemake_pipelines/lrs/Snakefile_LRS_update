@@ -13,9 +13,11 @@ from filter_sv_evidence import configured_blacklist
 from female_samples import female_samples, sample_pattern
 CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 
-SAMPLES = list(config["samples"].keys())
+from discover_srs_samples import resolve_sample_bams, bam_index_path
+
+BAMS = resolve_sample_bams(config["samples"])
+SAMPLES = list(BAMS)
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
-BAMS = config["samples"]
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
 THREADS = config["threads"]
@@ -105,16 +107,11 @@ HIGH_CONFIDENCE_MIN_SUPP = config.get("high_confidence_min_supp", 2)
 # is used; set dorado_summary_bams explicitly if the original Dorado basecalled
 # BAM should be used instead.
 DORADO_BIN = config.get("dorado_bin", "dorado")
-DORADO_SUMMARY_BAMS = config.get("dorado_summary_bams") or BAMS
+DORADO_SUMMARY_BAMS = {
+    **BAMS,
+    **{str(sample): bam for sample, bam in (config.get("dorado_summary_bams") or {}).items()},
+}
 N50_MIN_LENGTH = int(config.get("n50_min_length", 1000))
-MISSING_DORADO_QC_SAMPLES = [
-    sample for sample in SAMPLES if sample not in DORADO_SUMMARY_BAMS
-]
-if MISSING_DORADO_QC_SAMPLES:
-    raise ValueError(
-        "dorado_summary_bams must provide a BAM for every LRS sample: "
-        + ", ".join(MISSING_DORADO_QC_SAMPLES)
-    )
 
 MTDNA_SECONDARY_TARGETS = []
 if MTDNA_SECONDARY_ENABLED:
@@ -124,8 +121,8 @@ if MTDNA_SECONDARY_ENABLED:
         + expand(PATH + "{sample}/mtDNA/{sample}.clair3.secondary.tsv", sample=SAMPLES)
     )
 
-# Genomiser is optional and never changes the existing SV candidate ranking.
 # Genomiser is a mandatory genome-wide prioritisation stage.
+# Its native model ranking remains separate from the SV event ranking.
 # The per-patient phenotype profile and ReMM database must be configured.
 from genomiser_requirements import require_genomiser
 GENOMISER_ENABLED = require_genomiser(config, SAMPLES)
@@ -222,7 +219,8 @@ rule all:
 
 rule mosdepth_coverage:
     input:
-        bam=lambda wc: BAMS[wc.sample]
+        bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample])
     output:
         global_dist=PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt",
         summary=PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt"
@@ -301,6 +299,7 @@ rule read_length_n50:
 rule clair3_snp_calling:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/snp_clair3/{sample}.vcf.gz",
@@ -360,6 +359,7 @@ rule whatsHap_phasing:
     input:
         vcf=rules.clair3_snp_calling.output.vcf,
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         phased=PATH + "{sample}/phasing/{sample}.phased.vcf.gz",
@@ -400,6 +400,7 @@ rule whatsHap_phasing:
 rule sniffles2_sv:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/sv/sniffles2/{sample}_sniffles.vcf"
@@ -430,6 +431,7 @@ rule sniffles2_sv:
 rule cutesv:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/sv/cutesv/{sample}_cutesv.vcf"
@@ -467,6 +469,7 @@ rule cutesv:
 rule delly_lr:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         bcf=PATH + "{sample}/sv/delly/{sample}_delly.bcf",
@@ -724,6 +727,7 @@ rule summarize_caller_support:
 rule sniffles2_needlr_query:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/sv/needlr_query/{sample}.needlr.sniffles.vcf.gz",
@@ -822,6 +826,7 @@ rule needlr_annotation:
 rule straglr:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/sv/straglr/{sample}_straglr.vcf",
@@ -1009,6 +1014,7 @@ rule modkit_pileup:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         bed=PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz",
@@ -1056,6 +1062,7 @@ rule modkit_extract:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         tsv=PATH + "{sample}/methylation/{sample}.modkit.calls.tsv"
@@ -1090,6 +1097,7 @@ rule longphase_phasing:
         # genotype source for LongPhase.
         sv_vcf=rules.filter_sniffles_sv.output.vcf,
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         vcf=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
@@ -1132,6 +1140,7 @@ rule longphase_phasing:
 rule tldr_mei_confirmation:
     input:
         bam=lambda wc: BAMS[wc.sample],
+        bai=lambda wc: bam_index_path(BAMS[wc.sample]),
         ref=REF
     output:
         table=PATH + "{sample}/mei/tldr/{sample}.tldr.table.txt"

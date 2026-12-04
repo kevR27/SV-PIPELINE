@@ -22,35 +22,33 @@ from pathlib import Path
 
 configfile: "config_srs_wgs.yaml"
 
-# Samples: auto mode finds indexed <input_root>/<sample>/<sample>.bam.
-# A normal explicit sample-to-BAM mapping remains supported for controls.
+# Auto mode scans immediate numeric patient directories for a single indexed BAM.
+# Explicit sample-to-directory and sample-to-BAM mappings are also supported.
+REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
+SCRIPTS = os.path.join(REPO_ROOT, "scripts")
+sys.path.insert(0, SCRIPTS)
+from discover_srs_samples import discover_srs_samples, resolve_sample_bams
+
 sample_setting = config.get("samples", "auto")
 BAM_INDEXES = {str(k): str(v) for k, v in (config.get("bam_indexes") or {}).items()}
 if sample_setting in (None, "auto"):
     discovery_root = config.get("input_root")
     if not discovery_root:
         raise ValueError("SRS auto mode requires input_root (one parent folder)")
-    repo_scripts = str(Path(workflow.basedir).resolve().parents[1] / "scripts")
-    sys.path.insert(0, repo_scripts)
-    from discover_srs_samples import discover_srs_samples
     excluded = config.get("exclude_samples", []) or []
     if not isinstance(excluded, list):
         raise ValueError("exclude_samples must be a YAML list")
     BAMS = discover_srs_samples(discovery_root, excluded)
-    # Use .bam.bai by default, but support standard sibling .bai filenames.
-    for sample, bam in BAMS.items():
-        usual = Path(bam + ".bai")
-        if not usual.is_file():
-            alternative = Path(bam).with_suffix(".bai")
-            if alternative.is_file():
-                BAM_INDEXES[sample] = str(alternative)
     print("[SRS WGS] discovered patient sample IDs:", ", ".join(sorted(BAMS)))
-elif isinstance(sample_setting, dict):
-    BAMS = {str(k): str(v) for k, v in sample_setting.items()}
-    if not BAMS:
-        raise ValueError("SRS samples mapping is empty")
 else:
-    raise ValueError("SRS samples must be auto or a sample:BAM mapping")
+    BAMS = resolve_sample_bams(sample_setting)
+
+# Preserve configured index overrides and support either standard BAI filename.
+for sample, bam in BAMS.items():
+    if sample not in BAM_INDEXES and not Path(bam + ".bai").is_file():
+        alternative = Path(bam).with_suffix(".bai")
+        if alternative.is_file():
+            BAM_INDEXES[sample] = str(alternative)
 SAMPLES = list(BAMS)
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
@@ -63,11 +61,8 @@ GENE_BED = config["gene_bed"]
 EXCLUDE_BED = config["exclude_bed"]
 EH_CATALOG = config["expansionhunter_catalog"]
 
-REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 ENV_DIR = os.path.abspath(os.path.join(workflow.basedir, config["condaenv"]))
 CONDAENV = ENV_DIR + "/"
-SCRIPTS = os.path.join(REPO_ROOT, "scripts")
-sys.path.insert(0, SCRIPTS)
 from sv_evidence_common import hon_hpo_seed_path
 from filter_sv_evidence import configured_blacklist
 from benchmark_genomiser import confirmed_benchmark_samples

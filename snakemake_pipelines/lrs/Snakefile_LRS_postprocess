@@ -23,8 +23,10 @@ BAM_FREE_DOWNSTREAM = bool(config.get("bam_free_downstream", False))
 # Large intermediate annotation tables are temporary Snakemake outputs.
 # Plotting is intentionally excluded from this Snakefile's rule all.
 
-BAMS = {str(sample): bam for sample, bam in config["samples"].items()}
-SAMPLES = list(BAMS)
+# Keep configured sources, but resolve only the BAM for a requested depth job.
+# Archived reanalysis deliberately supplies None and never schedules that job.
+BAM_SOURCES = {str(sample): source for sample, source in config["samples"].items()}
+SAMPLES = list(BAM_SOURCES)
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
 
@@ -36,7 +38,13 @@ from sv_evidence_common import hon_hpo_seed_path
 from filter_sv_evidence import configured_blacklist
 from audit_saved_lrs_outputs import required_sources
 from female_samples import female_samples, sample_pattern
+from discover_srs_samples import resolve_sample_bams, bam_index_path
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
+
+
+def postprocess_bam(wc):
+    return resolve_sample_bams({wc.sample: BAM_SOURCES[wc.sample]})[wc.sample]
+
 from benchmark_genomiser import confirmed_benchmark_samples
 PLOTS = os.path.join(REPO_ROOT, "plots")
 
