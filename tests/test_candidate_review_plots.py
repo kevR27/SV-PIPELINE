@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plots"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import candidate_review as review
-import build_candidate_review as builder
 import plot_candidate_evidence_matrix as matrix
 import plot_event_review_summary as summary
 import plot_candidate_locus as locus
@@ -124,7 +123,7 @@ class CandidateReviewTests(unittest.TestCase):
             self.assertIn("plot_results.py", scripts)
             self.assertIn("Short-read sequencing coverage QC", commands[scripts.index("plot_lrs_qc.py")])
             self.assertIn("Short-read local small-variant phasing", commands[scripts.index("plot_phasing_qc.py")])
-            for script in ["build_candidate_review.py", "plot_event_review_summary.py", "plot_candidate_evidence_matrix.py"]:
+            for script in ["plot_event_review_summary.py", "plot_candidate_evidence_matrix.py"]:
                 command = commands[scripts.index(script)]
                 self.assertEqual(command[command.index("--platform") + 1], "srs")
 
@@ -138,7 +137,7 @@ class CandidateReviewTests(unittest.TestCase):
             with patch.object(sys, "argv", args), patch.object(launcher, "run") as run:
                 launcher.main()
             scripts = [Path(call.args[0][1]).name for call in run.call_args_list]
-            self.assertIn("build_candidate_review.py", scripts)
+            self.assertNotIn("build_candidate_review.py", scripts)
             self.assertIn("plot_event_review_summary.py", scripts)
             self.assertNotIn("plot_sv_landscape.py", scripts)
 
@@ -224,18 +223,6 @@ class CandidateReviewTests(unittest.TestCase):
         self.assertEqual(summary.mechanism_category({"SVTYPE": "DEL", "SV_GENE_EFFECT": "PARTIAL_GENE_DELETION"}), "Partial gene loss")
         self.assertEqual(summary.mechanism_category({"SVTYPE": "INV", "SV_GENE_EFFECT": "INVERSION_SPANS_INTACT_GENE"}), "Gene spanned by inversion")
 
-    def test_review_rerun_preserves_notes(self):
-        with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder)
-            events = review.select_events(pd.DataFrame(synthetic_rows()), 5)
-            builder.write_review(events, "SYNTHETIC", out, out / "input.tsv", None)
-            editable = out / "SYNTHETIC_candidate_review.tsv"
-            original = editable.read_text() + "MY NOTES MUST REMAIN\n"
-            editable.write_text(original)
-            builder.write_review(events.head(1), "SYNTHETIC", out, out / "input.tsv", None)
-            self.assertEqual(editable.read_text(), original)
-            self.assertEqual(len(pd.read_csv(out / "SYNTHETIC_candidate_review.generated.tsv", sep="\t")), 1)
-
     def test_real_exons_and_transcript_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             gtf = Path(folder) / "synthetic.gtf"
@@ -288,7 +275,9 @@ class CandidateReviewTests(unittest.TestCase):
                 save = matrix.save_figure
                 with patch.object(sys, "argv", ["matrix", "--input", str(source), "--out-prefix", str(prefix)]), patch.object(matrix, "save_figure", side_effect=lambda fig, path, **kw: save(fig, path, dpi=60)):
                     matrix.main()
-                self.assertEqual(len(pd.read_csv(str(prefix) + "_matrix.tsv", sep="\t")), len(data))
+                self.assertFalse(Path(str(prefix) + "_matrix.tsv").exists())
+                observations = pd.read_csv(str(prefix) + "_observations.tsv", sep="\t")
+                self.assertEqual(len(observations[["SV_ID", "GENE"]].drop_duplicates()), len(data))
                 if not data.empty:
                     for group in ["panel", "nonpanel"]:
                         png = Path(str(prefix) + f"_{group}.png")
@@ -325,7 +314,7 @@ class CandidateReviewTests(unittest.TestCase):
             pd.DataFrame(rows).to_csv(target / "SYNTHETIC_results.tsv.gz", sep="\t", index=False)
             result = subprocess.run([sys.executable, str(ROOT / "plots" / "run_thesis_plots.py"), "--root", str(out), "--sample", "SYNTHETIC", "--review-only", "--dry-run"], text=True, capture_output=True, env={**os.environ, "MPLBACKEND": "Agg"})
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("build_candidate_review.py", result.stdout)
+            self.assertNotIn("build_candidate_review.py", result.stdout)
             self.assertIn("plot_event_review_summary.py", result.stdout)
             self.assertNotIn("plot_results.py", result.stdout)
             self.assertNotIn("snakemake", result.stdout)

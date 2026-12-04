@@ -1,5 +1,9 @@
 """Resolve one original alignment BAM per sample for SRS and LRS."""
 from pathlib import Path
+import re
+
+
+SRS_PATIENT_ID = re.compile(r"[0-9]+(?:-[0-9]+)*\Z")
 
 
 def bam_index_path(bam):
@@ -78,7 +82,7 @@ def resolve_sample_bams(samples):
 
 
 def discover_srs_samples(input_root, exclude_samples=(), sample_ids=None):
-    """Scan only immediate numeric patient folders under the SRS input root."""
+    """Scan immediate numeric or numeric-hyphenated patient folders."""
     root = Path(input_root).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"SRS input_root does not exist: {root}")
@@ -87,15 +91,15 @@ def discover_srs_samples(input_root, exclude_samples=(), sample_ids=None):
     if sample_ids is not None and (not isinstance(sample_ids, list) or not sample_ids):
         raise ValueError("sample_ids must be a nonempty YAML list or null")
     selected = None if sample_ids is None else {str(s) for s in sample_ids}
-    if selected is not None and (selected & exclude or any(not s.isdecimal() for s in selected)):
-        raise ValueError("sample_ids must contain non-excluded numeric patient IDs")
+    if selected is not None and (selected & exclude or any(not SRS_PATIENT_ID.fullmatch(s) for s in selected)):
+        raise ValueError("sample_ids must contain non-excluded numeric or numeric-hyphenated patient IDs")
     found = {}
     for folder in sorted(root.iterdir()):
         if not folder.is_dir() or folder.name in exclude:
             continue
         name = folder.name
         # Exclude non-patient folders, including RESULTS and HG002.
-        if not name.isdecimal() or (selected is not None and name not in selected):
+        if not SRS_PATIENT_ID.fullmatch(name) or (selected is not None and name not in selected):
             continue
         candidate = find_sample_bam(folder, name, allow_empty=selected is None)
         if candidate is not None:

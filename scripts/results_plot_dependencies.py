@@ -6,7 +6,6 @@ PLOT_SCRIPTS = [
     "plot_results.py",
     "plot_utils.py",
     "candidate_review.py",
-    "build_candidate_review.py",
     "plot_event_review_summary.py",
     "plot_lrs_qc.py",
     "plot_caller_concordance.py",

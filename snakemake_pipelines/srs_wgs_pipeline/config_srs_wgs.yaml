@@ -6,7 +6,7 @@
 # ============================================================
 # 1. SAMPLES, RESULTS AND REFERENCE — edit these first
 # ============================================================
-# Discover one BAM (any filename) in each immediate numeric patient folder.
+# Discover one BAM (any filename) in each immediate numeric or numeric-hyphenated patient folder.
 # The BAM must have a sibling .bam.bai or .bai index; multiple BAMs are ambiguous.
 # One parent directory is sufficient; no per-sample full BAM paths needed.
 # Alternatively, replace auto with a mapping of quoted sample IDs to BAM folders.

@@ -102,14 +102,6 @@ def main():
     prefix.parent.mkdir(parents=True, exist_ok=True)
     observations = evidence_table(work, args.rare_af, args.platform)
     observations.to_csv(str(prefix) + "_observations.tsv", sep="\t", index=False)
-    # Keep earlier exported caller fields, but do not show inapplicable callers.
-    work["LongPhase match"] = [1 if text(r, ["LONGPHASE", "LONGPHASE_MATCH"]).upper() == "YES" else 0 if text(r, ["LONGPHASE", "LONGPHASE_MATCH"]).upper() == "NO" else np.nan for _, r in work.iterrows()]
-    callers = work.get("CALLERS")
-    if callers is not None:
-        for caller in ["Sniffles2", "cuteSV", "Delly", "Manta"]:
-            if callers.fillna("").astype(str).str.contains(caller, case=False, regex=False).any():
-                work[caller] = callers.fillna("").astype(str).str.contains(caller, case=False, regex=False).astype(int)
-    work.drop(columns=["_source_order"], errors="ignore").to_csv(str(prefix) + "_matrix.tsv", sep="\t", index=False)
     outputs = []
     for group in PANEL_GROUPS:
         subset = work[work["_panel_group"].eq(group)].copy()

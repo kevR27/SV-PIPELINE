@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import ExitStack
+import tempfile
 import subprocess
 import sys
 from pathlib import Path
@@ -42,8 +44,8 @@ def parse_args():
     p.add_argument("--repeat-bed", action="append", default=[], metavar="CLASS=PATH")
     p.add_argument("--random-draws", type=int, default=200)
     p.add_argument("--assembly-manifest", help="Optional SV_ID/PAF_PATH table for existing candidate assemblies")
-    p.add_argument("--review-top-n", type=int, default=5, help="Initial review associations per panel group")
-    p.add_argument("--locus-top-n", type=int, default=10, help="Maximum detailed locus figures from the review shortlist")
+    p.add_argument("--review-top-n", type=int, default=5, help="Display associations per native rank category and panel group")
+    p.add_argument("--locus-top-n", type=int, default=10, help="Maximum detailed locus figures from the selected associations")
     p.add_argument("--review-only", action="store_true", help="Generate QC and essential review outputs from completed tables only")
     p.add_argument("--dry-run", action="store_true")
     return p.parse_args()
@@ -92,9 +94,8 @@ def run(command: list[str], required_paths: list[Path], dry_run: bool, planned_p
         raise
 
 
-def _main():
+def _main(args, stack):
     global RUN_MANIFEST
-    args = parse_args()
     if min(args.top_genes, args.review_top_n, args.locus_top_n) < 1:
         raise ValueError("Plot and review counts must be at least 1")
     for name in ["results", "gene_bed", "gene_gtf", "reference_fai", "panel_bed", "exclude_bed", "centromere_bed", "gap_bed", "depth_bed", "assembly_manifest"]:
@@ -110,7 +111,7 @@ def _main():
         RUN_MANIFEST = out / "plot_run_manifest.tsv"
 
     folders = {
-        "review": out / "00_start_here",
+        "evidence": out / "10_integrated_evidence",
         "qc": out / "01_qc",
         "caller": out / "02_caller_concordance",
         "landscape": out / "03_sv_landscape",
@@ -122,13 +123,12 @@ def _main():
         "tldr": out / "07_complementary_evidence" / "tldr",
         "phasing": out / "08_phasing",
         "methylation": out / "09_methylation",
-        "integration": out / "10_integrated_evidence",
         "associations": out / "11_sv_gene_associations",
         "loci": out / "12_candidate_loci" / f"top_{args.locus_top_n}",
         "mitochondrial": out / "14_mitochondrial_context",
     }
     if args.platform == "srs":
-        for name in ["straglr", "tldr", "methylation", "integration"]:
+        for name in ["straglr", "tldr", "methylation"]:
             folders.pop(name)
     if not args.dry_run:
         for folder in folders.values():
@@ -158,11 +158,20 @@ def _main():
         raise FileNotFoundError(f"Missing authoritative results: {results_path}; run the results target first")
     sys.path.insert(0, str(HERE.parent / "scripts"))
     from results_views import write_sv_view
-    candidate_source = integrated = out / "sv_gene_view.tsv.gz"
-    # Dry-run must not write or read a stale generated view.
+    from candidate_review import select_events
+    from plot_utils import read_tsv
+    # Derived plot inputs are scratch, not additional interpretation files.
+    # ExitStack removes them even if a plotting subprocess fails.
+    workdir = out / ".plot_work_preview" if args.dry_run else Path(
+        stack.enter_context(tempfile.TemporaryDirectory(prefix=".plot_work-", dir=out)))
+    candidate_source = integrated = workdir / "sv_gene_view.tsv.gz"
+    shortlist = workdir / "plot_selection.tsv"
     if not args.dry_run:
         write_sv_view(results_path, candidate_source)
-    planned_paths = {candidate_source} if args.dry_run else set()
+        selected = select_events(read_tsv(candidate_source), args.review_top_n)
+        selected.drop(columns=["_source_order"], errors="ignore").to_csv(
+            shortlist, sep="\t", index=False)
+    planned_paths = {candidate_source, shortlist} if args.dry_run else set()
     needlr = sample_root / "sv" / "needlr" / f"{s}_needLR_RESULTS.tsv"
     straglr = sample_root / "sv" / "straglr" / f"{s}_straglr.annotated.tsv"
     tldr = sample_root / "mei" / "tldr" / f"{s}.tldr.table.txt"
@@ -194,7 +203,6 @@ def _main():
     ) if args.female and args.platform == "lrs" else None
 
     caller_order = "Manta,Delly" if args.platform == "srs" else "Sniffles2,cuteSV,Delly"
-    shortlist = folders["review"] / f"{s}_candidate_shortlist.tsv"
     phase_pairs = sample_root / "gene_discovery" / "final" / f"{s}_snv_sv_candidates.tsv"
     depth_bed = Path(args.depth_bed) if args.depth_bed else first_existing_path([
         sample_root / "coverage" / "binned" / f"{s}.10kb.regions.bed.gz",
@@ -218,19 +226,16 @@ def _main():
     else:
         print("[SKIP] no mosdepth summary found")
 
-    # Review outputs run first. No variant calling or ranking is invoked here.
+    # Generate evidence figures without creating a separate review worksheet.
     if not args.dry_run and not candidate_source.exists():
         raise FileNotFoundError(f"No completed SV-gene candidate table found: {candidate_source}")
     jobs.extend([
-        ([py, str(HERE / "build_candidate_review.py"), "--input", str(candidate_source),
-          "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"]),
-          "--source-results", str(results_path), "--top-n", str(args.review_top_n)], [candidate_source, results_path]),
         ([py, str(HERE / "plot_candidate_evidence_matrix.py"), "--input", str(candidate_source),
           "--platform", args.platform,
           "--out-prefix", str(folders["candidates"] / f"{s}_candidate_evidence"),
-          "--top-n", str(args.top_genes)], [candidate_source]),
+          "--top-n", str(args.review_top_n)], [candidate_source]),
         ([py, str(HERE / "plot_event_review_summary.py"), "--input", str(candidate_source),
-          "--platform", args.platform, "--sample", s, "--out-dir", str(folders["review"])], [candidate_source]),
+          "--platform", args.platform, "--sample", s, "--out-dir", str(folders["evidence"])], [candidate_source, shortlist]),
     ])
     counts_cmd = jobs[-1][0]
     counts_cmd += ["--master-table", str(integrated), "--selection-table", str(shortlist)]
@@ -248,9 +253,9 @@ def _main():
         locus_cmd = [py, str(HERE / "plot_candidate_locus.py"), "--input", str(candidate_source),
                      "--platform",args.platform,
                      "--gene-bed", str(gene_bed), "--out-dir", str(folders["loci"]),
-                     "--selection-table", str(folders["review"] / f"{s}_candidate_shortlist.tsv"),
+                     "--selection-table", str(shortlist),
                      "--top-n", str(args.locus_top_n)]
-        locus_required = [candidate_source, gene_bed]
+        locus_required = [candidate_source, gene_bed, shortlist]
         if args.gene_gtf:
             locus_cmd += ["--gene-gtf", str(Path(args.gene_gtf).expanduser().resolve())]
         depth_bins = sample_root / "gene_discovery" / "final" / f"{s}_large_sv_depth_bins.tsv"
@@ -284,7 +289,7 @@ def _main():
             run(command, required, args.dry_run, planned_paths)
         if not has_sv_rows:
             print("[SKIP] no SV rows: saved QC and review summaries; SV overview figures are unavailable")
-        print(f"[OK] start at {folders['review'] / 'START_HERE.txt'}")
+        print(f"[OK] evidence figures: {folders['evidence']}")
         return
 
     jobs.extend(
@@ -320,7 +325,7 @@ def _main():
 
     # Compact figure with the measured depth, annotated gene/exon tracks,
     # master breakpoints and matched caller VCF intervals (if available).
-    breakpoint_source = candidate_source
+    breakpoint_source = shortlist
     depth_bins_path = first_existing_path([
         sample_root / "coverage" / "binned" / f"{s}.10kb.regions.bed.gz",
         sample_root / "coverage" / f"{s}.regions.bed.gz",
@@ -449,7 +454,8 @@ def main():
     RUN_RECORDS.clear()
     RUN_MANIFEST = None
     try:
-        _main()
+        with ExitStack() as stack:
+            _main(parse_args(), stack)
     finally:
         if RUN_MANIFEST is not None:
             with RUN_MANIFEST.open("w", newline="") as handle:
