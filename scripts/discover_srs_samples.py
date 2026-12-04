@@ -37,6 +37,26 @@ def find_sample_bam(folder, sample, *, allow_empty=False):
     return str(candidate)
 
 
+def expected_bam_sm(config, sample):
+    aliases = config.get("bam_sample_names") or {}
+    if not isinstance(aliases, dict):
+        raise ValueError("bam_sample_names must be a mapping of sample IDs to BAM SM aliases")
+    value = {str(key): name for key, name in aliases.items()}.get(str(sample), sample)
+    if not isinstance(value, (str, int)) or not str(value).strip():
+        raise ValueError(f"Sample {sample}: invalid BAM SM alias")
+    return str(value)
+
+
+def unique_bam_paths(found):
+    seen = {}
+    for sample, bam in found.items():
+        path = Path(bam).resolve()
+        if path in seen:
+            raise ValueError(f"Samples {seen[path]} and {sample} refer to the same BAM: {path}")
+        seen[path] = sample
+    return found
+
+
 def resolve_sample_bams(samples):
     """Resolve sample-to-directory mappings; keep explicit BAM paths supported."""
     if not isinstance(samples, dict) or not samples:
@@ -44,6 +64,8 @@ def resolve_sample_bams(samples):
     found = {}
     for sample, value in samples.items():
         sample = str(sample)
+        if sample in found or sample in {"", ".", ".."} or "/" in sample or "\\" in sample:
+            raise ValueError(f"Invalid or duplicate sample ID: {sample}")
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"Sample {sample}: specify a BAM directory or BAM path")
         path = Path(value).expanduser()
@@ -52,31 +74,38 @@ def resolve_sample_bams(samples):
         else:
             # Explicit paths are still checked by the workflow/tool as before.
             found[sample] = str(path)
-    return found
+    return unique_bam_paths(found)
 
 
-def discover_srs_samples(input_root, exclude_samples=()):
+def discover_srs_samples(input_root, exclude_samples=(), sample_ids=None):
     """Scan only immediate numeric patient folders under the SRS input root."""
     root = Path(input_root).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"SRS input_root does not exist: {root}")
 
     exclude = {str(s) for s in exclude_samples}
+    if sample_ids is not None and (not isinstance(sample_ids, list) or not sample_ids):
+        raise ValueError("sample_ids must be a nonempty YAML list or null")
+    selected = None if sample_ids is None else {str(s) for s in sample_ids}
+    if selected is not None and (selected & exclude or any(not s.isdecimal() for s in selected)):
+        raise ValueError("sample_ids must contain non-excluded numeric patient IDs")
     found = {}
     for folder in sorted(root.iterdir()):
         if not folder.is_dir() or folder.name in exclude:
             continue
         name = folder.name
         # Exclude non-patient folders, including RESULTS and HG002.
-        if not name.isdecimal():
+        if not name.isdecimal() or (selected is not None and name not in selected):
             continue
-        candidate = find_sample_bam(folder, name, allow_empty=True)
+        candidate = find_sample_bam(folder, name, allow_empty=selected is None)
         if candidate is not None:
             found[name] = candidate
 
+    if selected is not None and selected != set(found):
+        raise ValueError("Missing selected sample directories: " + ", ".join(sorted(selected - set(found))))
     if not found:
         raise ValueError(
             f"No indexed BAM files found directly in patient folders under {root}. "
             "Check input_root or use an explicit samples mapping."
         )
-    return found
+    return unique_bam_paths(found)
