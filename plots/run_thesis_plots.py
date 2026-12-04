@@ -268,9 +268,10 @@ def _main():
 
     # Read the authoritative table for the cross-source summary, including
     # small variants and other independent evidence. Do not rank them as SVs.
-    jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(results_path),
-                  "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
-                 [results_path]))
+    if not args.review_only:
+        jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(results_path),
+                      "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
+                     [results_path]))
     if args.dry_run:
         has_sv_rows = any(chunk["SOURCE"].eq("SV").any() for chunk in
                           pd.read_csv(results_path, sep="\t", usecols=["SOURCE"], chunksize=50000))
