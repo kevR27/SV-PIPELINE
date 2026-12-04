@@ -20,6 +20,27 @@ def cleanup_groups(folder, platform, final_archive=False):
     # Presentation-only inventories have no downstream workflow consumers.
     # Require the completed plot run, not just the earlier results table.
     for plot_root in ("plots", "plots_reanalysis"):
+        # Retired automatically generated review files and the old persistent
+        # plot view are not used by the current launcher. Keep any review with
+        # edits (including edits outside the dedicated notes columns).
+        review_dir = f"{plot_root}/00_start_here"
+        generated = f"{review_dir}/{sample}_candidate_review.generated.tsv"
+        editable = f"{review_dir}/{sample}_candidate_review.tsv"
+        obsolete = [generated, f"{review_dir}/{sample}_candidate_shortlist.tsv",
+                    f"{review_dir}/START_HERE.txt", f"{plot_root}/sv_gene_view.tsv.gz"]
+        if retained_file(folder, editable):
+            if retained_file(folder, generated) and filecmp.cmp(
+                    folder / editable, folder / generated, shallow=False):
+                obsolete.insert(0, editable)
+            else:
+                print(f"Keeping {folder / editable}: may contain researcher edits")
+        yield [f"{sample}_results.tsv.gz", f"{plot_root}/plot_run_manifest.tsv"], obsolete
+        # The observations TSV contains the actual evidence matrix cells.
+        # The old matrix TSV copied all result fields and is not an input.
+        prefix = f"{plot_root}/05_candidate_prioritization/{sample}_candidate_evidence"
+        yield [prefix + "_observations.tsv", f"{plot_root}/plot_run_manifest.tsv"], [
+            prefix + "_matrix.tsv",
+        ]
         for candidate in sorted((folder / plot_root / "12_candidate_loci").glob("top_*/candidate_locus_manifest.tsv")):
             yield [f"{plot_root}/plot_run_manifest.tsv"], [str(candidate.relative_to(folder))]
     if platform == "lrs":
@@ -112,7 +133,13 @@ def cleanup_groups(folder, platform, final_archive=False):
         yield [delly + ".vcf"], [delly + ".bcf"]
         yield [f"sv/cutesv/{sample}_cutesv.vcf"], ["sv/cutesv/tmp/"]
         clair3 = f"snp_clair3/{sample}.vcf.gz"
-        yield [clair3, clair3 + ".tbi"], ["snp_clair3/tmp/"]
+        # Clair3's separate model-stage calls are not the merged callset.
+        # No downstream workflow or plotting rule consumes these outputs.
+        yield [clair3, clair3 + ".tbi"], ["snp_clair3/tmp/"] + [
+            f"snp_clair3/{stem}.vcf.gz{suffix}"
+            for stem in ("pileup", "full_alignment") for suffix in ("", ".tbi", ".csi")
+            if sample != stem
+        ]
         # The tool also leaves its original output next to the sample-named copy.
         original = folder / "snp_clair3/merge_output.vcf.gz"
         if sample != "merge_output" and original.is_file() and retained_file(folder, clair3):
@@ -158,11 +185,6 @@ def final_archive_groups(folder, platform):
                    str(candidate.with_name("phase_pairs_source.tsv").relative_to(folder))], [
                 str(candidate.relative_to(folder))
             ]
-        # A generated SV-only projection is reproducible from the retained
-        # authoritative results; keep it during standard/resumable cleanup.
-        yield [f"{sample}_results.tsv.gz", f"{plot_root}/plot_run_manifest.tsv"], [
-            f"{plot_root}/sv_gene_view.tsv.gz",
-        ]
         yield [f"{sample}_results.tsv.gz"], [f"{plot_root}/plot_run_manifest.tsv"]
     yield [f"{sample}_results.tsv.gz",
            f"gene_discovery/{sample}_allele_assessment.tsv",
@@ -189,6 +211,8 @@ def cleanup_tool(name):
             and name.endswith("/candidate_locus_manifest.tsv")) or (
             name.startswith("plots/15_x_inactivation/") and name.endswith("_xci_plot_manifest.tsv")):
         return "manifests"
+    if name.startswith(("plots/", "plots_reanalysis/")):
+        return "plots"
     for prefix, tool in (
         ("genomiser/", "genomiser"), ("sv/merged/", "merge"), ("sv/delly/", "delly"),
         ("coverage/", "mosdepth"), ("gene_discovery/.postprocess_tmp/", "postprocess"),
@@ -409,7 +433,7 @@ def main():
                       help="Terminal cleanup: also remove declared/provenance manifests; reruns may recompute")
     parser.add_argument("--tool", action="append", choices=[
         "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
-        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight", "manifests", "xci"
+        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight", "manifests", "xci", "plots"
     ], help="Limit standard cleanup to selected tools (repeatable)")
     args = parser.parse_args()
     if args.final_archive and args.tool:
