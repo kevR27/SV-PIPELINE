@@ -56,7 +56,7 @@ class SavedLrsDownstreamTests(unittest.TestCase):
         self.assertIn("bam_free_downstream", snakefile)
         self.assertNotIn("samplot_candidate_breakpoints", original)
         self.assertIn("if not BAM_FREE_DOWNSTREAM:", extensions)
-        self.assertIn('coverage=PATH + "{sample}/coverage/binned/', extensions)
+        self.assertIn('SV_DEPTH_COVERAGE = PATH + "{sample}/coverage/binned/', extensions)
         self.assertIn('include: "../lrs/Snakefile_LRS_postprocess"', snakefile)
         self.assertNotIn("rule binned_read_depth:", snakefile)
         self.assertNotIn("rule samplot_candidate_breakpoints:", snakefile)

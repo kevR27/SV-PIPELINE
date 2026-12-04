@@ -12,7 +12,6 @@ import yaml
 configfile: "config.yaml"
 
 WORKFLOW_DIR = Path(workflow.basedir).resolve()
-ROOT = WORKFLOW_DIR.parents[1]
 SETTINGS_PATH = (WORKFLOW_DIR / config.get("original_lrs_config", "../lrs/config_lrs.yaml")).resolve()
 if not SETTINGS_PATH.is_file():
     raise ValueError(f"Original LRS configuration not found: {SETTINGS_PATH}")

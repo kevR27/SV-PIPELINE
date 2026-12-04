@@ -21,15 +21,12 @@ class PipelineParityTests(unittest.TestCase):
         cls.srs = (SRS / "Snakefile_SRS_WGS").read_text(encoding="utf-8")
 
     def test_shared_interpretation_scripts_are_used(self):
-        shared_scripts = [
-            "extract_annotsv_genes.py",
-            "monarch_human_gene_phenotypes.py",
-            "build_integrated_sv_gene_tsv.py",
-        ]
-        for script in shared_scripts:
-            with self.subTest(script=script):
-                self.assertIn(script, self.lrs)
-                self.assertIn(script, self.srs)
+        annotation = (LRS.parent / "common" / "sv_annotation.smk").read_text()
+        for workflow in (self.lrs, self.srs):
+            self.assertIn('include: "../common/sv_annotation.smk"', workflow)
+            self.assertIn("build_integrated_sv_gene_tsv.py", workflow)
+        for script in ("extract_annotsv_genes.py", "monarch_human_gene_phenotypes.py"):
+            self.assertIn(script, annotation)
 
     def test_scripts_and_environments_are_centralized(self):
         self.assertFalse((SRS / "scripts").exists())

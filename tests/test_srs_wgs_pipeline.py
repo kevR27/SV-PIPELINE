@@ -67,7 +67,10 @@ class SrsWgsPipelineTests(unittest.TestCase):
         snake = (SRS / "Snakefile_SRS_WGS").read_text(encoding="utf-8")
         config = (SRS / "config_srs_wgs.yaml").read_text(encoding="utf-8")
         self.assertIn("reference/hon_hpo_seed_terms.tsv", config)
-        self.assertIn("genes=rules.extract_sv_genes.output.genes", snake)
+        self.assertIn(
+            "genes=rules.extract_sv_genes.output.genes",
+            (SRS.parent / "common" / "sv_annotation.smk").read_text(),
+        )
         self.assertIn("annotsv_phenotype.smk", snake)
         self.assertIn("_results.tsv.gz", snake)
         self.assertIn("ANNOTSV_AUDIT_VCF", snake)
@@ -143,7 +146,7 @@ class SrsWgsPipelineTests(unittest.TestCase):
         self.assertIn("org.xerial.snappy.tempdir=$HOME/.cache/gridss-native", rule)
         self.assertIn("java.io.tmpdir=$HOME/.cache/gridss-native", rule)
         self.assertIn("mkdir -p \"$HOME/.cache/gridss-native\"", rule)
-        self.assertIn('include: "srs_interpretation.smk"', snake)
+        self.assertIn('include: "../common/sv_interpretation.smk"', snake)
 
     def test_gridss_rejects_failed_filter_and_low_qual(self):
         script = module("support_srs", SCRIPTS / "add_supporting_evidence.py")
