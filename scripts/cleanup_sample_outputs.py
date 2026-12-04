@@ -148,8 +148,12 @@ def completed_results(folder, platform):
     for name in required:
         if not retained_file(folder, name):
             raise ValueError(f"Expected a saved, nonempty file at {folder / name}")
-    if manifest.stat().st_mtime_ns > results.stat().st_mtime_ns:
+    completed_at = results.stat().st_mtime_ns
+    if manifest.stat().st_mtime_ns > completed_at:
         raise ValueError("The Genomiser run is newer than the final results table")
+    newer = [name for name in required if (folder / name).stat().st_mtime_ns > completed_at]
+    if newer:
+        raise ValueError("Saved analysis inputs are newer than the final results table: " + ", ".join(newer))
     with gzip.open(results, "rb") as handle:
         columns = handle.readline().rstrip().split(b"\t")
         if not {b"SOURCE", b"SV_ID", b"GENE", b"PANEL_STATUS", b"CANDIDATE_STATUS"}.issubset(columns):
@@ -205,6 +209,11 @@ def main():
             missing = [item for item in retained if not retained_file(folder, item)]
             if missing:
                 print(f"Skip {path} (requires saved output {', '.join(missing)})")
+                skipped = True
+                continue
+            newer = [item for item in retained if (folder / item).stat().st_mtime_ns > completed_at]
+            if newer:
+                print(f"Skip {path} (retained outputs newer than the final results: {', '.join(newer)})")
                 skipped = True
                 continue
             directory = name.endswith("/")
