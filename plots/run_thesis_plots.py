@@ -105,7 +105,9 @@ def _main():
     sample_root = root / args.sample
     out = Path(args.out_dir).expanduser().resolve() if args.out_dir else sample_root / "plots"
     out.mkdir(parents=True, exist_ok=True)
-    RUN_MANIFEST = out / "plot_run_manifest.tsv"
+    # A preview must not overwrite the record of a completed plotting run.
+    if not args.dry_run:
+        RUN_MANIFEST = out / "plot_run_manifest.tsv"
 
     folders = {
         "review": out / "00_start_here",
