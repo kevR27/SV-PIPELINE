@@ -1,6 +1,6 @@
 # SRS whole-genome workflow
 
-Configure `config_srs_wgs.yaml` before execution. Use GRCh38 reference resources compatible with the indexed patient BAMs. The configured input root and sample discovery must resolve the intended patient directories and BAMs. Check the DeepVariant Apptainer image, configured execution environment, annotation databases and private patient phenotype file.
+Configure `config_srs_wgs.yaml` before execution. Use GRCh38 reference resources compatible with the indexed patient BAMs. In auto mode, the configured input root is scanned for immediate numeric patient directories, each containing exactly one BAM with a sibling `.bam.bai` or `.bai` index. The BAM name may differ from the patient ID. Empty folders are skipped; multiple BAMs stop discovery. For a selected sample, replace `samples: auto` with a mapping such as `samples: {"11446": "/path/to/input/11446"}`; an explicit BAM path is also supported. Check the DeepVariant Apptainer image, configured execution environment, annotation databases and private patient phenotype file.
 
 Run from this directory:
 
