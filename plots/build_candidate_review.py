@@ -52,6 +52,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input", required=True)
     p.add_argument("--evidence-table")
+    p.add_argument("--source-results", help="Authoritative results from which the SV-only input was generated")
     p.add_argument("--sample", required=True)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--top-n", type=int, default=5, help="Initial review rows per panel group")
@@ -61,7 +62,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     events = enrich_events(select_events(read_tsv(args.input), args.top_n), args.evidence_table)
     events.drop(columns=["_source_order"], errors="ignore").to_csv(out / f"{args.sample}_candidate_shortlist.tsv", sep="\t", index=False)
-    records = write_review(events, args.sample, out, args.input, args.evidence_table, args.platform)
+    source_results = args.source_results or args.input
+    records = write_review(events, args.sample, out, source_results, args.evidence_table, args.platform)
     context_limit = "prove that an overlapping repeat locus is expanded" if args.platform == "srs" else "prove that methylation is abnormal"
     clinical_table = (f"../../diagnostic_review/{args.sample}.clinical_candidates.tsv" if args.platform == "srs"
                       else f"../../gene_discovery/final/{args.sample}_clinical_candidates.ranked.tsv")
@@ -102,7 +104,8 @@ and shortlist are refreshed. Reconcile new candidates by SAMPLE + SV_ID +
 GENE; do not paste notes by row number. No selected candidate means an empty
 shortlist, not proof that there is no causal event.
 
-Candidate input: {Path(args.input).resolve()}
+Authoritative candidate source: {Path(source_results).resolve()}
+Generated SV-only view (reproducible): {Path(args.input).resolve()}
 Detailed evidence: {Path(args.evidence_table).resolve() if args.evidence_table else 'Not supplied'}
 Generated rows: {len(records)}
 """
