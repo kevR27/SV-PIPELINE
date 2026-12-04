@@ -828,13 +828,19 @@ rule needlr_annotation:
             fi
             results_tsv="${{matches[0]}}"
             results_vcf="${{results_tsv%_RESULTS.tsv}}.vcf.gz"
-            python {input.cache_script:q} complete --snapshot "$snapshot" --manifest "$manifest" \
-                --outputs "$results_tsv" "$results_vcf"
         fi
-        cp "$results_tsv" {output.tsv:q}
-        cp "$results_vcf" {output.vcf:q}
+        if ! [[ "$results_tsv" -ef {output.tsv:q} ]]; then
+            cp "$results_tsv" {output.tsv:q}
+        fi
+        if ! [[ "$results_vcf" -ef {output.vcf:q} ]]; then
+            cp "$results_vcf" {output.vcf:q}
+        fi
         test -s {output.tsv:q}
         test -s {output.vcf:q}
+        # Record canonical results so scratch copies are no longer required
+        # for cache reuse. Cleanup can then remove verified identical copies.
+        python {input.cache_script:q} complete --snapshot "$snapshot" --manifest "$manifest" \
+            --outputs {output.tsv:q} {output.vcf:q}
         """
 
 
