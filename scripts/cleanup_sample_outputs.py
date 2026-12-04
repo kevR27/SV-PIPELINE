@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Preview or remove working files from one completed SRS or LRS sample."""
+"""Preview standard or terminal final-archive cleanup for one completed sample."""
 
 import argparse
+import csv
 import filecmp
 import gzip
 import json
@@ -13,7 +14,7 @@ import stat
 from audit_saved_lrs_outputs import required_sources
 
 
-def cleanup_groups(folder, platform):
+def cleanup_groups(folder, platform, final_archive=False):
     """For each group, list the retained outputs and their disposable working paths."""
     sample = folder.name
     # Presentation-only inventories have no downstream workflow consumers.
@@ -80,16 +81,34 @@ def cleanup_groups(folder, platform):
         else:
             cache_paths = None
         needlr = f"sv/needlr/{sample}_needLR_RESULTS"
-        for extension, canonical in (("_RESULTS.tsv", needlr + ".tsv"),
-                                     ("_RESULTS.vcf.gz", needlr + ".vcf.gz")):
-            if cache_paths is None or not retained_file(folder, canonical):
-                continue
-            for candidate in sorted(native_root.glob("run.*/**/*" + extension)):
-                if (candidate.is_file() and not candidate.is_symlink()
-                        and candidate.resolve() == candidate
-                        and candidate.resolve() not in cache_paths
-                        and filecmp.cmp(candidate, folder / canonical, shallow=False)):
-                    yield [canonical], [str(candidate.relative_to(folder))]
+        needlr_outputs = [needlr + ".tsv", needlr + ".vcf.gz"]
+        # The snapshot is regenerated before every cache check; the completed
+        # run record, not this snapshot, is required for cache reuse.
+        yield needlr_outputs + ["sv/needlr/annotate_out/.completed_run.json"], [
+            "sv/needlr/annotate_out/.current_inputs.json",
+            "sv/needlr/annotate_out/.completed_run.json.tmp",
+        ]
+        # needLR names the paired VCF by replacing _RESULTS.tsv with .vcf.gz.
+        # Compare only these known outputs, never delete an entire native run.
+        if cache_paths is not None:
+            for tsv in sorted(native_root.glob("run.*/**/*_RESULTS.tsv")):
+                vcf = tsv.with_name(tsv.name.removesuffix("_RESULTS.tsv") + ".vcf.gz")
+                for candidate, canonical in zip((tsv, vcf), needlr_outputs):
+                    if (retained_file(folder, canonical)
+                            and candidate.is_file() and not candidate.is_symlink()
+                            and candidate.resolve() == candidate
+                            and (final_archive or candidate.resolve() not in cache_paths)
+                            and filecmp.cmp(candidate, folder / canonical, shallow=False)):
+                        yield [canonical], [str(candidate.relative_to(folder))]
+        # These are regenerated inside the phased modkit rule; do not remove
+        # failed/in-progress scratch unless the completed XCI result is saved.
+        yield [f"xci/{sample}_xci_summary.tsv"] + [
+            f"xci/methylation/{sample}.chrX.{hap}.5mC.bedmethyl.gz"
+            for hap in ("hp1", "hp2", "combined")
+        ], [
+            "xci/methylation/.current_modkit_inputs.json",
+            f"xci/methylation/.{sample}.modkit_phased_tmp/",
+        ]
         yield [delly + ".vcf"], [delly + ".bcf"]
         yield [f"sv/cutesv/{sample}_cutesv.vcf"], ["sv/cutesv/tmp/"]
         clair3 = f"snp_clair3/{sample}.vcf.gz"
@@ -130,6 +149,36 @@ def cleanup_groups(folder, platform):
                 ]
 
 
+def final_archive_groups(folder, platform):
+    """Only these exact metadata outputs are disposable in a terminal archive."""
+    sample = folder.name
+    for plot_root in ("plots", "plots_reanalysis"):
+        for candidate in sorted((folder / plot_root / "12_candidate_loci").glob("top_*/gene_phase/phase_gene_manifest.tsv")):
+            yield [f"{plot_root}/plot_run_manifest.tsv",
+                   str(candidate.with_name("phase_pairs_source.tsv").relative_to(folder))], [
+                str(candidate.relative_to(folder))
+            ]
+        yield [f"{sample}_results.tsv.gz"], [f"{plot_root}/plot_run_manifest.tsv"]
+    yield [f"{sample}_results.tsv.gz",
+           f"gene_discovery/{sample}_allele_assessment.tsv",
+           f"gene_discovery/{sample}_allele_disease_hypotheses.tsv"], [
+        f"gene_discovery/{sample}_allele_assessment.manifest.json",
+    ]
+    if platform == "lrs":
+        yield [f"sv/needlr/{sample}_needLR_RESULTS.tsv",
+               f"sv/needlr/{sample}_needLR_RESULTS.vcf.gz"], [
+            "sv/needlr/annotate_out/.completed_run.json",
+        ]
+    # The completion validator uses this manifest. Delete it LAST, only
+    # after planning all cleanup and deleting the other selected paths.
+    yield [f"{sample}_results.tsv.gz",
+           f"genomiser/{sample}.genomiser.genes.tsv",
+           f"genomiser/{sample}.genomiser.variants.tsv",
+           f"genomiser/{sample}.genomiser.html"], [
+        f"genomiser/{sample}.genomiser.manifest.json",
+    ]
+
+
 def cleanup_tool(name):
     if (name.startswith(("plots/12_candidate_loci/", "plots_reanalysis/12_candidate_loci/"))
             and name.endswith("/candidate_locus_manifest.tsv")) or (
@@ -141,6 +190,7 @@ def cleanup_tool(name):
         ("qc/", "preflight"), ("logs/qc/", "preflight"),
         ("sv/annotsv/phenotype.tsv", "postprocess"), ("interpretation/sv_rank.tsv.gz", "postprocess"),
         ("gene_discovery/final/", "postprocess"),
+        ("xci/methylation/", "xci"),
         ("sv/needlr/", "needlr"), ("sv/cutesv/", "cutesv"), ("snp_clair3/", "clair3"),
         ("snp_deepvariant/", "deepvariant"), ("sv/manta/", "manta"), ("sv/gridss/", "gridss"),
         ("mei/melt/", "melt"), ("sv/integrated/", "integration"),
@@ -160,6 +210,9 @@ def completed_results(folder, platform):
     sample = folder.name
     results = folder / f"{sample}_results.tsv.gz"
     manifest = folder / f"genomiser/{sample}.genomiser.manifest.json"
+    if not retained_file(folder, str(manifest.relative_to(folder))):
+        raise ValueError("Missing or linked Genomiser manifest: cannot validate cleanup. "
+                         "If final archive cleanup was already completed, do not rerun it.")
     with manifest.open() as handle:
         run = json.load(handle)
     master = (f"sv/merged/{sample}_merged_SV.vcf.gz" if platform == "lrs"
@@ -208,21 +261,68 @@ def path_size(path, completed_at, device):
     return size
 
 
+def xci_cutoff(folder):
+    sample = folder.name
+    name = f"xci/{sample}_xci_summary.tsv"
+    if not retained_file(folder, name):
+        raise ValueError("Missing XCI summary")
+    summary = folder / name
+    cutoff = summary.stat().st_mtime_ns
+    eligibility = folder / f"xci/{sample}_xci_eligibility.tsv"
+    if os.path.lexists(eligibility):
+        if not retained_file(folder, str(eligibility.relative_to(folder))):
+            raise ValueError("Invalid XCI eligibility report")
+        with eligibility.open(newline="") as handle:
+            row = next(csv.DictReader(handle, delimiter="\t"), {})
+        if row.get("XCI_ELIGIBILITY") != "ELIGIBLE_XX_COMPATIBLE" or eligibility.stat().st_mtime_ns > cutoff:
+            raise ValueError("XCI summary is not current for an eligible sample")
+    return cutoff
+
+
+def validate_archive_xci(folder):
+    """Do not finalize a sample with a recorded eligible but unfinished XCI run."""
+    sample = folder.name
+    relative = f"xci/{sample}_xci_eligibility.tsv"
+    eligibility = folder / relative
+    if not os.path.lexists(eligibility):
+        return  # XCI may be disabled or this may be an older completed run.
+    if not retained_file(folder, relative):
+        raise ValueError("Invalid XCI eligibility report")
+    with eligibility.open(newline="") as handle:
+        row = next(csv.DictReader(handle, delimiter="\t"), {})
+    status = row.get("XCI_ELIGIBILITY")
+    if status == "ELIGIBLE_XX_COMPATIBLE":
+        cutoff = xci_cutoff(folder)
+        required = [f"xci/{sample}_xci_blocks.tsv", f"xci/{sample}_xci_sensitivity.tsv"] + [
+            f"xci/methylation/{sample}.chrX.{hap}.5mC.bedmethyl.gz"
+            for hap in ("hp1", "hp2", "combined")
+        ]
+        for name in required:
+            if not retained_file(folder, name) or (folder / name).stat().st_mtime_ns > cutoff:
+                raise ValueError(f"Eligible XCI analysis is incomplete or stale: {name}")
+    elif status not in {
+        "NOT_SELECTED_KNOWN_MALE", "NOT_EVALUABLE_LOW_CHRX_COVERAGE",
+        "NOT_EVALUABLE_XX_COMPATIBILITY", "NOT_EVALUABLE_INSUFFICIENT_PHASED_MODIFIED_READS",
+    }:
+        raise ValueError("Unrecognized XCI eligibility status")
+
+
 def plot_manifest_cutoff(folder, name, completed_at):
     if name.startswith("plots/15_x_inactivation/"):
         marker = folder / "plots/15_x_inactivation/.xci_plots.done"
-        summary = folder / f"xci/{folder.name}_xci_summary.tsv"
-        if not summary.is_file():
-            raise ValueError("Missing XCI summary")
-        newest_source = summary.stat().st_mtime_ns
+        newest_source = xci_cutoff(folder)
     else:
         root = folder / name.split("/", 1)[0]
         marker = root / ".thesis_plots.done"
         run = root / "plot_run_manifest.tsv"
+        if not retained_file(folder, str(run.relative_to(folder))):
+            raise ValueError("Missing or linked plot run manifest")
         with run.open(newline="") as handle:
-            import csv
             rows = list(csv.DictReader(handle, delimiter="\t"))
-        if any(row.get("STATUS") == "FAILED" for row in rows) or not any(
+        if any(row.get("STATUS") in {"FAILED", "DRY_RUN"} for row in rows) or not any(
+                row.get("STATUS") == "COMMAND_COMPLETED" for row in rows):
+            raise ValueError("Plot run was not recorded as completed")
+        if name.endswith(("candidate_locus_manifest.tsv", "phase_gene_manifest.tsv")) and not any(
                 row.get("PLOT_SCRIPT") == "plot_candidate_locus.py" and
                 row.get("STATUS") == "COMMAND_COMPLETED" for row in rows):
             raise ValueError("Candidate-locus plotting was not recorded as completed")
@@ -235,31 +335,27 @@ def plot_manifest_cutoff(folder, name, completed_at):
     return cutoff
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", required=True, choices=["srs", "lrs"])
-    parser.add_argument("sample_directory", type=Path, help="Completed output directory for one sample")
-    parser.add_argument("--delete", action="store_true", help="Delete listed paths. The default is a preview.")
-    parser.add_argument("--tool", action="append", choices=[
-        "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
-        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight", "manifests"
-    ], help="Limit cleanup to selected tools (repeatable); default: all supported tools")
-    args = parser.parse_args()
-    folder = args.sample_directory.resolve(strict=True)
-    completed_at = completed_results(folder, args.platform)
+def plan_cleanup(folder, groups, completed_at, tools=None, archive=False):
+    """Build the complete deletion plan before modifying any files."""
     plan = []
     skipped = False
-    for retained, candidates in cleanup_groups(folder, args.platform):
+    seen = set()
+    device = folder.stat().st_dev
+    for retained, candidates in groups:
         for name in candidates:
-            tool = cleanup_tool(name)
-            if args.tool and tool not in args.tool:
+            tool = "final-archive" if archive else cleanup_tool(name)
+            if tools and tool not in tools:
                 continue
             path = folder / name
+            if path in seen:
+                continue
+            # Ignore absent optional products, but never follow a linked parent.
+            if not os.path.lexists(path):
+                continue
+            seen.add(path)
             if path.parent.resolve() != path.parent:
                 print(f"Skip {path} (parent is a symbolic link)")
                 skipped = True
-                continue
-            if not os.path.lexists(path):
                 continue
             missing = [item for item in retained if not retained_file(folder, item)]
             if missing:
@@ -267,14 +363,19 @@ def main():
                 skipped = True
                 continue
             try:
-                cutoff = plot_manifest_cutoff(folder, name, completed_at) if tool == "manifests" else completed_at
+                if name.startswith(("plots/", "plots_reanalysis/")):
+                    cutoff = plot_manifest_cutoff(folder, name, completed_at)
+                elif tool == "xci":
+                    cutoff = xci_cutoff(folder)
+                else:
+                    cutoff = completed_at
             except (OSError, ValueError) as error:
                 print(f"Skip {path} ({error})")
                 skipped = True
                 continue
             newer = [item for item in retained if (folder / item).stat().st_mtime_ns > cutoff]
             if newer:
-                print(f"Skip {path} (retained outputs newer than the final results: {', '.join(newer)})")
+                print(f"Skip {path} (retained outputs newer than completed analysis: {', '.join(newer)})")
                 skipped = True
                 continue
             directory = name.endswith("/")
@@ -283,13 +384,49 @@ def main():
                 skipped = True
                 continue
             try:
-                size = path_size(path, cutoff, folder.stat().st_dev)
+                size = path_size(path, cutoff, device)
             except ValueError as error:
                 print(f"Skip {path} ({error})")
                 skipped = True
                 continue
             plan.append((path, directory, size, tool))
+    return plan, skipped
 
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--platform", required=True, choices=["srs", "lrs"])
+    parser.add_argument("sample_directory", type=Path, help="Completed output directory for one sample")
+    parser.add_argument("--delete", action="store_true", help="Delete listed paths. The default is a preview.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--standard", action="store_true", help="Default: preserve workflow and cache manifests")
+    mode.add_argument("--final-archive", action="store_true",
+                      help="Terminal cleanup: also remove declared/provenance manifests; reruns may recompute")
+    parser.add_argument("--tool", action="append", choices=[
+        "genomiser", "merge", "delly", "mosdepth", "postprocess", "needlr",
+        "cutesv", "clair3", "deepvariant", "manta", "gridss", "melt", "integration", "preflight", "manifests", "xci"
+    ], help="Limit standard cleanup to selected tools (repeatable)")
+    args = parser.parse_args()
+    if args.final_archive and args.tool:
+        parser.error("--final-archive must include the complete cleanup; do not combine it with --tool")
+    folder = args.sample_directory.resolve(strict=True)
+    completed_at = completed_results(folder, args.platform)
+    if args.final_archive and args.platform == "lrs":
+        validate_archive_xci(folder)
+    print("Mode: FINAL ARCHIVE (not resumable without regenerating metadata)" if args.final_archive
+          else "Mode: STANDARD (preserve workflow and cache metadata)")
+    plan, skipped = plan_cleanup(folder, cleanup_groups(folder, args.platform, args.final_archive),
+                                 completed_at, args.tool)
+    if args.final_archive:
+        archive_plan, archive_skipped = plan_cleanup(folder, final_archive_groups(folder, args.platform),
+                                                     completed_at, archive=True)
+        plan.extend(archive_plan)
+        skipped = skipped or archive_skipped
+        # Do not destroy completion evidence if any requested existing path
+        # could not be verified. No changes are made even to standard files.
+        if skipped:
+            raise ValueError("Final archive refused: some cleanup paths could not be verified. "
+                             "Review the skipped paths above; nothing was deleted.")
     for path, directory, size, tool in plan:
         print(f"[{tool}] {'Removing' if args.delete else 'Would remove'} {path} ({size:,} bytes)", flush=True)
         if args.delete:
@@ -301,6 +438,9 @@ def main():
     print(f"{verb} {len(plan)} paths, approximately {sum(item[2] for item in plan):,} bytes.")
     if skipped:
         print("Skipped paths were kept.")
+    if args.final_archive:
+        print("Final archive removes metadata needed by Snakemake/cache and this cleanup validator. "
+              "Keep the archive for interpretation; a future workflow run may regenerate outputs.")
 
 
 if __name__ == "__main__":
