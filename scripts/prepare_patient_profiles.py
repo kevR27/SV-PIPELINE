@@ -37,8 +37,8 @@ def years(value, field):
 
 
 def load_profile(path, sample, allow_missing=False):
-    # A missing entire clinical TSV may be tolerated ONLY for a cohort known
-    # independently to have optic atrophy. This does not invent other HPO terms.
+    # The caller may permit missing records for a confirmed cohort or an
+    # explicitly assumed OA research query. Other HPO terms are not invented.
     if not path or not Path(path).is_file():
         if allow_missing:
             return {"sample_id": sample, "hpo_present": "", "hpo_absent": ""}
