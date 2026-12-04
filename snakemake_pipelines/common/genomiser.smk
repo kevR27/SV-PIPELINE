@@ -25,6 +25,7 @@ rule genomiser_genome:
         genotypes=PATH + "{sample}/genomiser/sv.genotype_projection.tsv"
     params:
         jar=config["genomiser_cli_jar"],
+        expected_sm=lambda wc: expected_bam_sm(config, wc.sample),
         data=config["genomiser_data_dir"],
         remm=config["genomiser_remm_hg38"],
         min_gq=config.get("evidence_min_gq", 20),
@@ -46,7 +47,7 @@ rule genomiser_genome:
         set -euo pipefail
         mkdir -p "$(dirname {log:q})"
         python {input.runner:q} \
-            --sample {wildcards.sample:q} --small-vcf {input.small:q} \
+            --sample {wildcards.sample:q} --expected-sm {params.expected_sm:q} --small-vcf {input.small:q} \
             --sv-vcf {input.sv:q} --sv-evidence {input.sv_evidence:q} \
             --min-gq {params.min_gq} --min-dp {params.min_dp} \
             --phenopacket {input.packet:q} --analysis {input.analysis:q} \
