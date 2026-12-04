@@ -2,6 +2,14 @@
 from pathlib import Path
 
 
+def bam_index_path(bam):
+    """Return the standard sibling BAI path used by alignment tools."""
+    bam = Path(bam)
+    usual = bam.with_name(bam.name + ".bai")
+    alternative = bam.with_suffix(".bai")
+    return str(alternative if not usual.is_file() and alternative.is_file() else usual)
+
+
 def find_sample_bam(folder, sample, *, allow_empty=False):
     """Find one indexed BAM directly inside a selected input directory."""
     folder = Path(folder).expanduser().resolve()
