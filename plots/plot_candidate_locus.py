@@ -746,7 +746,7 @@ def main():
             ("Callers", evidence_value(row, ["CALLERS"])),
             ("Caller count", evidence_value(row, ["CALLER_COUNT", "SUPP"])),
             ("Read support", evidence_value(row, ["MAX_CALLER_READS", "READ_SUPPORT", "CALLER_READ_SUPPORT", "EVENT_MAX_CALLER_READ_SUPPORT"])),
-            ("Maximum AF", evidence_value(row, ["POPULATION_AF", "NEEDLR_AF", "GNOMAD_SV_AF"])),
+            ("Maximum AF", evidence_value(row, ["POPULATION_AF"]) if "POPULATION_AF" in row.index else observations["Population"][1].replace("\n", " ")),
             ("Population state", observations["Population"][1].replace("\n", " ")),
             ("AF source", evidence_value(row, ["AF_SOURCE"])),
             ("Panel status", evidence_value(row, ["PANEL_STATUS"])),
@@ -757,7 +757,7 @@ def main():
             ("Exon display basis", "VEP canonical" if transcript_basis.startswith("VEP") else "Largest exon length" if not shown_exons.empty else "Unavailable"),
             ("GRIDSS" if args.platform == "srs" else "LongPhase", evidence_value(row, ["GRIDSS_SUPPORT"] if args.platform == "srs" else ["LONGPHASE_PHASED", "LONGPHASE", "LONGPHASE_MATCH"])),
             ("Repeat locus / MELT" if args.platform == "srs" else "Straglr / TLDR", evidence_value(row, ["EXPANSIONHUNTER_LOCUS_OVERLAP"] if args.platform == "srs" else ["STRAGLR", "STRAGLR_MATCH"]) + " / " + evidence_value(row, ["MELT_SUPPORT"] if args.platform == "srs" else ["TLDR", "TLDR_MATCH"])),
-            ("SV phase" if args.platform == "srs" else "SNV + SV pairing", "Unavailable: small-variant phase only" if args.platform == "srs" else compact_text(evidence_value(row, ["RECESSIVE_PAIR_STATUS"]), 48, 2)),
+            ("CNVpytor depth" if args.platform == "srs" else "SNV + SV pairing", observations["CNVpytor depth"][1].replace("\n", " ") if args.platform == "srs" else compact_text(evidence_value(row, ["SECOND_HIT_STATUS", "RECESSIVE_PAIR_STATUS"]), 48, 2)),
             ("Methylation context", "Unavailable from SRS" if args.platform == "srs" else observations["Methylation"][1]),
         ]
         ax_ev.axis("off")
