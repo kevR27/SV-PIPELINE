@@ -27,7 +27,7 @@ configfile: "config_srs_wgs.yaml"
 REPO_ROOT = os.path.abspath(os.path.join(workflow.basedir, "../.."))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
-from discover_srs_samples import discover_srs_samples, resolve_sample_bams
+from discover_srs_samples import discover_srs_samples, resolve_sample_bams, expected_bam_sm
 
 sample_setting = config.get("samples", "auto")
 BAM_INDEXES = {str(k): str(v) for k, v in (config.get("bam_indexes") or {}).items()}
@@ -38,7 +38,7 @@ if sample_setting in (None, "auto"):
     excluded = config.get("exclude_samples", []) or []
     if not isinstance(excluded, list):
         raise ValueError("exclude_samples must be a YAML list")
-    BAMS = discover_srs_samples(discovery_root, excluded)
+    BAMS = discover_srs_samples(discovery_root, excluded, config.get("sample_ids"))
     print("[SRS WGS] discovered patient sample IDs:", ", ".join(sorted(BAMS)))
 else:
     BAMS = resolve_sample_bams(sample_setting)
@@ -282,8 +282,8 @@ rule all:
     input:
         results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
         preflight=[
-            PATH + "reference_checks/srs_preflight.tsv",
-            PATH + "reference_checks/srs_preflight.json",
+            expand(PATH + "{sample}/qc/srs_preflight.tsv", sample=SAMPLES),
+            expand(PATH + "{sample}/qc/srs_preflight.json", sample=SAMPLES),
         ],
         quality_control=[
             expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
@@ -358,14 +358,15 @@ rule srs_preflight:
         script=SCRIPTS + "/preflight_srs_wgs.py",
         reference=REF,
         reference_index=REF + ".fai",
-        bams=list(BAMS.values()),
-        bais=[bam_index_for(sample) for sample in SAMPLES]
+        bams=lambda wc: BAMS[wc.sample],
+        bais=lambda wc: bam_index_for(wc.sample)
     output:
-        tsv=PATH + "reference_checks/srs_preflight.tsv",
-        json=PATH + "reference_checks/srs_preflight.json"
+        tsv=PATH + "{sample}/qc/srs_preflight.tsv",
+        json=PATH + "{sample}/qc/srs_preflight.json"
     log:
-        PATH + "reference_checks/srs_preflight.log"
+        PATH + "{sample}/logs/qc/srs_preflight.log"
     params:
+        expected_sm=lambda wc: expected_bam_sm(config, wc.sample),
         gridss=str(GRIDSS_ENABLED).lower(), mt=str(MTDNA_ENABLED).lower(), mito=str(MITOCARTA_ENABLED).lower(),
         mito_file=("--mitocarta " + shlex.quote(str(MITOCARTA_FILE)) if MITOCARTA_FILE else ""),
         pathways=("--pathways-gmx " + shlex.quote(str(MITOCARTA_PATHWAYS)) if MITOCARTA_PATHWAYS else "")
@@ -382,7 +383,7 @@ rule srs_preflight:
           --vep-cache-version {VEP_CACHE_VERSION} \
           --gridss-enabled {params.gridss} --mt-enabled {params.mt} --mt-contig {MT_CONTIG:q} \
           --mitocarta-enabled {params.mito} {params.mito_file} {params.pathways} \
-          --bam {input.bams:q} --bai {input.bais:q} \
+          --platform srs --sample-id {wildcards.sample:q} --expected-sm {params.expected_sm:q} --bam {input.bams:q} --bai {input.bais:q} \
           --output-tsv {output.tsv:q} --output-json {output.json:q} > {log:q} 2>&1 || {{ cat {log:q} >&2; exit 1; }}
         cat {log:q}
         """
@@ -745,6 +746,7 @@ rule deepvariant_snv_indel_calling:
 
 rule whatshap_phasing:
     input:
+        preflight=rules.srs_preflight.output.tsv,
         vcf=rules.deepvariant_snv_indel_calling.output.vcf,
         tbi=rules.deepvariant_snv_indel_calling.output.tbi,
         bam=lambda wc: BAMS[wc.sample],
@@ -825,6 +827,7 @@ rule small_variant_annotation:
 
 rule cnvpytor_cnv_calling:
     input:
+        preflight=rules.srs_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_for(wc.sample),
         snv=rules.deepvariant_snv_indel_calling.output.vcf,
