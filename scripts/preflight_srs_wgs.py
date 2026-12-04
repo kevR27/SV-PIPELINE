@@ -74,12 +74,14 @@ def check_bam_reference(bam_path, index_path, reference_index, checks, *, platfo
                 status = "PASS" if same_reference and sorted_bam and indexed and tool_visible_index and correct_reads else "FAIL"
                 detail = f"same_reference={same_reference};coordinate_sorted={sorted_bam};paired_reads={paired}/{observed} checked;tool_visible_index={tool_visible_index}"
                 if expected_sm is not None:
-                    names = {str(rg["SM"]).strip() for rg in bam.header.to_dict().get("RG", [])
+                    groups = bam.header.to_dict().get("RG", [])
+                    names = {str(rg["SM"]).strip() for rg in groups
                              if rg.get("SM") and str(rg["SM"]).strip()}
-                    identity_status = ("REVIEW" if not names else
-                                       "PASS" if names == {str(expected_sm)} else "FAIL")
+                    missing_sm = sum(not str(rg.get("SM") or "").strip() for rg in groups)
+                    identity_status = ("FAIL" if names and names != {str(expected_sm)} else
+                                       "REVIEW" if not names or missing_sm else "PASS")
                     checks.append({"check": "BAM read-group sample identity",
-                                   "path": f"{bam_path};expected_SM={expected_sm};observed_SM={','.join(sorted(names)) or 'UNAVAILABLE'}",
+                                   "path": f"{bam_path};expected_SM={expected_sm};observed_SM={','.join(sorted(names)) or 'UNAVAILABLE'};read_groups_without_SM={missing_sm}",
                                    "status": identity_status})
                 if mismatches:
                     detail += f";mismatching_contigs={len(mismatches)};examples=" + ",".join(mismatches[:5])
