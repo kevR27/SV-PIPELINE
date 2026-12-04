@@ -13,9 +13,11 @@ from filter_sv_evidence import configured_blacklist
 from female_samples import female_samples, sample_pattern
 CONDAENV = os.path.join(REPO_ROOT, "envs") + "/"
 
-SAMPLES = list(config["samples"].keys())
+from discover_srs_samples import resolve_sample_bams
+
+BAMS = resolve_sample_bams(config["samples"])
+SAMPLES = list(BAMS)
 FEMALE_SAMPLES = female_samples(config, SAMPLES)
-BAMS = config["samples"]
 PATH = config["path"].rstrip("/") + "/"
 REF = config["ref"]
 THREADS = config["threads"]
@@ -105,16 +107,11 @@ HIGH_CONFIDENCE_MIN_SUPP = config.get("high_confidence_min_supp", 2)
 # is used; set dorado_summary_bams explicitly if the original Dorado basecalled
 # BAM should be used instead.
 DORADO_BIN = config.get("dorado_bin", "dorado")
-DORADO_SUMMARY_BAMS = config.get("dorado_summary_bams") or BAMS
+DORADO_SUMMARY_BAMS = {
+    **BAMS,
+    **{str(sample): bam for sample, bam in (config.get("dorado_summary_bams") or {}).items()},
+}
 N50_MIN_LENGTH = int(config.get("n50_min_length", 1000))
-MISSING_DORADO_QC_SAMPLES = [
-    sample for sample in SAMPLES if sample not in DORADO_SUMMARY_BAMS
-]
-if MISSING_DORADO_QC_SAMPLES:
-    raise ValueError(
-        "dorado_summary_bams must provide a BAM for every LRS sample: "
-        + ", ".join(MISSING_DORADO_QC_SAMPLES)
-    )
 
 MTDNA_SECONDARY_TARGETS = []
 if MTDNA_SECONDARY_ENABLED:
