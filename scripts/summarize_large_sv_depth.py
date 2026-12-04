@@ -54,6 +54,20 @@ def main():
     coverage["START"] = pd.to_numeric(coverage["START"], errors="coerce")
     coverage["END"] = pd.to_numeric(coverage["END"], errors="coerce")
     coverage["DEPTH"] = pd.to_numeric(coverage["DEPTH"], errors="coerce")
+    # mosdepth emits non-overlapping bins. Reject malformed or overlapping
+    # archived coverage instead of counting the same region as multiple bins.
+    geometry_valid = (
+        coverage["CHROM_NORMALIZED"].notna()
+        & np.isfinite(coverage["START"]) & np.isfinite(coverage["END"])
+        & (coverage["START"] >= 0) & (coverage["END"] > coverage["START"])
+        & (coverage["START"] % 1 == 0) & (coverage["END"] % 1 == 0)
+    )
+    if not geometry_valid.all():
+        raise ValueError("Coverage BED contains invalid bin coordinates")
+    coverage = coverage.sort_values(["CHROM_NORMALIZED", "START", "END"])
+    previous_end = coverage.groupby("CHROM_NORMALIZED")["END"].shift()
+    if (coverage["START"] < previous_end).any():
+        raise ValueError("Coverage BED contains duplicate or overlapping bins")
 
     candidates = candidates[candidates["SVTYPE"].isin(["DEL", "DUP"])].copy()
     candidates["START_NUM"] = pd.to_numeric(candidates["START"], errors="coerce")
@@ -114,7 +128,6 @@ def main():
 
         # Use complete, non-overlapping bins; BED starts are zero-based, whereas
         # VCF POS is one-based. Exclude bins crossing either SV breakpoint.
-        local = local.drop_duplicates(subset=["CHROM_NORMALIZED", "START", "END"], keep=False)
         local["REGION"] = np.where((local["END"] <= start) & (local["START"] >= region_start), "LEFT_FLANK",
             np.where((local["START"] >= end) & (local["END"] <= region_end), "RIGHT_FLANK",
                 np.where((local["START"] >= start) & (local["END"] <= end), "SV", "BOUNDARY")))
