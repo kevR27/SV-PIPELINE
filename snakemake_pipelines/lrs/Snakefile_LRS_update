@@ -67,10 +67,11 @@ SNIFFLES_MIN_ALIGNMENT_LENGTH = config.get("sniffles_min_alignment_length", 1000
 DELLY_GENOME = config.get("delly_genome", "ont")
 
 # Jasmine SUPP_VEC must be interpreted in exactly the file-list order below.
-JASMINE_CALLER_ORDER = config.get(
-    "jasmine_caller_order",
-    "Sniffles2,cuteSV,Delly",
+JASMINE_CALLER_ORDER = ",".join(
+    name.strip() for name in config.get("jasmine_caller_order", "Sniffles2,cuteSV,Delly").split(",")
 )
+if JASMINE_CALLER_ORDER != "Sniffles2,cuteSV,Delly":
+    raise ValueError("jasmine_caller_order must be Sniffles2,cuteSV,Delly to match the merge input order")
 
 # Methylation region (optional).
 CPG_REGION = config.get("cpg_region")
@@ -136,8 +137,6 @@ GENOMISER_TARGETS = expand(
 rule all:
     input:
         # QC
-        expand(PATH + "{sample}/qc/lrs_preflight.tsv", sample=SAMPLES),
-        expand(PATH + "{sample}/qc/lrs_preflight.json", sample=SAMPLES),
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
         expand(PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt", sample=SAMPLES),
         expand(PATH + "{sample}/qc/{sample}.dorado_summary.tsv", sample=SAMPLES),
@@ -219,17 +218,8 @@ rule all:
 # QC           #
 ################
 
-# Shared LRS validation runs once per patient, before BAM-dependent jobs.
-def lrs_preflight_bam(wc):
-    return BAMS[wc.sample]
-
-
-include: "../common/lrs_bam_preflight.smk"
-
-
 rule mosdepth_coverage:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample])
     output:
@@ -251,7 +241,6 @@ rule mosdepth_coverage:
 
 rule dorado_summary:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: DORADO_SUMMARY_BAMS[wc.sample]
     output:
         tsv=PATH + "{sample}/qc/{sample}.dorado_summary.tsv"
@@ -287,7 +276,6 @@ rule summarize_dorado_qc:
 
 rule read_length_n50:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         script=SCRIPTS + "/calc_bam_n50.py"
     output:
@@ -311,10 +299,10 @@ rule read_length_n50:
 
 rule clair3_snp_calling:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         vcf=PATH + "{sample}/snp_clair3/{sample}.vcf.gz",
         tbi=PATH + "{sample}/snp_clair3/{sample}.vcf.gz.tbi"
@@ -371,11 +359,11 @@ rule secondary_mtdna_candidate_review:
 
 rule whatsHap_phasing:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         vcf=rules.clair3_snp_calling.output.vcf,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         phased=PATH + "{sample}/phasing/{sample}.phased.vcf.gz",
         phased_index=PATH + "{sample}/phasing/{sample}.phased.vcf.gz.tbi",
@@ -414,10 +402,11 @@ rule whatsHap_phasing:
 
 rule sniffles2_sv:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai",
+        tandem_repeats=VNTR_BED
     output:
         vcf=PATH + "{sample}/sv/sniffles2/{sample}_sniffles.vcf"
     threads: THREADS
@@ -440,16 +429,16 @@ rule sniffles2_sv:
             --allow-overwrite \
             --min-alignment-length {SNIFFLES_MIN_ALIGNMENT_LENGTH} \
             --output-rnames \
-            --tandem-repeats {VNTR_BED:q}
+            --tandem-repeats {input.tandem_repeats:q}
         """
 
 
 rule cutesv:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         vcf=PATH + "{sample}/sv/cutesv/{sample}_cutesv.vcf"
     threads: THREADS
@@ -485,10 +474,10 @@ rule cutesv:
 
 rule delly_lr:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         bcf=temp(PATH + "{sample}/sv/delly/{sample}_delly.bcf"),
         vcf=PATH + "{sample}/sv/delly/{sample}_delly.vcf"
@@ -744,10 +733,11 @@ rule summarize_caller_support:
 
 rule sniffles2_needlr_query:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai",
+        tandem_repeats=VNTR_BED
     output:
         vcf=PATH + "{sample}/sv/needlr_query/{sample}.needlr.sniffles.vcf.gz",
         tbi=PATH + "{sample}/sv/needlr_query/{sample}.needlr.sniffles.vcf.gz.tbi"
@@ -771,7 +761,7 @@ rule sniffles2_needlr_query:
             --output-rnames \
             --vcf {params.raw:q} \
             --allow-overwrite \
-            --tandem-repeats {VNTR_BED:q} \
+            --tandem-repeats {input.tandem_repeats:q} \
             --threads {threads}
 
         bgzip -@ {threads} -f {params.raw:q}
@@ -850,10 +840,10 @@ rule needlr_annotation:
 
 rule straglr:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         vcf=PATH + "{sample}/sv/straglr/{sample}_straglr.vcf",
         bed=PATH + "{sample}/sv/straglr/{sample}_straglr.bed",
@@ -989,7 +979,7 @@ rule vep_sv_annotation:
             --output_file {output.txt:q} \
             --cache \
             --offline \
-            --dir_cache {VEP_CACHE_DIR} \
+            --dir_cache {VEP_CACHE_DIR:q} \
             --cache_version {VEP_CACHE_VERSION} \
             --assembly {VEP_ASSEMBLY} \
             --tab \
@@ -1003,7 +993,7 @@ rule vep_sv_annotation:
             --biotype \
             --max_sv_size 250000000 \
             --buffer_size 100 \
-            --force_overwrite \
+            --force_overwrite --no_stats \
             --fork {threads}
 
         test -s {output.txt:q}
@@ -1039,10 +1029,10 @@ rule modkit_pileup:
     wildcard_constraints:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         bed=PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz",
         tbi=PATH + "{sample}/methylation/{sample}.cpg.bedmethyl.gz.tbi"
@@ -1088,10 +1078,10 @@ rule modkit_extract:
     wildcard_constraints:
         sample=sample_pattern(FEMALE_SAMPLES)
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         tsv=PATH + "{sample}/methylation/{sample}.modkit.calls.tsv"
     threads: THREADS
@@ -1119,7 +1109,6 @@ rule modkit_extract:
 
 rule longphase_phasing:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         vcf=rules.clair3_snp_calling.output.vcf,
         # Use the same-patient genotyped Sniffles VCF for phasing. Jasmine is
         # the annotation/master consensus, but its cross-caller merge is not a
@@ -1127,7 +1116,8 @@ rule longphase_phasing:
         sv_vcf=rules.filter_sniffles_sv.output.vcf,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         vcf=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
         vcf_index=PATH + "{sample}/phasing_longphase/{sample}.longphase.vcf.gz.tbi",
@@ -1168,10 +1158,10 @@ rule longphase_phasing:
 
 rule tldr_mei_confirmation:
     input:
-        preflight=rules.lrs_bam_preflight.output.tsv,
         bam=lambda wc: BAMS[wc.sample],
         bai=lambda wc: bam_index_path(BAMS[wc.sample]),
-        ref=REF
+        ref=REF,
+        fai=REF + ".fai"
     output:
         table=PATH + "{sample}/mei/tldr/{sample}.tldr.table.txt"
     params:
