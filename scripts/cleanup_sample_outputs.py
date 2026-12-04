@@ -279,6 +279,34 @@ def xci_cutoff(folder):
     return cutoff
 
 
+def validate_archive_xci(folder):
+    """Do not finalize a sample with a recorded eligible but unfinished XCI run."""
+    sample = folder.name
+    relative = f"xci/{sample}_xci_eligibility.tsv"
+    eligibility = folder / relative
+    if not os.path.lexists(eligibility):
+        return  # XCI may be disabled or this may be an older completed run.
+    if not retained_file(folder, relative):
+        raise ValueError("Invalid XCI eligibility report")
+    with eligibility.open(newline="") as handle:
+        row = next(csv.DictReader(handle, delimiter="\t"), {})
+    status = row.get("XCI_ELIGIBILITY")
+    if status == "ELIGIBLE_XX_COMPATIBLE":
+        cutoff = xci_cutoff(folder)
+        required = [f"xci/{sample}_xci_blocks.tsv", f"xci/{sample}_xci_sensitivity.tsv"] + [
+            f"xci/methylation/{sample}.chrX.{hap}.5mC.bedmethyl.gz"
+            for hap in ("hp1", "hp2", "combined")
+        ]
+        for name in required:
+            if not retained_file(folder, name) or (folder / name).stat().st_mtime_ns > cutoff:
+                raise ValueError(f"Eligible XCI analysis is incomplete or stale: {name}")
+    elif status not in {
+        "NOT_SELECTED_KNOWN_MALE", "NOT_EVALUABLE_LOW_CHRX_COVERAGE",
+        "NOT_EVALUABLE_XX_COMPATIBILITY", "NOT_EVALUABLE_INSUFFICIENT_PHASED_MODIFIED_READS",
+    }:
+        raise ValueError("Unrecognized XCI eligibility status")
+
+
 def plot_manifest_cutoff(folder, name, completed_at):
     if name.startswith("plots/15_x_inactivation/"):
         marker = folder / "plots/15_x_inactivation/.xci_plots.done"
@@ -383,6 +411,8 @@ def main():
         parser.error("--final-archive must include the complete cleanup; do not combine it with --tool")
     folder = args.sample_directory.resolve(strict=True)
     completed_at = completed_results(folder, args.platform)
+    if args.final_archive and args.platform == "lrs":
+        validate_archive_xci(folder)
     print("Mode: FINAL ARCHIVE (not resumable without regenerating metadata)" if args.final_archive
           else "Mode: STANDARD (preserve workflow and cache metadata)")
     plan, skipped = plan_cleanup(folder, cleanup_groups(folder, args.platform, args.final_archive),
