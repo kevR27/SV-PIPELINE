@@ -25,10 +25,11 @@ def require_genomiser(config, samples):
         isinstance(cohort_setting, str)
         and cohort_setting.strip().lower() == "true"
     )
-    if not config.get("patient_profiles_tsv") and not cohort_confirmed:
-        raise ValueError(
-            "patient_profiles_tsv is required unless confirmed_optic_atrophy_cohort: true"
-        )
+    default_oa = config.get("default_optic_atrophy_query", True)
+    if not isinstance(default_oa, bool):
+        raise ValueError("default_optic_atrophy_query must be true or false")
+    if not config.get("patient_profiles_tsv") and not (cohort_confirmed or default_oa):
+        raise ValueError("patient_profiles_tsv is required without an optic-atrophy fallback")
     required = (
         "genomiser_cli_jar",
         "genomiser_data_dir",
