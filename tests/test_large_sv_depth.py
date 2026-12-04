@@ -20,7 +20,8 @@ class TestLargeSVDepthBins(unittest.TestCase):
             subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/"scripts/summarize_large_sv_depth.py"),"--candidates",str(d/"sv.tsv"),"--coverage",str(d/"depth.bed"),"--summary-output",str(d/"summary.tsv"),"--bins-output",str(d/"bins.tsv")],check=True,capture_output=True,text=True)
             with (d/"summary.tsv").open() as f:
                 rows={r["SV_ID"]:r for r in csv.DictReader(f,delimiter="\t")}
-            self.assertEqual(rows["a"]["DEPTH_PATTERN"],"CONSISTENT_WITH_LOSS")
+            self.assertEqual(rows["a"]["DEPTH_PATTERN"],"NOT_EVALUABLE")
+            self.assertEqual(rows["a"]["DEPTH_QUALITY"],"INSUFFICIENT_INTERIOR_BINS")
             self.assertEqual(rows["b"]["DEPTH_PATTERN"],"NOT_EVALUABLE")
 
     def test_adaptive_plot_bins(self):
