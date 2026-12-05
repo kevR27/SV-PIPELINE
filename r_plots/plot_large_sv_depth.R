@@ -22,8 +22,9 @@ summary <- fread(summary_file, na.strings = c("", ".", "NA"))
 genes <- fread(genes_file, na.strings = c("", ".", "NA"))
 
 if (nrow(bins) == 0 || nrow(summary) == 0) {
+  empty_message <- if (nrow(summary) == 0) "No DEL/DUP >= configured size threshold" else "Large DEL/DUP present; no depth bins available"
   empty_plot <- ggplot() +
-    annotate("text", x = 0, y = 0, label = "No DEL/DUP >= configured size threshold", size = 5) +
+    annotate("text", x = 0, y = 0, label = empty_message, size = 5) +
     xlim(-1, 1) + ylim(-1, 1) +
     labs(title = "Read-depth support for large copy-number-changing SVs") +
     theme_void()
@@ -38,6 +39,7 @@ summary <- head(summary[order(-SIZE_MB)], top_n)
 
 lead_col <- if ("LEAD_GENE" %in% names(summary)) "LEAD_GENE" else "GENE"
 summary[, LABEL := paste0(
+  SV_ID, " | ", CHROM, ":", START, "-", END, "\n",
   get(lead_col), " | ", SVTYPE, " | ", sprintf("%.2f Mb", SIZE_MB), "\n",
   "depth ratio=", sprintf("%.2f", as.numeric(DEPTH_RATIO)),
   " | ", DEPTH_PATTERN
@@ -73,8 +75,7 @@ if (nrow(gene_plot) > 0) {
     all.x = TRUE
   )
   gene_plot[, GENE_MID_MB := as.numeric(GENE_MID) / 1e6]
-  gene_plot[is.na(SCORE_NUM), SCORE_NUM := 0]
-  gene_plot[, PANEL_FLAG := fifelse(PANEL_STATUS == "PANEL_GENE", 1L, 0L)]
+  gene_plot[, PANEL_FLAG := fifelse(PANEL_STATUS %in% "PANEL_GENE", 1L, 0L)]
   gene_plot[, MITO_FLAG := fifelse(
     MITOCARTA %in% c("NUCLEAR_MITOCHONDRIAL_GENE", "MTDNA_ENCODED_GENE"),
     1L,
@@ -171,7 +172,7 @@ p <- p +
     subtitle = paste(
       "Grey: adaptive median depth bins; black: 5-bin rolling median; dashed lines: SV boundaries.",
       "Depth is derived from the same BAM and is supportive context, not independent validation.",
-      "Gene ticks are aligned to genomic position; labels prioritize ON-panel, MitoCarta and high-relevance genes."
+      "Gene ticks mark distinct BED intervals; labels select panel genes, then MitoCarta genes, then alphabetical order."
     )
   ) +
   theme_thesis(10) +

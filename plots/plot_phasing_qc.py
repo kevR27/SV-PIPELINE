@@ -46,32 +46,36 @@ def summarize_vcf(path: str, label: str) -> tuple[dict, pd.DataFrame]:
 
     with open_text(path) as fh:
         for line in fh:
+            if line.startswith("#CHROM"):
+                if len(line.rstrip("\n").split("\t")) != 10:
+                    raise ValueError("Phasing QC requires a single-patient VCF")
+                continue
             if line.startswith("#"):
                 continue
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 10:
-                continue
+            if len(fields) != 10:
+                raise ValueError("Malformed phasing QC VCF record")
 
             fmt = fields[8].split(":")
             sample = fields[9].split(":")
             data = dict(zip(fmt, sample))
             gt = data.get("GT", ".")
-            if gt in {".", "./.", ".|."}:
+            alleles = gt.replace("|", "/").split("/")
+            if not all(allele.isdigit() for allele in alleles):
                 continue
 
             counts["total_genotyped"] += 1
-            alleles = gt.replace("|", "/").split("/")
-            is_het = len(alleles) == 2 and alleles[0] != alleles[1] and "." not in alleles
+            is_het = len(alleles) == 2 and alleles[0] != alleles[1]
+            ps = data.get("PS", ".")
+            has_phase_set = ps not in {".", "", None}
+            if has_phase_set:
+                counts["with_phase_set"] += 1
             if is_het:
                 counts["heterozygous"] += 1
-                if "|" in gt:
+                if "|" in gt and has_phase_set:
                     counts["phased_heterozygous"] += 1
-
-            ps = data.get("PS", ".")
-            if ps not in {".", "", None}:
-                counts["with_phase_set"] += 1
-                key = f"{fields[0]}:{ps}"
-                ps_counts[key] = ps_counts.get(key, 0) + 1
+                    key = f"{fields[0]}:{ps}"
+                    ps_counts[key] = ps_counts.get(key, 0) + 1
 
     counts["fraction_het_phased"] = (
         counts["phased_heterozygous"] / counts["heterozygous"]
@@ -182,11 +186,13 @@ def main():
         summary_df["fraction_het_phased"] * 100.0,
         color=["#0072B2", "#E69F00"][: len(summary_df)],
     )
-    ax1.set_ylabel("Heterozygous genotypes phased (%)")
-    ax1.set_ylim(0, 105)
+    ax1.set_ylabel("Heterozygotes with phased GT and phase set (%)")
+    ax1.set_ylim(0, 110)
     for i, value in enumerate(summary_df["fraction_het_phased"] * 100.0):
-        if pd.notna(value):
-            ax1.text(i, value + 1.5, f"{value:.1f}%", ha="center", va="bottom", fontsize=10)
+        count = int(summary_df.iloc[i]["heterozygous"])
+        label = f"{value:.1f}%\nn={count:,}" if pd.notna(value) else "No heterozygotes"
+        ax1.text(i, value + 1.5 if pd.notna(value) else 2, label,
+                 ha="center", va="bottom", fontsize=9)
     style_axis(ax1, "y")
 
     if not ps_df.empty:
@@ -194,18 +200,18 @@ def main():
         groups = [g["variant_count"].values for _, g in grouped]
         labels = [name for name, _ in grouped]
         ax2.boxplot(groups, tick_labels=labels, showfliers=False)
-        ax2.set_ylabel("Variants per phase set")
+        ax2.set_ylabel("Phased heterozygotes per phase set")
         ax2.set_yscale("log")
     else:
-        ax2.text(0.5, 0.5, "No PS field detected", transform=ax2.transAxes, ha="center", va="center")
-        ax2.set_ylabel("Variants per phase set")
+        ax2.text(0.5, 0.5, "No phased heterozygotes with PS", transform=ax2.transAxes, ha="center", va="center")
+        ax2.set_ylabel("Phased heterozygotes per phase set")
     style_axis(ax2, "y")
 
     fig.suptitle(args.title, fontsize=16, fontweight="bold", y=0.995)
     fig.text(
         0.5,
         0.01,
-        "This is phasing QC; candidate-locus haplotype interpretation should use the phased VCF/BAM evidence directly.",
+        "Counts use complete called genotypes and explicit phase sets. They measure reported phasing completeness, not accuracy or pathogenicity.",
         ha="center",
         fontsize=9,
     )

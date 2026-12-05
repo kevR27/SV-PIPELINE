@@ -219,12 +219,15 @@ def mechanism_inheritance_summary(row) -> dict:
         category = "PROXIMAL_CONTEXT"
         detail = "breakpoint/insertion is proximal but not demonstrated to disrupt the transcript"
     elif effect in {"LOSS_OR_LOF", "DISRUPTION_OR_LOF"}:
-        if hi == 40:
+        if gt == "HOM_ALT" and "AR" in mois:
+            category = "RECESSIVE_MECHANISM_REVIEW"
+            detail = (
+                "biallelic genotype matches a recessive inheritance pattern; "
+                "inheritance alone does not establish a loss-of-function disease mechanism"
+            )
+        elif hi == 40:
             category = "DOSAGE_MECHANISM_CONFLICT_REVIEW"
             detail = "ClinGen dosage sensitivity unlikely for haploinsufficiency"
-        elif gt == "HOM_ALT" and "AR" in mois:
-            category = "STRONG_DOSAGE_OR_BIALLELIC_COMPATIBILITY"
-            detail = "biallelic SV genotype is compatible with an AR disease model; segregation still requires review"
         elif hi == 3:
             category = "STRONG_DOSAGE_OR_BIALLELIC_COMPATIBILITY"
             detail = "ClinGen HI=3 supports monoallelic loss sensitivity"
@@ -240,11 +243,11 @@ def mechanism_inheritance_summary(row) -> dict:
             )
         elif "AD" in mois:
             if gt == "HET":
-                category = "SUPPORTED_DISEASE_MECHANISM"
+                category = "DOMINANT_MECHANISM_REVIEW"
                 detail = (
-                    "heterozygous direct loss/disruption is compatible with a "
-                    "reported dominant disease model; disease-specific molecular "
-                    "mechanism and segregation still require review"
+                    "heterozygous genotype matches a dominant inheritance pattern; "
+                    "loss of function, gain of function and dominant-negative "
+                    "mechanisms require disease-specific evidence"
                 )
             elif gt == "HOM_ALT":
                 category = "AD_HOMOZYGOUS_ALT_REVIEW"
@@ -256,8 +259,8 @@ def mechanism_inheritance_summary(row) -> dict:
             else:
                 category = "AD_LOF_GENOTYPE_UNRESOLVED"
                 detail = (
-                    "direct loss/disruption is compatible with a reported dominant "
-                    "disease model, but the patient SV genotype is unresolved"
+                    "dominant inheritance is reported, but the patient SV genotype "
+                    "and loss-of-function disease mechanism are unresolved"
                 )
         elif "AR" in mois:
             category = "DIRECT_EFFECT_RECESSIVE_SECOND_ALLELE_REQUIRED"

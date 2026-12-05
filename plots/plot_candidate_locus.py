@@ -518,47 +518,25 @@ def main():
             genes["gene"].astype(str).eq(gene)
         ].copy()
 
-        if svtype == "BND" and not target_gene_all.empty:
-            target_chrom = str(target_gene_all.iloc[0]["chrom"])
-            chrom2 = (
-                normalize_chrom(row[chr2_col])
-                if chr2_col and pd.notna(row.get(chr2_col))
-                else None
-            )
-            pos2 = (
-                numeric(pd.Series([row[pos2_col]])).iloc[0]
-                if pos2_col
-                else np.nan
-            )
-
-            if target_chrom == chrom:
-                breakpoint_pos = start
-            elif chrom2 and target_chrom == chrom2 and pd.notna(pos2):
-                breakpoint_pos = int(pos2)
-            else:
-                gene_mid = float(
-                    (
-                        target_gene_all["start"].min()
-                        + target_gene_all["end"].max()
-                    )
-                    / 2
-                )
-                candidates = [(chrom, start)]
-                if chrom2 and pd.notna(pos2):
-                    candidates.append((chrom2, int(pos2)))
-                same_chrom = [
-                    (c, p)
-                    for c, p in candidates
-                    if c == target_chrom
-                ]
-                breakpoint_pos = (
-                    min(same_chrom, key=lambda x: abs(x[1] - gene_mid))[1]
-                    if same_chrom
-                    else start
-                )
-
-            chrom = target_chrom
-            start = int(breakpoint_pos)
+        if svtype == "BND":
+            # Choose only between reported endpoints. A repeated gene name
+            # must never move a breakpoint to an unrelated chromosome.
+            endpoints = [(chrom, start)]
+            partner_chrom = evidence_value(row, [chr2_col]) if chr2_col else "."
+            pos2 = numeric(pd.Series([row[pos2_col]])).iloc[0] if pos2_col else np.nan
+            if partner_chrom != "." and pd.notna(pos2) and pos2 >= 1:
+                endpoints.append((normalize_chrom(partner_chrom), int(pos2)))
+            matches = []
+            for endpoint_chrom, position in endpoints:
+                intervals = target_gene_all[target_gene_all["chrom"].eq(endpoint_chrom)]
+                if intervals.empty:
+                    continue
+                distance = np.maximum(
+                    np.maximum(intervals["start"] - position, position - intervals["end"]), 0
+                ).min()
+                matches.append((distance, endpoint_chrom, position))
+            if matches:
+                _, chrom, start = min(matches, key=lambda match: match[0])
             end = start
 
         elif end < start:
@@ -581,7 +559,11 @@ def main():
             genes["chrom"].eq(chrom)
             & genes["gene"].astype(str).eq(gene)
         ].copy()
-        large_gene_centered = sv_span >= 1_000_000 and not target_gene.empty
+        # A long insertion is still drawn at its insertion site. Gene-centred
+        # interval views use only gene loci that actually overlap the event.
+        target_gene = target_gene[(target_gene["start"] <= end) & (target_gene["end"] >= start)]
+        large_gene_centered = (svtype in {"DEL", "DUP", "INV", "CNV"}
+                               and sv_span >= 1_000_000 and not target_gene.empty)
 
         if large_gene_centered:
             gene_start = int(target_gene["start"].min())
@@ -632,19 +614,18 @@ def main():
 
         color = SVTYPE_COLORS.get(svtype, "#999999")
         if large_gene_centered:
-            ax_sv.plot(
-                [locus_start, locus_end],
-                [0.5, 0.5],
-                color=color,
-                linewidth=9,
-                alpha=0.45,
-                solid_capstyle="butt",
-            )
+            # Draw only the portion of the event inside the display window.
+            visible_start, visible_end = max(start, locus_start), min(end, locus_end)
+            if visible_start < visible_end:
+                ax_sv.plot(
+                    [visible_start, visible_end], [0.5, 0.5], color=color,
+                    linewidth=9, alpha=0.45, solid_capstyle="butt",
+                )
             if locus_start <= start <= locus_end:
                 ax_sv.axvline(start, color=color, linewidth=3)
             if locus_start <= end <= locus_end:
                 ax_sv.axvline(end, color=color, linewidth=3)
-            scope_note = f"Gene-centered view within {sv_span / 1e6:.1f} Mb {svtype}"
+            scope_note = f"Gene-centered view of {sv_span / 1e6:.1f} Mb {svtype}"
             if svtype == "INV":
                 scope_note += "; interval overlap does not imply breakpoint disruption"
             ax_sv.text(
