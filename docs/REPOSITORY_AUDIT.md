@@ -72,3 +72,21 @@ LongPhase phase transfer now requires one unambiguous original Sniffles ID and c
 Large-SV gene context retains every distinct BED interval before checking overlap and removes only exact duplicates. This avoids losing later overlapping intervals for a repeated gene name or creating a false span between separate loci with the same name. Genomiser applies the same patient-ID pattern as sample discovery, including numeric suffixes, when rejecting a mismatched patient VCF. Documented BAM sample-name aliases remain supported.
 
 Source inspection parsed all 139 Python files without executing them. Across four workflow entry points, the include/reference scan found no duplicate rule names, unresolved named-rule references or missing literal script/environment paths. Remaining utilities have workflow, import or documented maintenance references. The three panel resources each contain 115 distinct entries. Tests, Snakemake runs and patient analyses were not executed. Runtime and biological validation remain outstanding.
+
+## Biological interpretation and plot source review
+
+After PR #61, the follow-up review corrected these remaining issues:
+
+- Dominant heterozygosity and recessive homozygosity no longer establish a supported loss-of-function mechanism by themselves. The mechanism helper reports review, and final assembly refreshes mechanism labels instead of retaining older cached labels. Reviewed disease-specific models remain available through allele assessment.
+- Candidate locus plots keep BNDs on one of their reported endpoints, restrict gene-centred interval windows to overlapping loci and clip the displayed SV segment to the true event boundaries. Long insertions remain insertion sites.
+- Phasing QC rejects multi-patient VCFs, excludes incomplete genotypes, counts phased heterozygotes with explicit phase sets and shows the denominator. This deliberately measures explicit-block completeness rather than generic VCF phasing or accuracy.
+- The R large-SV depth plot no longer accesses the retired SCORE_NUM column. Facet labels include event IDs and coordinates, preventing different events with identical descriptive labels from sharing a panel. Missing bins are distinguished from no qualifying events, and the gene-label description matches panel/MitoCarta/alphabetical selection.
+
+Source review also traced the required mask and depth inputs, native event classification versus gene evidence, unknown population frequency, patient-HPO provenance and the separation of raw caller records, unique events and gene associations in plots. These are source-level findings, not a claim that every possible input or biological interpretation has been validated. No tests, Snakemake runs, patient analyses or plot rendering were performed.
+
+Interpretation references consulted:
+
+- [ACMG/ClinGen constitutional CNV standards](https://pmc.ncbi.nlm.nih.gov/articles/PMC7313390/), including the distinction between variant classification and patient-specific implications.
+- [ClinGen dosage scoring guidance](https://clinicalgenome.org/site/assets/files/6428/dosage_sop-scoring-1.pdf), which distinguishes HI/TS evidence from recessive inheritance and notes that recessive association alone does not establish mechanism.
+- [LongPhase documentation](https://github.com/twolinin/longphase), for joint small-variant/SV phasing inputs.
+- [VCF specification](https://samtools.github.io/hts-specs/VCFv4.3.pdf), for genotype and phase-set semantics. Explicit PS is a conservative pipeline requirement; phased GT without PS is not inherently an invalid VCF genotype.

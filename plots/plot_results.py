@@ -175,7 +175,7 @@ def main():
     selected = frame[frame["GENE"].isin(selected_genes)].copy()
     # No gene is assigned a composite score; counts are distinct associations.
     save_table_plot(counts(selected, "GENE", "SVTYPE"), prefix("05_candidate_prioritization", "candidate_genes"),
-                    "SV types affecting selected genes", "Distinct SV–gene associations")
+                    "SV types associated with selected genes", "Distinct SV–gene associations")
     sizes = abs_svlen(selected)
     selected["SIZE_CLASS"] = pd.cut(sizes, [0, 1000, 100000, 1000000, 10000000, np.inf],
                                     labels=["<1 kb", "1–100 kb", "100 kb–1 Mb", "1–10 Mb", "≥10 Mb"],

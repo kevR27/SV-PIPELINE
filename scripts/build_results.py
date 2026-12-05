@@ -188,7 +188,9 @@ def add_evidence(rows, context, depth, pairs, min_depth_size):
                      "BREAKPOINT_DISTANCE_TO_GENE_BP",
                      "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL",
                      "GENE_INHERITANCE_CLASS", "GENE_MOI_SET"):
-            if value(row, name) == "." and value(gene_info, name) != ".":
+            if (value(row, name) == "." or name in {
+                    "INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_DETAIL"
+                }) and value(gene_info, name) != ".":
                 row[name] = gene_info[name]
 
         item = depth_by_id.get(key[0], {})

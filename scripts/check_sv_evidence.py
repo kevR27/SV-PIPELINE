@@ -202,7 +202,8 @@ def clinical_row(row):
         elif kind == "DUP" and effect in {"COPY_GAIN", "POSSIBLE_COPY_GAIN"}:
             mechanism_row["SV_GENE_RELATIONSHIP"] = "WHOLE_GENE_DOSAGE_CONTEXT"
     mechanism = mechanism_inheritance_summary(mechanism_row)
-    mechanism_class = value(row, "FINAL_INHERITANCE_MECHANISM_CLASS", "INHERITANCE_MECHANISM_CLASS", default=mechanism["category"])
+    # Recompute from the current evidence rules, including for saved tables.
+    mechanism_class = mechanism["category"]
     disease_mechanism = value(row, "ALLELE_DISEASE_MECHANISM_STATUS")
     supported_mechanism = mechanism_class in {
         "STRONG_DOSAGE_OR_BIALLELIC_COMPATIBILITY", "SUPPORTED_DISEASE_MECHANISM", "AR_TRANS_SECOND_ALLELE_SUPPORTED",
