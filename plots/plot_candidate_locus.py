@@ -251,44 +251,6 @@ def plot_assembly_alignment(path, prefix):
     return str(prefix)+".png"
 
 
-def write_candidate_card(locus_image, phase_image, assembly_image, row, prefix):
-    """Printable review card; original source figures remain available."""
-    fig = plt.figure(figsize=(16.5, 23.4))
-    panels = [
-        ("Locus, depth and methylation (when measured)", [locus_image]),
-        ("Gene phase: available pair evidence", [phase_image] if phase_image else []),
-        ("Existing local assembly alignment", [assembly_image] if assembly_image else []),
-    ]
-    grid = fig.add_gridspec(3, 1, height_ratios=[1.8, 1, 1])
-    axes = [fig.add_subplot(grid[i, 0]) for i in range(3)]
-    sources = []
-    for ax, (label, paths) in zip(axes, panels):
-        ax.axis("off")
-        ax.set_title(label, loc="left", fontsize=11)
-        if not paths:
-            ax.text(.5, .5, "Evidence unavailable", transform=ax.transAxes,
-                    ha="center", fontsize=13, color="#777777")
-        else:
-            ax.imshow(plt.imread(paths[0]))
-        for path in paths:
-            sources.append({"SV_ID": row["SV_ID"],
-                            "GENE": row.get("GENE", row.get("GENES", ".")),
-                            "PANEL": label, "SOURCE_IMAGE": path})
-    fig.suptitle(
-        f"Candidate review · {row.get('GENE', row.get('GENES', '.'))} · {row['SV_ID']}",
-        fontweight="bold", fontsize=16,
-    )
-    fig.text(.5, .015,
-             "A review summary of available evidence; missing panels are not negative findings. "
-             "Open the separate source figures for detail.\n"
-             "Computational support and phase are not proof of disease causality.",
-             ha="center", fontsize=10)
-    fig.subplots_adjust(left=.025, right=.98, top=.93, bottom=.07, hspace=.15)
-    save_figure(fig, prefix, dpi=200)
-    plt.close(fig)
-    pd.DataFrame(sources).to_csv(str(prefix) + "_sources.tsv", sep="\t", index=False)
-
-
 def main():
     args = parse_args()
     set_thesis_style()
@@ -483,15 +445,12 @@ def main():
     work["SV_ID"] = work[id_col]
     work["GENE"] = work["_gene"]
     work = enrich_events(work, args.evidence_table)
-    phase_images = {}
     if args.phase_pairs:
         from plot_phasing_qc import draw_gene_phase
         pairs = read_tsv(args.phase_pairs)
         pairs = pairs[pairs["GENE"].astype(str).isin(set(work["GENE"].astype(str)))]
         phase_dir = outdir / "gene_phase"
         draw_gene_phase(pairs, work, phase_dir, max(1,args.top_n))
-        phase_manifest = read_tsv(phase_dir / "phase_gene_manifest.tsv")
-        phase_images = dict(zip(phase_manifest["GENE"].astype(str),phase_manifest["FIGURE_PREFIX"].astype(str)+".png"))
     panel_calls = pd.DataFrame()
     if args.panel_table:
         panel_calls = read_tsv(args.panel_table)
@@ -499,7 +458,6 @@ def main():
         panel_calls["_chrom"] = panel_calls["CHROM"].astype(str).map(normalize_chrom)
         panel_calls = panel_calls[panel_calls["PANEL_REGION"].fillna(".").ne(".")]
     exons = load_selected_exons(args.gene_gtf, set(work["_gene"]))
-    exons.to_csv(outdir / "candidate_exon_annotations.tsv", sep="\t", index=False)
     depth = read_tsv(args.depth_bins) if args.depth_bins else pd.DataFrame()
     measured_depth = pd.DataFrame()
     if args.depth_bed:
@@ -687,7 +645,8 @@ def main():
                 if target and not panel_calls.empty:
                     calls = panel_calls[panel_calls["GENE"].eq(gene) & panel_calls["_chrom"].eq(chrom)
                                         & panel_calls["_pos"].between(locus_start, locus_end)]
-                    small = calls[calls["SOURCE"].isin(["PANEL_SMALL", "GENOMISER_SMALL"])]
+                    small = calls[calls["SOURCE"].isin(["PANEL_SMALL", "GENOMISER_SMALL"])
+                                  | calls.get("REGION_SOURCE", pd.Series(index=calls.index, dtype=str)).eq("GENOMISER_SMALL")]
                     mei = calls[calls["SOURCE"].eq("MEI") | calls.get("REGION_SOURCE", pd.Series(index=calls.index, dtype=str)).eq("MEI") | calls.get("STR_MEI_RECORD_CLASS", pd.Series(index=calls.index, dtype=str)).eq("TLDR_ONLY")]
                     ax_gene.scatter(small["_pos"].drop_duplicates(), [-.36+y] * small["_pos"].nunique(),
                                     s=10, color="#777777", marker=".", clip_on=True)
@@ -815,26 +774,11 @@ def main():
         )
 
         stem = f"{rank:02d}_{safe_name(gene)}_{safe_name(sv_id)}"
-        outputs = save_figure(fig, outdir / stem, dpi=300)
-        depth_here.to_csv(outdir / (stem+"_depth_source.tsv"),sep="\t",index=False)
+        save_figure(fig, outdir / stem, dpi=300)
         plt.close(fig)
 
-        assembly_image = None
         if sv_id in assemblies:
-            assembly_image = plot_assembly_alignment(assemblies[sv_id], outdir / (stem+"_assembly"))
-        card_prefix = outdir / "candidate_cards" / stem
-        card_prefix.parent.mkdir(exist_ok=True)
-        locus_png = next(
-            path for path in outputs if path.suffix.lower() == ".png"
-        )
-        write_candidate_card(
-            str(locus_png),
-            phase_images.get(gene),
-            assembly_image,
-            row,
-            card_prefix,
-        )
-
+            plot_assembly_alignment(assemblies[sv_id], outdir / (stem+"_assembly"))
         manifest.append(
             {
                 "rank": rank,
@@ -859,7 +803,6 @@ def main():
                 "large_gene_centered_view": "YES" if large_gene_centered else "NO",
                 "sv_span_bp": sv_span,
                 "figure_prefix": str(outdir / stem),
-                "candidate_card_prefix": str(card_prefix),
                 "methylation_records_plotted": len(methyl),
                 "depth_bins_plotted": len(depth_here),
                 "transcript_shown": transcript,

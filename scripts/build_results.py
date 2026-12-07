@@ -298,8 +298,12 @@ def refine_tied_sv_ranks(rows):
 def candidate_status(row, af_cutoff):
     """Reversible selection aid, not a pathogenicity or clinical QC label."""
     source = value(row, "SOURCE")
-    if source in {"PANEL_SMALL", "PANEL_REGION"}:
-        return "Location review"
+    if source in {"PANEL_SMALL", "PANEL_REGION", "GENOMISER_SMALL"}:
+        quality = value(row, "REGION_QUALITY")
+        if (quality != "." and not quality.startswith("PASS;")) or value(row, "FILTER") not in {"PASS", "."} or value(row, "STR_MEI_FILTER") not in {"PASS", "."} or value(row, "BLACKLIST_STATUS") in {"BREAKPOINT_OVERLAP", "INTERVAL_OVERLAP_ONLY", "UNRESOLVED_COORDINATES"}:
+            return "TECHNICAL_REVIEW"
+        if source != "GENOMISER_SMALL":
+            return "LOCATION_REVIEW"
     if source == "GENOMISER_SMALL":
         if value(row, "GENOMISER_FILTER") not in {"PASS", "."}:
             return "TECHNICAL_REVIEW"
@@ -705,7 +709,7 @@ def main():
         add_vcf(rows, name, path)
     add_panel_regions(rows, args.gene_gtf, panel, args.small_vcf, args.panel, args.reference_fai)
     for row in rows:
-        if row.get("SOURCE") == "PANEL_SMALL":
+        if row.get("SOURCE") == "PANEL_SMALL" or value(row, "REGION_QUALITY") != ".":
             row["BLACKLIST_STATUS"] = blacklist_status(mask, row)
         row.pop("SAMPLE_ID", None)
         row["PANEL_STATUS"] = panel_status(value(row, "GENE"), panel)

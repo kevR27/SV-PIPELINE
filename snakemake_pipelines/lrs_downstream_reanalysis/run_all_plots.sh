@@ -26,6 +26,5 @@ snakemake -s Snakefile \
       archived_thesis_plots_sample \
       r_population_gene_effect \
       r_candidate_evidence_heatmap \
-      r_hpo_heatmap \
       r_large_sv_depth \
       r_sequencing_qc

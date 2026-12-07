@@ -281,6 +281,18 @@ def read_tsv(path: str | None) -> list[dict]:
         return list(csv.DictReader(fh, delimiter="\t"))
 
 
+PANEL_ALIASES = (
+    ("MTRFR", "C12ORF65"),
+    ("NDUFAF8", "C17ORF89"),
+    ("COXFA4", "NDUFA4"),
+    ("PHB1", "PHB"),
+    ("EPRS1", "EPRS"),
+    ("DMAC1", "C9ORF123", "TMEM261"),
+    ("DMAC2", "ATP5SL"),
+    ("COA1", "C7ORF44", "MITRAC15"),
+)
+
+
 def read_panel(path: str | None) -> set[str]:
     if not path:
         return set()
@@ -293,16 +305,7 @@ def read_panel(path: str | None) -> set[str]:
     # The panel uses current HGNC symbols; older VEP/AnnotSV releases can
     # still report previous symbols for the same Ensembl gene. Expand only
     # membership, not the physical panel or the reported annotation symbol.
-    for names in (
-        ("MTRFR", "C12ORF65"),
-        ("NDUFAF8", "C17ORF89"),
-        ("COXFA4", "NDUFA4"),
-        ("PHB1", "PHB"),
-        ("EPRS1", "EPRS"),
-        ("DMAC1", "C9ORF123", "TMEM261"),
-        ("DMAC2", "ATP5SL"),
-        ("COA1", "C7ORF44", "MITRAC15"),
-    ):
+    for names in PANEL_ALIASES:
         if genes.intersection(names):
             genes.update(names)
     return genes

@@ -360,11 +360,9 @@ depth_min_flank_bins: 2       # Valid coverage bins required on each flank.
 # Number of top genes/candidate gene-SV rows shown in the main thesis figures.
 # Change this single value to 20 or 30 if you want a shorter/longer display.
 thesis_top_genes: 20
-cohort_analysis_enabled: false
 # Initial interpretation workload only: these do not alter analysis or ranks.
 candidate_review_top_n: 50
 candidate_locus_top_n: 50
-# Optional matching GRCh38 GTF; a gene BED alone cannot provide exon structure.
 # Required for panel noncoding review and plots. Use your existing GRCh38 GTF (.gtf or .gtf.gz).
 # Promoter windows: 2 kb upstream of each transcript; deep intron: >50 bp from exons.
 candidate_plot_gene_gtf: null

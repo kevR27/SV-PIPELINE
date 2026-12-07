@@ -30,5 +30,4 @@ hpo_include_shared_hon_seeds: false
 # if private clinical TSV is absent, use HP:0000648 with provenance.
 # Never enable for a mixed cohort containing positive/technical controls.
 confirmed_optic_atrophy_cohort: true
-cohort_analysis_enabled: false
 

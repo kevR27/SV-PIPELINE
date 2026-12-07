@@ -90,14 +90,9 @@ rule saved_evidence_plots:
             sample=POSTPROCESS_SAMPLES
         ),
         expand(
-            PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
-            sample=POSTPROCESS_SAMPLES
-        ),
-        expand(
             PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
             sample=POSTPROCESS_SAMPLES
         ),
-        COHORT_PLOT_OUTPUTS
 
 
 # Full exploratory plot regeneration from saved LRS data.
@@ -155,7 +150,6 @@ rule archived_thesis_plots_sample:
             if PLOT_GENE_GTF and os.path.isfile(str(PLOT_GENE_GTF)) else ""
         ),
         methylation_units=config.get("methylation_units", "percent"),
-        female_flag=lambda wc: "--female" if wc.sample in FEMALE_SAMPLES else "",
         top_genes=THESIS_TOP_GENES,
         review_top_n=REVIEW_TOP_N,
         locus_top_n=LOCUS_TOP_N,
@@ -170,7 +164,7 @@ rule archived_thesis_plots_sample:
         python {input.runner:q} \\
             --root {PATH:q} \\
             --sample {wildcards.sample:q} \\
-            --platform lrs {params.female_flag} \\
+            --platform lrs \\
             --results {input.results:q} \\
             --out-dir {params.outdir:q} \\
             --top-genes {params.top_genes} \\
@@ -207,10 +201,6 @@ rule all_saved_thesis_plots:
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
-            PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
             PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
             sample=POSTPROCESS_SAMPLES,
         ),
@@ -222,4 +212,3 @@ rule all_saved_thesis_plots:
             PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
             sample=ARCHIVED_QC_SAMPLES,
         ),
-        COHORT_PLOT_OUTPUTS,

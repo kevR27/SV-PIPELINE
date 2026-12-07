@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "plots")]
 
-import build_cohort_sv_recurrence as recurrence
 
 
 def write_tsv(path, rows, fields=None):
@@ -90,46 +89,6 @@ class ComplementaryEvidenceTests(unittest.TestCase):
             self.assertEqual(rows["local_ins"]["STRAGLR_MATCH"], "YES")
             self.assertEqual(rows["local_ins"]["STRAGLR_CONTEXT"], "NO")
 
-    def test_swapped_bnd_orientation_is_reversed(self):
-        a = recurrence.SV(
-            sample="A",
-            sv_id="a",
-            svtype="BND",
-            chrom="chr1",
-            start=1000,
-            end=1000,
-            chrom2="chr2",
-            pos2=2000,
-            size=None,
-            orientation="+-",
-        )
-        swapped_equivalent = recurrence.SV(
-            sample="B",
-            sv_id="b",
-            svtype="BND",
-            chrom="chr2",
-            start=2000,
-            end=2000,
-            chrom2="chr1",
-            pos2=1000,
-            size=None,
-            orientation="-+",
-        )
-        swapped_wrong_orientation = recurrence.SV(
-            sample="C",
-            sv_id="c",
-            svtype="BND",
-            chrom="chr2",
-            start=2000,
-            end=2000,
-            chrom2="chr1",
-            pos2=1000,
-            size=None,
-            orientation="+-",
-        )
-
-        self.assertTrue(recurrence.same_sv(a, swapped_equivalent, 1000, 500))
-        self.assertFalse(recurrence.same_sv(a, swapped_wrong_orientation, 1000, 500))
 
 
 if __name__ == "__main__":

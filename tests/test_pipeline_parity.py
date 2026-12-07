@@ -38,7 +38,6 @@ class PipelineParityTests(unittest.TestCase):
             "benchmark_genomiser.py",
             "build_qc_summary.py",
             "combine_sv_cnv_evidence.py",
-            "preflight_srs_wgs.py",
             "summarize_mtdna_variants.py",
             "summarize_vep_transcripts.py",
         ]

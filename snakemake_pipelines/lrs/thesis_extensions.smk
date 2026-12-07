@@ -114,22 +114,6 @@ rule r_candidate_evidence_heatmap:
         "../../r_plots/plot_results.R"
 
 
-rule r_hpo_heatmap:
-    input:
-        results=PATH + "{sample}/{sample}_results.tsv.gz"
-    output:
-        pdf=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
-        png=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.png",
-        svg=PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.svg"
-    params:
-        top_n=THESIS_TOP_GENES,
-        mode="phenotype"
-    conda:
-        CONDAENV + "r_plot.yaml"
-    script:
-        "../../r_plots/plot_results.R"
-
-
 rule r_large_sv_depth:
     input:
         bins=rules.summarize_large_sv_depth.output.bins,
@@ -160,45 +144,6 @@ rule r_sequencing_qc:
         CONDAENV + "r_plot.yaml"
     script:
         "../../r_plots/plot_sequencing_qc.R"
-
-
-def cohort_recurrence_args():
-    return " ".join(
-        "--sample-input " + shlex.quote(
-            sample
-            + "="
-            + PATH
-            + f"{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz"
-        )
-        for sample in POSTPROCESS_SAMPLES
-    )
-
-
-rule cohort_sv_recurrence:
-    input:
-        tables=expand(
-            PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        script=SCRIPTS + "/build_cohort_sv_recurrence.py"
-    output:
-        summary=PATH + "cohort_analysis/sv_recurrence.tsv",
-        members=PATH + "cohort_analysis/sv_recurrence_members.tsv"
-    params:
-        sample_args=lambda wc: cohort_recurrence_args()
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        mkdir -p {PATH}cohort_analysis
-        python {input.script:q} \
-            {params.sample_args} \
-            --output {output.summary:q} \
-            --members-output {output.members:q}
-        test -s {output.summary:q}
-        test -s {output.members:q}
-        """
 
 
 rule final_thesis_analysis:

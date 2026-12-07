@@ -18,7 +18,7 @@ for (n in c(0,1,4)) {
   handle <- gzfile(path,"wt")
   write.table(head(fixture,n),handle,sep="\t",quote=FALSE,row.names=FALSE)
   close(handle)
-  for (mode in c("population","phenotype","checks")) {
+  for (mode in c("population","checks")) {
     prefix <- file.path(root,paste(n,mode,sep="_"))
     outputs <- as.list(setNames(paste0(prefix,c(".pdf",".png",".svg")),c("pdf","png","svg")))
     env <- new.env()

@@ -55,6 +55,8 @@ def fixture(root):
     (root/"panel.txt").write_text("A\n")
     (root/"difficult_regions.bed").write_text("chr2\t199\t200\n")
     (root/"reference.fai").write_text("chr1\t1000\nchr2\t1000\n")
+    (root/"genes.gtf").write_text('chr1\tfixture\texon\t101\t200\t.\t+\t.\tgene_name "A"; transcript_id "A1";\n')
+    (root/"small.vcf").write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSYNTHETIC\n")
     reports=sample/"genomiser"
     variants=reports/"SYNTHETIC.genomiser.variants.tsv"
     genes=reports/"SYNTHETIC.genomiser.genes.tsv"
@@ -63,6 +65,7 @@ def fixture(root):
     write(genes,[{"#RANK":"1","GENE_SYMBOL":"A","MOI":"AD"},{"#RANK":"2","GENE_SYMBOL":"A","MOI":"AR"}])
     results=sample/"SYNTHETIC_results.tsv.gz"
     subprocess.run([sys.executable,str(ROOT/"scripts/build_results.py"),
+                    "--gene-gtf",str(root/"genes.gtf"),"--small-vcf",str(root/"small.vcf"),
                     "--sample","SYNTHETIC","--rank",str(root/"rank.tsv"),"--evidence",str(root/"evidence.tsv"),
                     "--gene-bed",str(root/"genes.bed"),"--panel",str(root/"panel.txt"),
                     "--blacklist-bed",str(root/"difficult_regions.bed"),"--reference-fai",str(root/"reference.fai"),

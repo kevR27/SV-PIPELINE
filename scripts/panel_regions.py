@@ -10,6 +10,8 @@ import math
 import re
 from collections import defaultdict
 
+from build_integrated_sv_gene_tsv import PANEL_ALIASES
+
 
 def open_text(path):
     return gzip.open(path, 'rt') if str(path).endswith('.gz') else open(path)
@@ -25,7 +27,8 @@ def overlaps(start, end, interval):
 
 
 class PanelRegions:
-    def __init__(self, path, panel):
+    def __init__(self, path, panel, gene_names=None):
+        gene_names = gene_names or {}
         self.transcripts = {}
         self.bins = defaultdict(set)
         with open_text(path) as handle:
@@ -40,6 +43,7 @@ class PanelRegions:
                 transcript = attrs.get('transcript_id')
                 if gene not in panel or not transcript or fields[6] not in {'+', '-'}:
                     continue
+                gene = gene_names.get(gene, gene)
                 key = (gene, transcript, chrom_name(fields[0]))
                 record = self.transcripts.setdefault(key, {'gene': gene, 'transcript': transcript,
                     'chrom': key[2], 'strand': fields[6], 'exons': [], 'CDS': [], 'UTR': []})
@@ -158,26 +162,33 @@ def allele_key(row):
 
 def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
     """Attach regions to existing rows and retain unranked noncoding calls."""
-    annotation = PanelRegions(gtf, panel)
+    with open(panel_file) as handle:
+        requested = {line.strip().upper() for line in handle if line.strip() and not line.startswith('#')}
+    gene_names = {gene: gene for gene in requested}
+    for aliases in PANEL_ALIASES:
+        matches = requested.intersection(aliases)
+        if matches:
+            name = next(gene for gene in aliases if gene in matches)
+            gene_names.update(dict.fromkeys(aliases, name))
+    annotation = PanelRegions(gtf, panel, gene_names)
     with open(reference_fai) as handle:
         lengths = {chrom_name(fields[0]): int(fields[1]) for line in handle if (fields := line.split())}
     found_genes = set()
     for record in annotation.transcripts.values():
-        if not record['exons']:
+        if not record['exons'] or record['chrom'] not in lengths:
             continue
         found_genes.add(record['gene'])
         if record['chrom'] in lengths and record['bounds'][1] > lengths[record['chrom']]:
             raise ValueError('GTF coordinates exceed the reference length: ' + record['gene'])
-    if not any(chrom in lengths for chrom, block in annotation.bins):
+    annotation.bins = {key: value for key, value in annotation.bins.items() if key[0] in lengths}
+    if not annotation.bins:
         raise ValueError('GTF and reference have no matching panel chromosomes.')
-    with open(panel_file) as handle:
-        requested = {line.strip().upper() for line in handle if line.strip() and not line.startswith('#')}
     # Missing annotation must remain visible, rather than looking like no calls.
     for gene in sorted(requested - found_genes):
         rows.append({'SOURCE': 'PANEL_GENE', 'GENE': gene, 'PANEL_REGION': 'Gene missing from GTF',
-                     'REGION_NOTE': 'Not assessed; check GTF gene names or aliases'})
+                     'REGION_NOTE': 'Not assessed; no transcript on a reference chromosome'})
     additions = []
-    linked = {(r.get('SV_ID'), r.get('GENE', '').upper()) for r in rows if r.get('SOURCE') == 'SV'}
+    linked = {(r.get('SV_ID'), gene_names.get(r.get('GENE', '').upper(), r.get('GENE', '').upper())) for r in rows if r.get('SOURCE') == 'SV'}
     for row in rows:
         if row.get('SOURCE') not in {'SV', 'MEI', 'STR_MEI', 'GENOMISER_SMALL', 'GENOMISER_UNMATCHED_SV'}:
             continue
@@ -186,6 +197,7 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
             for gene, hits in annotation.find(chrom, start, end).items():
                 matches[gene].extend(hits)
         gene = row.get('GENE', '.').upper()
+        gene = gene_names.get(gene, gene)
         if gene in matches:
             row.update(region_fields(matches[gene]))
         elif gene in panel:
@@ -254,11 +266,15 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
                 for gene, hits in matches.items():
                     if not any(region in {'Promoter window', 'Deep intron', 'Near exon', 'UTR'} for region, transcript in hits):
                         continue
-                    previous = [r for r in existing[allele_key(row)] if r.get('GENE', '').upper() == gene]
+                    previous = [r for r in existing[allele_key(row)] if gene_names.get(r.get('GENE', '').upper(), r.get('GENE', '').upper()) == gene]
                     if previous:
                         for target in previous:
+                            if target.get('SOURCE') == 'PANEL_SMALL' and any(target.get(key) != row[key] for key in ('GENOTYPE', 'READ_DEPTH', 'GENOTYPE_QUALITY', 'FILTER')):
+                                raise ValueError('Conflicting repeated small-variant allele: ' + chrom + ':' + pos)
                             target.update(region_fields(hits))
                             target.update({k: row[k] for k in ('READ_DEPTH', 'GENOTYPE_QUALITY', 'GENOTYPE', 'REGION_QUALITY')})
                     else:
-                        rows.append({**row, 'GENE': gene, **region_fields(hits)})
+                        added = {**row, 'GENE': gene, **region_fields(hits)}
+                        rows.append(added)
+                        existing[allele_key(row)].append(added)
     return annotation

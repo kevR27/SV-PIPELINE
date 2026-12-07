@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--sample', required=True)
     args = parser.parse_args()
     table = read_tsv(args.input)
-    missing = int(table.get('PANEL_REGION', pd.Series(dtype=str)).eq('Gene missing from GTF').sum())
+    missing = table.loc[table.get('PANEL_REGION', pd.Series(index=table.index, dtype=str)).eq('Gene missing from GTF'), 'GENE'].nunique()
     regions = ['Promoter window', 'UTR', 'Near exon', 'Deep intron']
     colors = ['#E69F00', '#009E73', '#56B4E9', '#CC79A7']
     counts = {}

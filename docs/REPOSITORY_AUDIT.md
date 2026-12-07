@@ -23,7 +23,7 @@ The pre-cleanup repository at commit `38cc1fe96d9eff203461e82e5c3fa289ced322f4` 
 | Area | Audit outcome |
 |---|---|
 | scripts/ | All standalone scripts have workflow or documented maintenance dependencies, directly or indirectly. Removed unused legacy ranking input and placeholder score fields inside the active integration script. Renamed the shared merged-VCF validator for both callers' merge systems. |
-| plots/ and r_plots/ | Active result, QC, functional and optional cohort plotting retained. Unreferenced standalone Truvari comparison plot removed. |
+| plots/ and r_plots/ | Active result, QC and functional plotting retained; obsolete cohort plotting was removed in the December 7 cleanup. Unreferenced standalone Truvari comparison plot removed. |
 | envs/ | Removed unused Exomiser-only and RepeatMasker environments; Genomiser environment retained. UCSC converter environment retained and documented for reference repair. |
 | PANEL_OA/ | Preserve source workbook and active panel resources; remove unused cuteSV-specific panel BED/config because cuteSV operates genome-wide. |
 | reference/ and config/ | Preserve clinical/input templates, benchmark truth schema, HPO/reference data, XCI masks, and the active Genomiser configuration. No patient data or external reference installation modified. |
@@ -103,3 +103,36 @@ Locus plots retain the existing palette and add promoter/direction/call markers;
 a paginated panel-region overview is included in the existing plotting runner.
 Review consisted of source/dependency inspection, Python syntax parsing and
 whitespace checks. No tests, patient analysis, workflow or plot rendering ran.
+
+
+## Consistency and output cleanup — 2026-12-07
+
+Reviewed repository-wide script references and workflow connections, then
+inspected panel annotation, result assembly, plotting and cleanup code.
+Removed unused `preflight_srs_wgs.py`, cross-patient recurrence and comparison
+scripts, their rules/configuration, and the duplicate R phenotype plot.
+The Python native phenotype plot remains the single rendering of that score.
+Useful standalone reference-repair and saved-output recovery tools remain;
+lack of an automatic workflow invocation alone does not make them obsolete.
+
+Locus plots no longer re-embed their own images in candidate cards or export
+repeated exon/depth subsets. The existing cleanup command can remove these
+older generated copies after confirming retained results/figures. No patient
+output directory was available or cleaned during this review. Source VCFs,
+measured coverage, independent MEI/STR findings and useful plot summaries remain.
+
+Panel annotation now shares the existing gene-alias list, ignores GTF contigs
+not in the reference, reports unavailable panel loci, and reuses repeated small
+allele rows. Conflicting repeated quality/genotype records are rejected.
+Region quality and difficult-region warnings feed the existing technical-review
+status, including matching Genomiser records. Missing-gene plot counts count
+unique genes, not result rows.
+
+General methylation context and plots can use existing data for either sex;
+XCI retains its separate eligibility rules. Plot dependencies now track the
+small-variant LongPhase VCF actually read by the plotting runner.
+
+Checks were limited to source/dependency review, repository-wide Python syntax
+parsing and whitespace checks. Existing checks for deleted features were removed
+and the saved results fixture was updated for the required GTF/VCF inputs.
+No tests, workflow runs, patient analysis or plot rendering were performed.

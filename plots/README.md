@@ -23,3 +23,16 @@ The normal launcher keeps SV-specific figures on a deduplicated master SV–gene
 - Dominant or recessive inheritance alone does not establish a loss-of-function disease mechanism. Genotype-only compatibility stays under mechanism review; disease-specific allele assessment and ClinGen dosage evidence retain their separate meanings.
 
 The source review did not execute plotting scripts or render patient figures. Labels, overlaps and readability still need inspection on regenerated figures.
+
+## Output cleanup
+
+The native phenotype score is plotted once by `plot_results.py`; the duplicate
+R phenotype figure and cross-patient comparison plots have been removed.
+Locus, gene-phase and existing assembly figures remain separate readable files.
+Image-based candidate cards and repeated GTF/depth subsets are no longer written.
+General methylation plots use available LRS methylation data for either sex;
+XCI eligibility remains controlled by its own workflow.
+
+For older completed runs, use `scripts/cleanup_sample_outputs.py --standard`
+(first without `--delete`) to list removable generated copies. Original calls
+and measured coverage are retained for reanalysis.

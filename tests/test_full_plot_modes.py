@@ -49,11 +49,9 @@ class FullPlotModeTests(unittest.TestCase):
         for folder in (
             "plots_r/population_gene_effect",
             "plots_r/candidate_evidence",
-            "plots_r/hpo",
             "plots_r/large_sv_depth",
             "plots_r/qc",
             "plots_reanalysis/.thesis_plots.done",
-            "COHORT_PLOT_OUTPUTS",
         ):
             with self.subTest(folder=folder):
                 self.assertIn(folder, target)
@@ -71,7 +69,6 @@ class FullPlotModeTests(unittest.TestCase):
             "archived_thesis_plots_sample",
             "r_population_gene_effect",
             "r_candidate_evidence_heatmap",
-            "r_hpo_heatmap",
             "r_large_sv_depth",
             "r_sequencing_qc",
         ):

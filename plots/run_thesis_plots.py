@@ -30,7 +30,6 @@ def parse_args():
     p.add_argument("--results", help="Authoritative sample results TSV (default: <root>/<sample>/<sample>_results.tsv.gz)")
     p.add_argument("--top-genes", type=int, default=25, help="Number of top genes/candidate rows shown in thesis figures")
     p.add_argument("--out-dir", default=None, help="Default: <root>/<sample>/plots")
-    p.add_argument("--female", action="store_true", help="Allow methylation figures for a confirmed female sample")
     p.add_argument("--methylation-region", default=None, help="Optional chr:start-end for methylation plot")
     p.add_argument("--methylation-units", choices=["percent", "fraction"], default="percent")
     p.add_argument("--gene-bed", default=None, help="Optional gene BED for candidate-specific locus plots")
@@ -200,7 +199,7 @@ def _main(args, stack):
             "**/*.bedmethyl.gz",
             "methylation/**/*.bed.gz",
         ],
-    ) if args.female and args.platform == "lrs" else None
+    ) if args.platform == "lrs" else None
 
     caller_order = "Manta,Delly" if args.platform == "srs" else "Sniffles2,cuteSV,Delly"
     phase_pairs = sample_root / "gene_discovery" / "final" / f"{s}_snv_sv_candidates.tsv"

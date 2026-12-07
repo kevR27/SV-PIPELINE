@@ -115,8 +115,8 @@ def first_existing_path(paths):
 
 def longphase_path(sample):
     return first_existing_path([
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase_SV.vcf.gz",
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase_SV.vcf",
+        PATH + f"{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
+        PATH + f"{sample}/phasing_longphase/{sample}.longphase.vcf",
     ])
 
 
@@ -133,8 +133,6 @@ def whatshap_path(sample):
 
 
 def methylation_path(sample):
-    if str(sample) not in FEMALE_SAMPLES:
-        return None
     return first_existing_path([
         PATH + f"{sample}/methylation/{sample}.cpg.bedmethyl.gz",
         PATH + f"{sample}/methylation/{sample}.bedmethyl.gz",
@@ -427,8 +425,8 @@ def existing_plot_inputs(wc):
         PATH + f"{sample}/sv/straglr/{sample}_straglr.annotated.tsv",
         PATH + f"{sample}/mei/tldr/{sample}.tldr.table.txt",
         PATH + f"{sample}/phasing/{sample}.phased.vcf.gz",
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase_SV.vcf.gz",
-        PATH + f"{sample}/phasing_longphase/{sample}.longphase_SV.vcf",
+        PATH + f"{sample}/phasing_longphase/{sample}.longphase.vcf.gz",
+        PATH + f"{sample}/phasing_longphase/{sample}.longphase.vcf",
         PATH + f"{sample}/methylation/{sample}.cpg.bedmethyl.gz",
         PATH + f"{sample}/methylation/{sample}.bedmethyl.gz",
         PATH + f"{sample}/methylation/{sample}.bed.gz",
@@ -437,8 +435,7 @@ def existing_plot_inputs(wc):
     if PLOT_GENE_GTF:
         candidates.append(PLOT_GENE_GTF)
 
-    return [path for path in candidates if os.path.exists(path)
-            and ("/methylation/" not in path or sample in FEMALE_SAMPLES)]
+    return [path for path in candidates if os.path.exists(path)]
 
 
 ############################################################
@@ -464,7 +461,6 @@ rule thesis_plots_sample:
     params:
         genome_context_args=PLOT_CONTEXT_ARGS,
         methylation_units=config.get("methylation_units", "percent"),
-        female_flag=lambda wc: "--female" if wc.sample in FEMALE_SAMPLES else "",
         top_genes=THESIS_TOP_GENES,
         review_top_n=REVIEW_TOP_N,
         locus_top_n=LOCUS_TOP_N,
@@ -489,7 +485,7 @@ rule thesis_plots_sample:
         python {PLOTS:q}/run_thesis_plots.py \
             --root {PATH} \
             --sample {wildcards.sample} \
-            --platform lrs {params.female_flag} \
+            --platform lrs \
             --results {input.results:q} \
             --top-genes {params.top_genes} \
             --review-top-n {params.review_top_n} \
@@ -505,65 +501,6 @@ rule thesis_plots_sample:
         """
 
 
-
-
-def cohort_sample_args():
-    return " ".join(
-        "--sample-input "
-        + shlex.quote(
-            sample
-            + "="
-            + final_integrated_table(sample)
-        )
-        for sample in POSTPROCESS_SAMPLES
-    )
-
-
-COHORT_PLOT_OUTPUTS = (
-    [
-        PATH + "cohort_plots/lrs_sample_comparison.pdf",
-        PATH + "cohort_plots/lrs_sample_comparison.svg",
-        PATH + "cohort_plots/lrs_sample_comparison.png",
-        PATH + "cohort_plots/lrs_sample_comparison_summary.tsv",
-        PATH + "cohort_plots/lrs_sample_comparison_svtypes.tsv",
-    ]
-    if config.get("cohort_analysis_enabled", False) and len(POSTPROCESS_SAMPLES) >= 2
-    else []
-)
-
-
-rule cohort_thesis_comparison:
-    input:
-        tables=expand(
-            PATH + "{sample}/gene_discovery/{sample}_integrated_SV_gene_analysis.final.tsv.gz",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        script=PLOTS + "/plot_cohort_sv_comparison.py"
-    output:
-        pdf=PATH + "cohort_plots/lrs_sample_comparison.pdf",
-        svg=PATH + "cohort_plots/lrs_sample_comparison.svg",
-        png=PATH + "cohort_plots/lrs_sample_comparison.png",
-        summary=PATH + "cohort_plots/lrs_sample_comparison_summary.tsv",
-        svtypes=PATH + "cohort_plots/lrs_sample_comparison_svtypes.tsv"
-    params:
-        sample_args=lambda wc: cohort_sample_args()
-    conda:
-        CONDAENV + "plots.yaml"
-    shell:
-        """
-        set -euo pipefail
-        mkdir -p {PATH}cohort_plots
-
-        python {input.script:q} \
-            {params.sample_args} \
-            --out-prefix {PATH}cohort_plots/lrs_sample_comparison
-
-        test -s {output.pdf:q}
-        test -s {output.svg:q}
-        test -s {output.png:q}
-        test -s {output.summary:q}
-        test -s {output.svtypes:q}
-        """
 
 
 # XCI is selected automatically for eligible known-female/unknown-sex samples.
@@ -600,14 +537,9 @@ rule all_thesis_plots:
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
-            PATH + "{sample}/plots_r/hpo/{sample}_hpo_heatmap.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
             PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
             sample=THESIS_PLOT_QC_SAMPLES,
         ),
-        COHORT_PLOT_OUTPUTS,
         lambda wc: xci_analysis_targets(wc, include_plots=True),
 
 # Reassess from saved integrated and phenotype TSVs, including in BAM-free mode.

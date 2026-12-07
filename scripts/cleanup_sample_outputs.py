@@ -43,6 +43,23 @@ def cleanup_groups(folder, platform, final_archive=False):
         ]
         for candidate in sorted((folder / plot_root / "12_candidate_loci").glob("top_*/candidate_locus_manifest.tsv")):
             yield [f"{plot_root}/plot_run_manifest.tsv"], [str(candidate.relative_to(folder))]
+        # Redundant copies written by older locus plotting versions.
+        for locus_dir in sorted((folder / plot_root / "12_candidate_loci").glob("top_*")):
+            if not locus_dir.is_dir():
+                continue
+            yield [f"{plot_root}/plot_run_manifest.tsv", f"{sample}_results.tsv.gz"], [
+                str((locus_dir / "candidate_exon_annotations.tsv").relative_to(folder))]
+            for depth_copy in locus_dir.glob("*_depth_source.tsv"):
+                stem = depth_copy.name.removesuffix("_depth_source.tsv")
+                yield [f"{plot_root}/plot_run_manifest.tsv", str((locus_dir / (stem + ".pdf")).relative_to(folder))], [str(depth_copy.relative_to(folder))]
+            for source in (locus_dir / "candidate_cards").glob("*_sources.tsv"):
+                stem = source.name.removesuffix("_sources.tsv")
+                yield [f"{plot_root}/plot_run_manifest.tsv", str((locus_dir / (stem + ".pdf")).relative_to(folder))], [
+                    str((source.parent / (stem + suffix)).relative_to(folder))
+                    for suffix in (".pdf", ".png", ".svg", "_sources.tsv")]
+        # The Python phenotype plot replaces the second R rendering.
+        yield [f"{plot_root}/plot_run_manifest.tsv", f"{plot_root}/06_phenotype/{sample}_gene_hpo.pdf"], [
+            f"plots_r/hpo/{sample}_hpo_heatmap{suffix}" for suffix in (".pdf", ".png", ".svg")]
     if platform == "lrs":
         yield [f"xci/{sample}_xci_summary.tsv"], [
             f"plots/15_x_inactivation/{sample}_xci_plot_manifest.tsv",

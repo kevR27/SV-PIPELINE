@@ -1,13 +1,10 @@
 import importlib.util
-import csv
-import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import pysam
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,46 +20,6 @@ def module(name, path):
 
 
 class SrsWgsPipelineTests(unittest.TestCase):
-    def test_preflight_rejects_mismatched_contigs_and_empty_resources(self):
-        script = module("preflight_srs", SCRIPTS / "preflight_srs_wgs.py")
-        with tempfile.TemporaryDirectory() as tmp:
-            bam_path = str(Path(tmp) / "sample.bam")
-            header = {"HD": {"VN": "1.6", "SO": "coordinate"},
-                      "SQ": [{"SN": "chr1", "LN": 10000}]}
-            with pysam.AlignmentFile(bam_path, "wb", header=header) as bam:
-                read = pysam.AlignedSegment()
-                read.query_name = "paired_read"
-                read.query_sequence = "A" * 50
-                read.flag = 65
-                read.reference_id = 0
-                read.reference_start = 100
-                read.mapping_quality = 60
-                read.cigarstring = "50M"
-                bam.write(read)
-            pysam.index(bam_path)
-            fai = Path(tmp) / "reference.fa.fai"
-            for length, expected in [(10000, "PASS"), (9999, "FAIL")]:
-                fai.write_text(f"chr1\t{length}\t6\t60\t61\n")
-                checks = []
-                script.check_bam_reference(bam_path, bam_path + ".bai", fai, checks)
-                self.assertEqual(checks[-1]["status"], expected)
-            # A separately supplied BAI must also be discoverable by callers.
-            fai.write_text("chr1\t10000\t6\t60\t61\n")
-            custom_index = Path(tmp) / "elsewhere.bai"
-            Path(bam_path + ".bai").rename(custom_index)
-            checks = []
-            script.check_bam_reference(bam_path, str(custom_index), fai, checks)
-            self.assertEqual(checks[-1]["status"], "FAIL")
-            Path(bam_path + ".bai").symlink_to(custom_index)
-            checks = []
-            script.check_bam_reference(bam_path, str(custom_index), fai, checks)
-            self.assertEqual(checks[-1]["status"], "PASS")
-            empty_cache = Path(tmp) / "empty_cache"
-            empty_cache.mkdir()
-            checks = []
-            script.record_file_check(str(empty_cache), "empty VEP cache", checks)
-            self.assertEqual(checks[-1]["status"], "FAIL")
-
     def test_required_interfaces_are_wired(self):
         snake = (SRS / "Snakefile_SRS_WGS").read_text(encoding="utf-8")
         config = (SRS / "config_srs_wgs.yaml").read_text(encoding="utf-8")

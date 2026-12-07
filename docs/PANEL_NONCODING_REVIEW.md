@@ -5,7 +5,8 @@ annotation GTF. Plain `.gtf` and compressed `.gtf.gz` files work. The same file
 is used for results and plots; no extra promoter download is required for
 this exploratory review. It must match the BAM/FASTA assembly and include
 `gene_name`, `transcript_id`, exon coordinates and strand. Gene-only annotation
-is insufficient. Chromosome prefixes are normalized. Coordinate checks cannot
+is insufficient. Chromosome prefixes and known panel-gene aliases are normalized. GTF contigs
+absent from the reference FASTA index are not treated as assessed loci. Coordinate checks cannot
 prove that two resources use the same genome assembly: verify their provenance.
 The archived LRS workflow inherits this setting from its original LRS config.
 
@@ -46,6 +47,8 @@ proof of accuracy. Existing mandatory difficult-region assessment is applied
 to the new small-variant rows. No HPO-score cutoff is applied to this location
 review. Missing genotypes are not converted into variant calls.
 
+Repeated identical small alleles reuse their existing row; conflicting genotype,
+filter or quality records raise an error instead of silently overwriting evidence.
 Exact matching alleles and genes receive the new fields on their existing
 Genomiser rows. Linked promoter associations never inherit a different gene's
 phenotype score or disease mechanism. The primary SV–gene rows and ranks are
