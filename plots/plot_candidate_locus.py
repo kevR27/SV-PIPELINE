@@ -26,6 +26,7 @@ from candidate_review import enrich_events, event_evidence
 def parse_args():
     p = argparse.ArgumentParser(description="Generate detailed candidate-specific SV locus figures.")
     p.add_argument("--input", required=True, help="Integrated/multimodal SV-gene TSV")
+    p.add_argument("--panel-table", help="Results table for nearby panel small variants and MEIs")
     p.add_argument("--gene-bed", required=True, help="BED with chrom, start, end, gene label")
     p.add_argument("--gene-gtf", help="Optional matching GRCh38 GTF for exon-resolved gene tracks")
     p.add_argument("--evidence-table", help="Detailed table used to fill missing selected-row evidence")
@@ -111,7 +112,7 @@ def load_selected_exons(path, selected_genes):
     """Keep true exon intervals for selected genes; do not infer exons from BED4."""
     records = []
     if not path:
-        return pd.DataFrame(columns=["chrom", "start", "end", "gene", "transcript"])
+        return pd.DataFrame(columns=["chrom", "start", "end", "gene", "transcript", "strand"])
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt") as handle:
         for line in handle:
@@ -127,8 +128,8 @@ def load_selected_exons(path, selected_genes):
             transcript = attrs.get("transcript_id", ".")
             if transcript == ".":
                 continue
-            records.append({"chrom": normalize_chrom(fields[0]), "start": int(fields[3])-1, "end": int(fields[4]), "gene": gene, "transcript": transcript})
-    return pd.DataFrame(records, columns=["chrom", "start", "end", "gene", "transcript"]).drop_duplicates()
+            records.append({"chrom": normalize_chrom(fields[0]), "start": int(fields[3])-1, "end": int(fields[4]), "gene": gene, "transcript": transcript, "strand": fields[6]})
+    return pd.DataFrame(records, columns=["chrom", "start", "end", "gene", "transcript", "strand"]).drop_duplicates()
 
 
 def representative_exons(exons, gene, chrom, preferred="."):
@@ -491,6 +492,12 @@ def main():
         draw_gene_phase(pairs, work, phase_dir, max(1,args.top_n))
         phase_manifest = read_tsv(phase_dir / "phase_gene_manifest.tsv")
         phase_images = dict(zip(phase_manifest["GENE"].astype(str),phase_manifest["FIGURE_PREFIX"].astype(str)+".png"))
+    panel_calls = pd.DataFrame()
+    if args.panel_table:
+        panel_calls = read_tsv(args.panel_table)
+        panel_calls["_pos"] = pd.to_numeric(panel_calls["START"], errors="coerce") - 1
+        panel_calls["_chrom"] = panel_calls["CHROM"].astype(str).map(normalize_chrom)
+        panel_calls = panel_calls[panel_calls["PANEL_REGION"].fillna(".").ne(".")]
     exons = load_selected_exons(args.gene_gtf, set(work["_gene"]))
     exons.to_csv(outdir / "candidate_exon_annotations.tsv", sep="\t", index=False)
     depth = read_tsv(args.depth_bins) if args.depth_bins else pd.DataFrame()
@@ -661,14 +668,35 @@ def main():
                 gend = float(g["end"])
                 if target and not shown_exons.empty:
                     ax_gene.plot([gstart, gend], [y, y], color=face, linewidth=1.2)
+                    strand = str(shown_exons.iloc[0]["strand"])
+                    tx_start = int(shown_exons["start"].min())
+                    tx_end = int(shown_exons["end"].max())
+                    if strand in {"+", "-"}:
+                        tss = tx_start if strand == "+" else tx_end
+                        promoter_start = max(0, tss - 2000) if strand == "+" else tss
+                        ax_gene.add_patch(Rectangle((promoter_start, y-.22), tss-promoter_start if strand == "+" else 2000,
+                                                    .44, facecolor="#E69F00", alpha=.35, edgecolor="none"))
+                        ax_gene.plot([tss, tss], [y-.28, y+.28], color="#E69F00", linewidth=1.5)
+                        arrow_end = tss + (1 if strand == "+" else -1) * min(2000, (locus_end-locus_start)*.03)
+                        ax_gene.annotate("", xy=(arrow_end, y), xytext=(tss, y),
+                                         arrowprops={"arrowstyle": "->", "color": face, "lw": 1.2})
                     for _, exon in shown_exons.iterrows():
                         ax_gene.add_patch(Rectangle((exon["start"], y-0.22), max(exon["end"]-exon["start"], 1), 0.44, facecolor=face, edgecolor="none"))
                 else:
                     ax_gene.add_patch(Rectangle((gstart, y-0.22), max(gend-gstart, 1), 0.44, facecolor=face, edgecolor="none"))
+                if target and not panel_calls.empty:
+                    calls = panel_calls[panel_calls["GENE"].eq(gene) & panel_calls["_chrom"].eq(chrom)
+                                        & panel_calls["_pos"].between(locus_start, locus_end)]
+                    small = calls[calls["SOURCE"].isin(["PANEL_SMALL", "GENOMISER_SMALL"])]
+                    mei = calls[calls["SOURCE"].eq("MEI") | calls.get("REGION_SOURCE", pd.Series(index=calls.index, dtype=str)).eq("MEI") | calls.get("STR_MEI_RECORD_CLASS", pd.Series(index=calls.index, dtype=str)).eq("TLDR_ONLY")]
+                    ax_gene.scatter(small["_pos"].drop_duplicates(), [-.36+y] * small["_pos"].nunique(),
+                                    s=10, color="#777777", marker=".", clip_on=True)
+                    ax_gene.scatter(mei["_pos"].drop_duplicates(), [-.36+y] * mei["_pos"].nunique(),
+                                    s=18, color="#E69F00", marker="v", clip_on=True)
                 ax_gene.text(
                     (gstart + gend) / 2,
                     y + 0.27,
-                    compact_gene_label(g["gene"]),
+                    compact_gene_label(g["gene"]) + (" (panel)" if target and str(row.get("PANEL_STATUS", ".")) == "PANEL_GENE" else ""),
                     fontsize=8.0 if target else 7.2,
                     fontweight="bold" if target else "normal",
                     ha="center",
@@ -684,7 +712,9 @@ def main():
         ax_gene.set_yticks([])
         ax_gene.set_ylabel("Genes")
         ax_gene.grid(axis="x", color="#E6E6E6", linewidth=0.7)
-        exon_note = f"Target exons: {transcript}; representative transcript for display" if not shown_exons.empty else "Gene intervals only; exon annotation unavailable"
+        exon_note = f"Exons: {transcript} | Orange: promoter window (2 kb) | Arrow: gene direction" if not shown_exons.empty else "Gene intervals only; exon annotation unavailable"
+        if args.panel_table:
+            exon_note += "\nDots: small variants | Triangles: MEIs (location only; quality varies)"
         ax_gene.set_title(exon_note, loc="left", fontsize=9)
 
         if ax_depth is not None:

@@ -90,3 +90,16 @@ Interpretation references consulted:
 - [ClinGen dosage scoring guidance](https://clinicalgenome.org/site/assets/files/6428/dosage_sop-scoring-1.pdf), which distinguishes HI/TS evidence from recessive inheritance and notes that recessive association alone does not establish mechanism.
 - [LongPhase documentation](https://github.com/twolinin/longphase), for joint small-variant/SV phasing inputs.
 - [VCF specification](https://samtools.github.io/hts-specs/VCFv4.3.pdf), for genotype and phase-set semantics. Explicit PS is a conservative pipeline requirement; phased GT without PS is not inherently an invalid VCF genotype.
+
+## Panel noncoding review — 2026-12-07
+
+The shared results builder now uses the configured transcript GTF to annotate
+all panel genes and recover noncoding small-variant calls before Genomiser
+filtering. Existing SV/MEI records receive transcript-specific location labels;
+additional gene associations remain unranked and do not inherit another gene's
+disease evidence. The GTF is required through `candidate_plot_gene_gtf`.
+See `PANEL_NONCODING_REVIEW.md` for definitions, retained inputs and limitations.
+Locus plots retain the existing palette and add promoter/direction/call markers;
+a paginated panel-region overview is included in the existing plotting runner.
+Review consisted of source/dependency inspection, Python syntax parsing and
+whitespace checks. No tests, patient analysis, workflow or plot rendering ran.

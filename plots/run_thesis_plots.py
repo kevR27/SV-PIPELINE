@@ -255,7 +255,8 @@ def _main(args, stack):
                      "--gene-bed", str(gene_bed), "--out-dir", str(folders["loci"]),
                      "--selection-table", str(shortlist),
                      "--top-n", str(args.locus_top_n)]
-        locus_required = [candidate_source, gene_bed, shortlist]
+        locus_cmd += ["--panel-table", str(results_path)]
+        locus_required = [candidate_source, gene_bed, shortlist, results_path]
         if args.gene_gtf:
             locus_cmd += ["--gene-gtf", str(Path(args.gene_gtf).expanduser().resolve())]
         depth_bins = sample_root / "gene_discovery" / "final" / f"{s}_large_sv_depth_bins.tsv"
@@ -279,6 +280,8 @@ def _main(args, stack):
         jobs.append(([py, str(HERE / "plot_results.py"), "--input", str(results_path),
                       "--out-dir", str(out), "--sample", s, "--top-n", str(args.top_genes)],
                      [results_path]))
+    jobs.append(([py, str(HERE / "plot_panel_regions.py"), "--input", str(results_path),
+                  "--out-dir", str(out), "--sample", s], [results_path]))
     if args.dry_run:
         has_sv_rows = any(chunk["SOURCE"].eq("SV").any() for chunk in
                           pd.read_csv(results_path, sep="\t", usecols=["SOURCE"], chunksize=50000))

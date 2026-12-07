@@ -4,6 +4,7 @@ from pathlib import Path
 PLOT_SCRIPTS = [
     "run_thesis_plots.py",
     "plot_results.py",
+    "plot_panel_regions.py",
     "plot_utils.py",
     "candidate_review.py",
     "plot_event_review_summary.py",

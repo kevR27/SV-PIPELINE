@@ -365,6 +365,8 @@ cohort_analysis_enabled: false
 candidate_review_top_n: 50
 candidate_locus_top_n: 50
 # Optional matching GRCh38 GTF; a gene BED alone cannot provide exon structure.
+# Required for panel noncoding review and plots. Use your existing GRCh38 GTF (.gtf or .gtf.gz).
+# Promoter windows: 2 kb upstream of each transcript; deep intron: >50 bp from exons.
 candidate_plot_gene_gtf: null
 
 # Optional GRCh38 BED tracks; leave null when unavailable. The reference index,

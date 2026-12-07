@@ -122,8 +122,18 @@ rule sv_gene_effects:
         """
 
 
+def panel_review_gtf(wc):
+    path = config.get("candidate_plot_gene_gtf")
+    if not path:
+        raise ValueError("Set candidate_plot_gene_gtf to your reference-matched GTF for panel review and plots.")
+    return path
+
+
 rule build_results:
     input:
+        gene_gtf=panel_review_gtf,
+        small_vcf=GENOMISER_SMALL_VCF,
+        panel_regions=SCRIPTS + "/panel_regions.py",
         rank=rules.rank_sv_events.output.tsv,
         evidence=results_evidence,
         gene_effects=rules.sv_gene_effects.output.tsv,
@@ -168,6 +178,7 @@ rule build_results:
         python {input.script:q} --sample {wildcards.sample:q} --rank {input.rank:q} --evidence {input.evidence:q} \
             --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --gene-bed {input.gene_bed:q} --panel {input.panel:q} \
+            --gene-gtf {input.gene_gtf:q} --small-vcf {input.small_vcf:q} \
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
             --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} --genomiser-gt-audit {input.gt_audit:q} \
             --size-cutoff {params.size} --max-af {params.af} --inv-min-reads {params.inv_min} \

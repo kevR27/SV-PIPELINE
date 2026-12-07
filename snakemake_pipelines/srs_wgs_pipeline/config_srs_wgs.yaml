@@ -207,6 +207,8 @@ plot_top_genes: 20
 cohort_analysis_enabled: false
 candidate_review_top_n: 10          # Initial review rows per panel group.
 candidate_locus_top_n: 30          # Maximum diagrams of selected loci.
+# Required for panel noncoding review and plots. Use your existing GRCh38 GTF (.gtf or .gtf.gz).
+# Promoter windows: 2 kb upstream of each transcript; deep intron: >50 bp from exons.
 candidate_plot_gene_gtf: null      # Matching GRCh38 GTF for real exon tracks.
 
 # Position map: reuse reference index, panel and DELLY exclusion BED automatically.

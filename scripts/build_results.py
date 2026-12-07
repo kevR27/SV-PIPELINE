@@ -26,6 +26,7 @@ from mt_genes import add_mt_genes
 from check_sv_evidence import clinical_row
 from sv_evidence_common import clean_evidence, number, gene_symbols
 from sv_gene_relationship import DIRECT_RELATIONSHIPS
+from panel_regions import add_panel_regions
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -33,7 +34,8 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Primary SV event rank (only meaningful within its category).
     "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
-    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", "SVTYPE", "CANDIDATE_STATUS",
+    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", "PANEL_REGION", "REGION_NOTE", "PANEL_TRANSCRIPTS",
+    "READ_DEPTH", "GENOTYPE_QUALITY", "REGION_QUALITY", "SVTYPE", "CANDIDATE_STATUS",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     # Technical validity: original caller, genotype, depth and AF evidence.
     "CALLERS", "CALLER_COUNT", "MAX_CALLER_READS", "FILTER", "CALLER_QUALITY_DEPTH",
@@ -296,6 +298,8 @@ def refine_tied_sv_ranks(rows):
 def candidate_status(row, af_cutoff):
     """Reversible selection aid, not a pathogenicity or clinical QC label."""
     source = value(row, "SOURCE")
+    if source in {"PANEL_SMALL", "PANEL_REGION"}:
+        return "Location review"
     if source == "GENOMISER_SMALL":
         if value(row, "GENOMISER_FILTER") not in {"PASS", "."}:
             return "TECHNICAL_REVIEW"
@@ -647,6 +651,8 @@ def write_results(rows, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gene-gtf", required=True, help="Reference-matched transcript GTF")
+    parser.add_argument("--small-vcf", required=True, help="Single-sample calls before Genomiser filtering")
     parser.add_argument("--sample", help="Patient sample ID")
     parser.add_argument("--rank", required=True)
     parser.add_argument("--gene-bed", required=True)
@@ -697,7 +703,10 @@ def main():
         add_source(rows, name, path)
     for name, path in args.vcf:
         add_vcf(rows, name, path)
+    add_panel_regions(rows, args.gene_gtf, panel, args.small_vcf, args.panel, args.reference_fai)
     for row in rows:
+        if row.get("SOURCE") == "PANEL_SMALL":
+            row["BLACKLIST_STATUS"] = blacklist_status(mask, row)
         row.pop("SAMPLE_ID", None)
         row["PANEL_STATUS"] = panel_status(value(row, "GENE"), panel)
         row["CANDIDATE_STATUS"] = candidate_status(row, args.max_af)
