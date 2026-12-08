@@ -2,7 +2,8 @@
 """Audit archived LRS results before rerunning BAM-free downstream analysis.
 
 The full downstream path consumes files produced during the original BAM-based
-run. Checking them explicitly avoids Snakemake silently scheduling read-based
+run, plus the reference-matched transcript GTF required by the results rule.
+The audit checks file presence, not genome-build compatibility. Checking them explicitly avoids Snakemake silently scheduling read-based
 jobs or accidentally accepting partial archive folders.
 """
 import argparse
@@ -49,8 +50,15 @@ def optional_sources(sample):
     }
 
 
-def audit(root, sample):
-    rows = []
+def audit(root, sample, gene_gtf=None):
+    gtf = Path(gene_gtf).expanduser().resolve() if gene_gtf else None
+    rows = [{
+        "sample": sample,
+        "category": "REQUIRED",
+        "component": "transcript_gtf",
+        "status": "OK" if gtf and gtf.is_file() and gtf.stat().st_size > 0 else "MISSING",
+        "path": str(gtf) if gtf else "NOT_CONFIGURED: candidate_plot_gene_gtf",
+    }]
     for group, requirements in (
         ("REQUIRED", required_sources(sample)),
         ("OPTIONAL", optional_sources(sample)),
@@ -77,6 +85,7 @@ def main():
     parser.add_argument("--root", required=True, help="Parent of numbered patient result folders")
     parser.add_argument("--sample", action="append", dest="samples",
                         help="Patient folder name, repeatable. Default: detect all numeric folders.")
+    parser.add_argument("--gene-gtf", help="Use the same reference-matched GTF as candidate_plot_gene_gtf in the workflow config")
     parser.add_argument("--report", help="Write a TSV inventory to this path")
     parser.add_argument("--check", action="store_true",
                         help="Exit nonzero if an archived input required by the full path is missing.")
@@ -87,7 +96,7 @@ def main():
     if not samples:
         parser.error(f"No numeric sample folders found in {root}. Use --sample 11446.")
 
-    rows = [row for sample in samples for row in audit(root, sample)]
+    rows = [row for sample in samples for row in audit(root, sample, args.gene_gtf)]
     missing = [row for row in rows
                if row["category"] == "REQUIRED" and row["status"] == "MISSING"]
 
@@ -96,7 +105,7 @@ def main():
         count = sum(row["category"] == "REQUIRED" and row["status"] == "OK"
                     for row in sample_rows)
         total = sum(row["category"] == "REQUIRED" for row in sample_rows)
-        print(f"{sample}: {count}/{total} required archived inputs present")
+        print(f"{sample}: {count}/{total} required inputs present")
         for row in sample_rows:
             if row["status"] == "MISSING":
                 print(f"  {row['category']}: {row['component']}: {row['path']}")
@@ -117,7 +126,8 @@ def main():
     if args.check and missing:
         raise SystemExit(
             f"{len(missing)} required file(s) missing. Restore these archived "
-            "outputs, or select only ready patient folders using --sample."
+            "outputs and supply --gene-gtf with the same path configured as "
+            "candidate_plot_gene_gtf; or select ready patient folders using --sample."
         )
 
 

@@ -223,8 +223,11 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
     for row in rows:
         if row.get('SOURCE') == 'GENOMISER_SMALL' or row.get('REGION_SOURCE') == 'GENOMISER_SMALL':
             existing[allele_key(row)].append(row)
+    # Track raw allele observations independently of the destination row.
+    # Genomiser rows must receive the same protection as new panel rows.
+    observations = {}
     with open_text(small_vcf) as handle:
-        for line in handle:
+        for line_number, line in enumerate(handle, 1):
             if line.startswith('#CHROM'):
                 if len(line.rstrip().split('\t')) != 10:
                     raise ValueError('Panel review needs a single-sample small-variant VCF.')
@@ -237,7 +240,31 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
             genotype = dict(zip(fmt.split(':'), sample.split(':')))
             called = set(re.split(r'[/|]', genotype.get('GT', '.')))
             for index, alt in enumerate(alts.split(','), 1):
-                if str(index) not in called or alt in {'.', '*'} or alt.startswith('<'):
+                if alt in {'.', '*'} or alt.startswith('<'):
+                    continue
+                region_start, region_end = small_interval(pos, ref, alt)
+                matches = {
+                    gene: hits for gene, hits in annotation.find(chrom, region_start, region_end).items()
+                    if any(region in {'Promoter window', 'Deep intron', 'Near exon', 'UTR'}
+                           for region, transcript in hits)
+                }
+                if not matches:
+                    continue
+                key = allele_key({'CHROM': chrom, 'START': pos, 'REF': ref, 'ALT': alt})
+                # ALT order matters because GT contains allele indices.
+                signature = (alts, qual, filt, tuple(sorted(genotype.items())))
+                if key in observations:
+                    previous_signature, previous_line = observations[key]
+                    if signature != previous_signature:
+                        raise ValueError(
+                            f'Conflicting repeated small-variant allele {chrom}:{pos} {ref}>{alt} '
+                            f'at VCF lines {previous_line} and {line_number}; '
+                            'genotype, FORMAT values, QUAL, FILTER or ALT order differ.'
+                        )
+                    continue
+                observations[key] = (signature, line_number)
+                # Check repeats before skipping reference or missing genotypes.
+                if str(index) not in called:
                     continue
                 start = int(pos) - 1
                 row = {'SOURCE': 'PANEL_SMALL', 'CHROM': chrom, 'START': pos,
@@ -246,7 +273,6 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
                        'FILTER': filt, 'QUAL': qual, 'GENOTYPE': genotype.get('GT', '.'),
                        'READ_DEPTH': genotype.get('DP', '.'), 'GENOTYPE_QUALITY': genotype.get('GQ', '.'),
                        'REGION_NOTE': 'Location only; effect unknown'}
-                region_start, region_end = small_interval(pos, ref, alt)
                 notes = []
                 if '.' in called:
                     notes.append('Genotype incomplete')
@@ -262,15 +288,10 @@ def add_panel_regions(rows, gtf, panel, small_vcf, panel_file, reference_fai):
                     except ValueError:
                         notes.append(label + ' missing')
                 row['REGION_QUALITY'] = '; '.join(notes) or 'PASS; depth >=5; genotype quality >=20'
-                matches = annotation.find(chrom, region_start, region_end)
                 for gene, hits in matches.items():
-                    if not any(region in {'Promoter window', 'Deep intron', 'Near exon', 'UTR'} for region, transcript in hits):
-                        continue
                     previous = [r for r in existing[allele_key(row)] if gene_names.get(r.get('GENE', '').upper(), r.get('GENE', '').upper()) == gene]
                     if previous:
                         for target in previous:
-                            if target.get('SOURCE') == 'PANEL_SMALL' and any(target.get(key) != row[key] for key in ('GENOTYPE', 'READ_DEPTH', 'GENOTYPE_QUALITY', 'FILTER')):
-                                raise ValueError('Conflicting repeated small-variant allele: ' + chrom + ':' + pos)
                             target.update(region_fields(hits))
                             target.update({k: row[k] for k in ('READ_DEPTH', 'GENOTYPE_QUALITY', 'GENOTYPE', 'REGION_QUALITY')})
                     else:

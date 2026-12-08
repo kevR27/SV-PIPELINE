@@ -136,3 +136,23 @@ Checks were limited to source/dependency review, repository-wide Python syntax
 parsing and whitespace checks. Existing checks for deleted features were removed
 and the saved results fixture was updated for the required GTF/VCF inputs.
 No tests, workflow runs, patient analysis or plot rendering were performed.
+
+
+## Repeated allele and archive GTF correction — 2026-12-08
+
+The previous conflict guard only compared repeated VCF observations when their
+destination was a new PANEL_SMALL row. Existing GENOMISER_SMALL rows and linked
+PANEL_REGION rows could therefore be updated by conflicting later records.
+The panel review now records each relevant raw allele's genotype/FORMAT values,
+QUAL, FILTER and ALT order before any result-row update. Identical repetitions
+are skipped; conflicts report both source line numbers and abort before writing
+the final table. This is a source-independent code correction; no assumption
+was made about whether any patient's VCF contains repeats.
+
+The existing BAM-free archive audit now includes a required transcript-GTF
+entry. Supply --gene-gtf using the same actual path as candidate_plot_gene_gtf;
+--check fails if it is omitted, absent or empty. The audit checks presence, not
+reference-build identity. Configuration comments and the archived-run guide
+now make the GTF prerequisite explicit. No path was fabricated and no new
+output file or test was added. Review was limited to source inspection, Python
+syntax parsing and whitespace checks; no workflow or patient analysis ran.

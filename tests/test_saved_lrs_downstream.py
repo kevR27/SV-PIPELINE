@@ -44,7 +44,7 @@ class SavedLrsDownstreamTests(unittest.TestCase):
             self.assertTrue(any(row["category"] == "REQUIRED" and
                                 row["status"] == "MISSING" for row in rows))
             self.assertEqual(len(rows), len(required_sources("11446")) +
-                             len(optional_sources("11446")))
+                             len(optional_sources("11446")) + 1)
 
     def test_bam_free_postprocess_hides_read_dependent_rules(self):
         original = (ROOT / "snakemake_pipelines" / "lrs" /

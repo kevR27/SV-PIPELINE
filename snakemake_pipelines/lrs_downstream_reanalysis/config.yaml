@@ -18,6 +18,12 @@ input_root: "/DATA/casadei7/nanopore/WGS/RESULTS"
 # resources. This is NOT used to read BAM paths or sample IDs.
 original_lrs_config: "../lrs/config_lrs.yaml"
 
+# Required for rebuilding results, including BAM-free runs: set this in the
+# original LRS config, or uncomment below and use your actual GRCh38 GTF path.
+# The GTF must match the archived BAM/FASTA reference. No file is inferred.
+# candidate_plot_gene_gtf: "/actual/path/to/reference_matched_annotation.gtf.gz"
+# Pass the same path to audit_saved_lrs_outputs.py --gene-gtf.
+
 # Use the same Genomiser clinical table, HON reference HPO terms and
 # genome-wide analysis YAML as the main LRS configuration.
 # Their paths are inherited from original_lrs_config.

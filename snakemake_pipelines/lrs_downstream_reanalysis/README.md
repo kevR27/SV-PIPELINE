@@ -15,10 +15,18 @@ The phased small-variant VCF is required for pairing small variants with SVs. Lo
 
 Set `evidence_blacklist_bed` to the difficult-region BED for the archived reference and supply its FASTA index. The final table checks master breakpoints again, including when the saved table predates mask assessment.
 
+Set `candidate_plot_gene_gtf` to your reference-matched GRCh38 GTF in this
+configuration or its inherited `original_lrs_config`. This is required by the
+results rule even for BAM-free runs. An earlier successful archive audit did
+not check it. The audit now requires a nonempty GTF for `--check`; pass the
+**same path** as the workflow setting. File presence does not establish genome
+build compatibility.
+
 Retain existing indexes and other saved evidence. Verify the archive:
 
 ```bash
-python ../../scripts/audit_saved_lrs_outputs.py --root /path/to/results --sample SAMPLE --check
+python ../../scripts/audit_saved_lrs_outputs.py --root /path/to/results --sample SAMPLE \
+  --gene-gtf /actual/path/to/reference_matched_annotation.gtf.gz --check
 snakemake -s Snakefile --configfile config.yaml -n --cores 32 /path/to/results/SAMPLE/SAMPLE_results.tsv.gz
 snakemake -s Snakefile --configfile config.yaml --use-conda --cores 32 /path/to/results/SAMPLE/SAMPLE_results.tsv.gz
 ```

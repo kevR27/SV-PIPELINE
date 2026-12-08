@@ -47,8 +47,13 @@ proof of accuracy. Existing mandatory difficult-region assessment is applied
 to the new small-variant rows. No HPO-score cutoff is applied to this location
 review. Missing genotypes are not converted into variant calls.
 
-Repeated identical small alleles reuse their existing row; conflicting genotype,
-filter or quality records raise an error instead of silently overwriting evidence.
+Repeated identical small alleles are skipped after their first observation.
+The check is independent of the destination row: existing Genomiser records,
+linked panel records and new panel records receive the same protection.
+Conflicting genotype/FORMAT values, QUAL, FILTER or ALT order stop the build
+with both VCF line numbers before final results are written. Reference and
+missing-genotype records are included in this duplicate check for panel
+noncoding alleles; they are not converted into variant calls.
 Exact matching alleles and genes receive the new fields on their existing
 Genomiser rows. Linked promoter associations never inherit a different gene's
 phenotype score or disease mechanism. The primary SV–gene rows and ranks are
