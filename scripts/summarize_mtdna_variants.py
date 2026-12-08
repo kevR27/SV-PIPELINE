@@ -64,12 +64,14 @@ def main() -> int:
 
     with open_text(args.vcf) as handle:
         for line in handle:
+            if line.startswith("#CHROM") and len(line.rstrip("\n").split("\t")) > 10:
+                raise ValueError("mtDNA review requires a single-patient VCF.")
             if line.startswith("#"):
                 continue
 
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 8:
-                continue
+            if len(fields) not in {8, 10}:
+                raise ValueError("Expected a VCF record with eight site columns or one patient sample.")
 
             info = parse_info(fields[7])
 

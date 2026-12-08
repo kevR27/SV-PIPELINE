@@ -597,6 +597,15 @@ def add_source(rows, name, path):
                   "END": value(original, "END")}
         if record["START"] == ".":
             record["START"] = value(original, "POS")
+        if name in {"MTDNA", "STR_MEI"}:
+            # Surface available call fields without losing the native source columns.
+            for field in ("REF", "ALT", "FILTER", "QUAL"):
+                record[field] = value(original, field)
+            record["GENOTYPE"] = value(original, "GT")
+            record["READ_DEPTH"] = value(original, "DP")
+            record["GENOTYPE_QUALITY"] = value(original, "GQ")
+            if name == "STR_MEI" and value(original, "RECORD_CLASS") == "TLDR_ONLY":
+                record["SVTYPE"] = "INS"
         if name == "LARGE_SV_GENE":
             # Keep BED context as a separate observation, with actual event
             # coordinates visible rather than an empty START/END.
@@ -621,16 +630,23 @@ def add_vcf(rows, name, path):
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as handle:
         for line in handle:
+            if line.startswith("#CHROM") and len(line.rstrip("\n").split("\t")) > 10:
+                raise ValueError("Supplementary VCF must contain one patient, not multiple samples: " + str(path))
             if line.startswith("#"):
                 continue
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 8:
+            if len(fields) not in {8, 10}:
                 raise ValueError("Bad VCF row in " + str(path))
             chrom, pos, ident, ref, alt, qual, filt, info = fields[:8]
             tags = dict(item.split("=", 1) for item in info.split(";") if "=" in item)
+            sample_fields = dict(zip(fields[8].split(":"), fields[9].split(":"))) if len(fields) == 10 else {}
             rows.append({"SOURCE": name, "CHROM": chrom, "START": pos,
                          "END": tags.get("END", "."), "GENE": tags.get("GENE", "."),
                          "REF": ref, "ALT": alt, "FILTER": filt, "QUAL": qual,
+                         "SVTYPE": "INS" if name == "MEI" else tags.get("SVTYPE", "."),
+                         "GENOTYPE": sample_fields.get("GT", "."),
+                         "READ_DEPTH": sample_fields.get("DP", "."),
+                         "GENOTYPE_QUALITY": sample_fields.get("GQ", "."),
                          name + "_ID": ident, name + "_INFO": info,
                          name + "_FORMAT": fields[8] if len(fields) > 8 else ".",
                          name + "_SAMPLE": fields[9] if len(fields) > 9 else "."})

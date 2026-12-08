@@ -14,6 +14,29 @@ The analysis is per patient. Caller identity, event identity, gene association, 
 | Genomiser | Combined small-variant VCF and projected SV VCF | Same | Native gene/model output is not an SV event rank. |
 | Results | Shared builder | Shared builder | One authoritative per-patient TSV; one primary row per SV–gene pair, compact matched Genomiser model summary, original native reports retained. |
 
+## Repository structure
+
+| Location | Role |
+| --- | --- |
+| `snakemake_pipelines/lrs/Snakefile_LRS_update` | BAM-based LRS discovery and upstream evidence |
+| `snakemake_pipelines/lrs/Snakefile_LRS_postprocess` | LRS interpretation and final results |
+| `snakemake_pipelines/srs_wgs_pipeline/Snakefile_SRS_WGS` | SRS discovery and interpretation |
+| `snakemake_pipelines/lrs_downstream_reanalysis/Snakefile` | Reuse archived LRS evidence without BAM jobs |
+| `snakemake_pipelines/common/` | Shared annotation, patient, interpretation and results rules |
+| `scripts/` | Analysis, result assembly, cleanup and resource-maintenance helpers |
+| `plots/`, `r_plots/` | Figure generation; two existing LRS evidence-integration helpers also live in `plots/` |
+| `config/`, `PANEL_OA/`, `reference/`, `envs/` | Analysis settings, panel provenance, reference resources and tool environments |
+
+`Snakefile_LRS` only includes `Snakefile_LRS_update` for compatibility; it is
+not a second discovery implementation. Reusing shared rules in separate entry
+points is intentional. The archive entry point imports the postprocessing
+workflow with BAM-dependent producers disabled.
+
+Results require the actual `candidate_plot_gene_gtf` file for panel transcript,
+promoter-window, UTR and intron review. The shipped platform settings are null
+until the user supplies a reference-matched GTF. The standalone archive audit
+must receive that same file via `--gene-gtf`.
+
 ## VCF generation, filtering and merging
 
 Validate the reference assembly, contig names, BAM/index and tool environments before discovery. Keep the unfiltered caller VCFs. New discovery requires a nonempty reference-matched difficult-region BED (`evidence_blacklist_bed`), validated against the FASTA index. Supply the actual installed resource before running; the config path is an example, not a bundled mask. Both original caller and merged master events are assessed. The final results builder checks master events again using the configured BED and FASTA index, including for archived samples. Breakpoint overlap or unavailable master-mask assessment prevents technical priority, interval-only overlap is descriptive, and none automatically deletes an SV. Pre-merge filtering is a discovery decision, not a clinical classification. Review caller-specific support and FILTER fields and the configured minimum support and length; a breakend with unknown length is not assigned a fictitious size.
@@ -38,4 +61,4 @@ Native CNV event classification, gene-level phenotype matches and other SV event
 
 Synthetic regressions and rule parsing verify software contracts, not actual caller accuracy, annotation completeness, resource installation or clinical correctness. For a real patient, dry-run the complete DAG with local paths, check callset counts and exact caller links, inspect genotype projection statuses, verify annotation coverage and phenotype control, and independently inspect representative SVs in the original alignments.
 
-The initial integrated evidence table and native phenotype rank use the same conservative AnnotSV matching rules. VEP-only gene associations from the same master SV ID are retained as evidence-only genes, without copying a native split-gene phenotype score from another gene. The final table places sample identity, event rank, gene context, allele assessment and source attribution first. Genomiser rank and scores appear together in their own evidence section. See the [three-view interpretation strategy](SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy).
+The initial integrated evidence table and native phenotype rank use the same conservative AnnotSV matching rules. VEP-only gene associations from the same master SV ID are retained as evidence-only genes, without copying a native split-gene phenotype score from another gene. The sample is identified by its output path; the final table places event rank, source, gene and panel context first. Genomiser rank and scores appear together in their own evidence section. See the [three-view interpretation strategy](SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy).

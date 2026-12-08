@@ -16,7 +16,9 @@ def main():
     parser.add_argument('--sample', required=True)
     args = parser.parse_args()
     table = read_tsv(args.input)
-    missing = table.loc[table.get('PANEL_REGION', pd.Series(index=table.index, dtype=str)).eq('Gene missing from GTF'), 'GENE'].nunique()
+    if 'PANEL_REGION' not in table.columns:
+        raise ValueError('Panel regions were not assessed in this results table. Rebuild results with candidate_plot_gene_gtf configured.')
+    missing = table.loc[table['PANEL_REGION'].eq('Gene missing from GTF'), 'GENE'].nunique()
     regions = ['Promoter window', 'UTR', 'Near exon', 'Deep intron']
     colors = ['#E69F00', '#009E73', '#56B4E9', '#CC79A7']
     counts = {}

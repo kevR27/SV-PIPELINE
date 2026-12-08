@@ -703,7 +703,7 @@ def main():
 
         observations = event_evidence(row,platform=args.platform)
         evidence = [
-            ("Overlapping gene", gene),
+            ("Associated gene", gene),
             ("Rank within group", (
                 (evidence_value(row, ["SV_RANK_CATEGORY"]) + ": " if native_rank else "") + str(int(row["_final_rank"]))
                 if pd.notna(row["_final_rank"])
@@ -731,14 +731,16 @@ def main():
             ("Methylation context", "Unavailable from SRS" if args.platform == "srs" else observations["Methylation"][1]),
         ]
         ax_ev.axis("off")
-        left = evidence[:11]
-        right = evidence[11:]
+        middle = (len(evidence) + 1) // 2
+        left = evidence[:middle]
+        right = evidence[middle:]
+        row_step = 0.90 / max(len(left), len(right), 1)
         for col_x, block in [(0.01, left), (0.52, right)]:
             y = 0.96
             for label, value in block:
                 ax_ev.text(col_x, y, f"{label}:", fontweight="bold", fontsize=8.7, transform=ax_ev.transAxes, va="top")
                 ax_ev.text(col_x + 0.19, y, compact_text(value, 48, 2), fontsize=8.2, transform=ax_ev.transAxes, va="top", wrap=True)
-                y -= 0.088
+                y -= row_step
 
         use_bp = locus_end-locus_start < 10000
         formatter = FuncFormatter(lambda x, _: f"{x:,.0f}" if use_bp else f"{x / 1e6:.3f}")

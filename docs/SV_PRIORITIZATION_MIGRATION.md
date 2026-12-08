@@ -79,8 +79,9 @@ before relying on its scores in the thesis.
 `scripts/results_views.py` derives one SV–gene row per master pair and one
 event row per original master ID without counting alternative disease hypothesis or other supplemental rows.
 Python and R result-based plots select from the two native event groups.
-Technical QC, raw callers, repeats, coverage and female-only methylation/XCI
-continue to use their original evidence files. For direct plotting use
+Technical QC, raw callers, repeats, coverage and available methylation continue
+to use their original evidence files. Reusing methylation is not sex-restricted;
+XCI has its own separate eligibility rules. For direct plotting use
 `plots/run_thesis_plots.py --root ROOT --sample SAMPLE --platform lrs`;
 the authoritative results file is required.
 

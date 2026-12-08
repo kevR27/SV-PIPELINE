@@ -156,3 +156,43 @@ reference-build identity. Configuration comments and the archived-run guide
 now make the GTF prerequisite explicit. No path was fabricated and no new
 output file or test was added. Review was limited to source inspection, Python
 syntax parsing and whitespace checks; no workflow or patient analysis ran.
+
+## Repository structure and pasted export review — 2026-12-08
+
+The supplied text export is incomplete: its file-content section stops at the
+300,000-character export limit. Its tree also omits five tracked files that are
+present on main: the SRS Snakefile, build_integrated_sv_gene_tsv.py, and the
+delly_hg38_exclude.bed, gencode.genes.hg38.sorted.bed and
+human_GRCh38_no_alt_analysis_set.trf.bed reference files. Review therefore used
+the repository itself, including files beyond the pasted export.
+
+The four workflow entry points have distinct roles: LRS discovery, LRS
+interpretation, SRS analysis and BAM-free LRS reanalysis. Their literal include
+chains contain no duplicate rule names. Static inspection found no missing
+literal include/script paths or unresolved named input/output/params/log
+references. All 138 Python sources parse; a symbol-table review found no
+unresolved module-global names in scripts and plots. These checks do not
+validate dynamic paths, installed tools, real inputs or runtime behavior.
+
+Corrections made during this review:
+
+- Removed the README recommendation of the already deleted preflight script.
+  Documented entry-point roles and the required GTF in the existing guides.
+- Balanced the candidate-locus evidence columns and calculated row spacing so
+  later labels remain inside the evidence panel. Changed "Overlapping gene"
+  to "Associated gene", which also covers nearby associations.
+- Panel-region plotting now rejects older tables without PANEL_REGION instead
+  of showing an unsupported "no calls" result.
+- Supplementary mtDNA, repeat and MEI rows expose available native call fields
+  in the main result columns. Missing values remain missing; read support is
+  not substituted for depth. Native source columns are retained.
+- Supplementary VCF and mtDNA readers reject multi-patient records instead of
+  silently using the first sample. Sites-only VCF records remain supported.
+
+No new output file was introduced. No tests, Snakemake runs, patient analysis
+or plot rendering were performed. Both supplied platform configs still need
+the user's actual reference-matched candidate_plot_gene_gtf. External resource
+paths and existing patient outputs were unavailable for verification. LRS
+genome-wide methylation generation still selects confirmed-female samples;
+interpretation can reuse existing methylation for either sex, while XCI keeps
+its separate eligibility rules.

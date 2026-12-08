@@ -32,7 +32,7 @@ def split_key_values(text: str, item_separator: str) -> dict[str, str]:
 
 
 def sample_values(format_field: str, sample_field: str) -> dict[str, str]:
-    """Match VCF FORMAT labels to values from the first sample column."""
+    """Match VCF FORMAT labels to values from the single patient column."""
     if not format_field or not sample_field:
         return {}
     return dict(zip(format_field.split(":"), sample_field.split(":")))
@@ -48,12 +48,14 @@ def main() -> int:
     rows = []
     with open_vcf(args.vcf) as handle:
         for line in handle:
+            if line.startswith("#CHROM") and len(line.rstrip("\n").split("\t")) > 10:
+                raise ValueError("mtDNA review requires a single-patient VCF.")
             if line.startswith("#"):
                 continue
 
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 8:
-                continue
+            if len(fields) not in {8, 10}:
+                raise ValueError("Expected a VCF record with eight site columns or one patient sample.")
 
             info = split_key_values(fields[7], ";")
             sample = sample_values(
