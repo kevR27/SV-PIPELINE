@@ -213,7 +213,10 @@ diagnostic conclusion. No upstream calling, filtering or ranking is changed.
 Intergenic SVs without a selected gene remain in the full results.
 
 To generate the same view from a saved, current results table without running
-the workflow:
+the workflow, first verify ACTION_LIST_VERSION contains `optic atrophy subset v2`
+and `HON management v2`. Older results must be rebuilt from the updated resource,
+not simply filtered again. The old top200_and_care output is not automatically
+deleted; it can be manually removed after the replacement has been validated:
 
 ```bash
 python scripts/results_views.py \
@@ -316,7 +319,7 @@ To retain both clinical groups in a manual Genomiser-only top-200-gene view:
 ```bash
 python scripts/results_views.py \
   --input /path/to/SAMPLE_results.tsv.gz \
-  --output /path/to/SAMPLE_top200_clinical_review.tsv.gz \
+  --output /path/to/SAMPLE_genomiser_clinical_review.tsv.gz \
   --rank-source genomiser --top-genes 200 --keep-actionable
 ```
 
