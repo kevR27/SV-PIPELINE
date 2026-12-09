@@ -124,10 +124,10 @@ def main():
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path, help="Review TSV or TSV.gz; never replaces the full results")
     parser.add_argument("--top-genes", type=int, default=200)
-    parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv", "all"], help="all selects each native ranking independently plus both care groups")
+    parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv", "all"], help="all selects each native ranking independently plus HON clinical management and selected ACMG genes")
     parser.add_argument("--sv-category", choices=list(GROUPS), help="Required with --rank-source sv; ranks are separate by category")
     parser.add_argument("--keep-genes", type=Path, help="Also keep genes from this one-symbol-per-line list, regardless of rank")
-    parser.add_argument("--keep-actionable", action="store_true", help="Also keep all annotated optic-atrophy care and ACMG genes; not a pathogenicity filter")
+    parser.add_argument("--keep-actionable", action="store_true", help="Also keep all annotated HON clinical management and HON-relevant ACMG genes; not a pathogenicity filter")
     args = parser.parse_args()
     if args.top_genes < 1:
         parser.error("--top-genes must be positive")
