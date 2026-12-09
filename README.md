@@ -42,18 +42,19 @@ The results table preserves master SV identities and associated genes, native An
 
 Original callsets and evidence tables remain available. No cross-patient ranking is needed.
 
-For an optional top-200-gene review, use the existing `scripts/results_views.py`
-with `--rank-source genomiser` or `--rank-source sv --sv-category CATEGORY`.
-It preserves the full results and original ranks, includes cutoff ties, and
-can retain a supplied gene list with `--keep-genes`. See the
-[commands and coordinate explanation](docs/SV_PRIORITIZATION_MIGRATION.md#optional-top-gene-review).
+Each default interpretation run also creates `<sample>_top200_and_care.tsv.gz`.
+It retains the union of the top 200 unique genes from Genomiser and from each
+SV rank category separately, including cutoff ties, plus both care-gene groups.
+All existing rows for selected genes are retained once, with original columns,
+order and ranks. The full results remain authoritative. See the
+[review logic and manual commands](docs/SV_PRIORITIZATION_MIGRATION.md#automatic-gene-review).
 
 Final results also show sourced optic-atrophy care and ACMG secondary-findings
 gene membership beside the gene/panel fields. Add `--keep-actionable` to the
 top-gene filter to retain both groups regardless of rank. These are gene-level
 review labels, not confirmed actionable variants. The full ACMG SF v3.3 list
 and a non-exhaustive 15-gene optic-atrophy care set share one versioned
-reference resource; no additional patient output is created. See
+reference resource; both groups are included automatically in the derived gene review. See
 [care and secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#care-and-secondary-findings).
 
 ## Clean up a completed BAM run
