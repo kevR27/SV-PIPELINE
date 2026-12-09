@@ -196,3 +196,26 @@ paths and existing patient outputs were unavailable for verification. LRS
 genome-wide methylation generation still selects confirmed-female samples;
 interpretation can reuse existing methylation for either sex, while XCI keeps
 its separate eligibility rules.
+
+## Optional gene selection and coordinate review — 2026-12-09
+
+Added an explicit command-line filter to the existing results_views.py rather
+than another workflow output or parallel implementation. It selects distinct
+genes by their best native Genomiser model rank or associated SV rank in one
+specified category, retains cutoff ties and all existing rows for selected
+genes, and leaves original ranks unchanged. A supplied keep-list can preserve
+additional genes for review without making an actionability assertion.
+
+Traced master coordinates through result assembly and confirmed that
+Closest_left/Closest_right are not promoted to main gene associations. Nearby
+VEP annotations and GTF promoter-window associations remain distinct from direct
+SV/transcript disruption. No patient row was available to verify the reported
+coordinate discrepancy. AnnotSV uses ENSEMBL here; comparison needs the same
+assembly and transcript definitions.
+
+Reviewed the existing cleanup allowlist. It already covers obsolete review,
+shortlist, matrix and locus-copy TSVs plus temporary phenotype/rank/effect
+tables. Native annotation, Genomiser, depth and other retained evidence tables
+remain inputs or provenance; none was newly declared disposable without a
+verified replacement. No sample files were deleted. No tests, workflows,
+patient analysis or plot rendering were run.

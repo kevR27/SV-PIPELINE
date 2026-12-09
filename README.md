@@ -42,6 +42,12 @@ The results table preserves master SV identities and associated genes, native An
 
 Original callsets and evidence tables remain available. No cross-patient ranking is needed.
 
+For an optional top-200-gene review, use the existing `scripts/results_views.py`
+with `--rank-source genomiser` or `--rank-source sv --sv-category CATEGORY`.
+It preserves the full results and original ranks, includes cutoff ties, and
+can retain a supplied gene list with `--keep-genes`. See the
+[commands and coordinate explanation](docs/SV_PRIORITIZATION_MIGRATION.md#optional-top-gene-review).
+
 ## Clean up a completed BAM run
 
 Wait for the requested discovery, interpretation and plot jobs to finish. For LRS this includes the postprocessing workflow that writes `<sample>_results.tsv.gz`. From the repository root, preview the selected paths and estimated space for one sample, then repeat with `--delete` to remove them.

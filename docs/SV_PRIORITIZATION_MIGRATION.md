@@ -199,6 +199,87 @@ views, then reconcile candidates by variant and gene identity. Keep discovery,
 prioritization and biological validation separate. Record the pipeline commit,
 reference releases, query phenotype provenance and filtering configuration.
 
+## Optional top-gene review
+
+Run the existing results-view script from the repository root. No extra table
+is created by the workflow automatically. For a Genomiser-based gene subset:
+
+```bash
+python scripts/results_views.py \
+  --input /path/to/SAMPLE_results.tsv.gz \
+  --output /path/to/SAMPLE_top200_genes.tsv.gz \
+  --rank-source genomiser --top-genes 200
+```
+
+This selects up to 200 distinct genes by each gene's best reported
+GENOMISER_MODEL_RANK, then includes every gene tied at the cutoff. The result
+can therefore contain more than 200 genes. Multiple inheritance models do not
+count as multiple genes. Genes without a reported rank cannot be selected by
+this route unless supplied through --keep-genes. It is not a complete SV review.
+
+For genes associated with the highest-ranked SVs in one existing category:
+
+```bash
+python scripts/results_views.py \
+  --input /path/to/SAMPLE_results.tsv.gz \
+  --output /path/to/SAMPLE_top200_CNV_genes.tsv.gz \
+  --rank-source sv --sv-category ACMG_CLASSIFIED_CNV --top-genes 200
+```
+
+Use OTHER_SV for the other category. This selects 200 distinct genes by their
+best associated SV rank within that category, including ties. It does not
+create a biological gene score or mean "200 SVs". A large event can associate
+many genes with the same rank; this does not establish that each is causal.
+Unresolved/intergenic SVs have no named gene and are absent from this gene view.
+Keep the complete results for their separate review.
+
+Both modes retain all original rows for selected genes, including other SVs,
+small variants and supplementary evidence. The output is not limited to 200
+rows or to the rank-bearing source. All columns, row order and existing ranks
+are preserved. An output path that already exists is rejected.
+
+Add --keep-genes /path/to/review_genes.txt to either command to also retain
+genes from a curated list regardless of rank. Use one exact gene symbol per
+line, without a header; blank lines and lines beginning with # are ignored.
+This can preserve an HON management list or a versioned secondary-findings
+list without combining either with the HON panel or changing ranks. The script
+reports requested genes absent from the saved results; it cannot recover calls
+removed upstream. List membership does not establish an actionable variant.
+Gene-disease relationship, variant effect, pathogenicity and inheritance still
+need assessment. No actionable-gene list is assumed or downloaded by the filter.
+
+## Variant coordinates and gene associations
+
+For SOURCE=SV, CHROM/START/END come from the master VCF, not the gene bounds.
+Rows are ordered for review, not chromosome position. A deletion spanning a
+gene can have both endpoints outside the gene. An insertion is a site, not a
+reference interval equal to its inserted length. For BND/TRA, CHR2/POS2 describe
+the second endpoint; the two endpoints do not define a continuous interval.
+An inversion spanning a gene does not by itself prove that it disrupts it.
+
+The main gene associations combine exact event-linked AnnotSV and VEP records.
+AnnotSV's Gene_name identifies overlapping genes; Closest_left/Closest_right
+are separate neighboring-gene fields and are not used to create main GENE rows
+by build_integrated_sv_gene_tsv.py. VEP can supply upstream/downstream context.
+Panel review additionally uses a strand-aware 2 kb promoter window from the
+configured GTF, and labels these associations explicitly. This window is a
+research definition, not proof of a functional promoter variant.
+
+Inspect SOURCE, GENE_ANNOTATION_SOURCE, SV_GENE_RELATIONSHIP, VEP_CONSEQUENCES,
+PANEL_REGION and PANEL_TRANSCRIPTS before interpreting a gene association.
+For the original AnnotSV output, compare SV_start/SV_end with Tx_start/Tx_end
+and Intersect_start/Intersect_end. Use the same assembly and transcript release;
+the pipeline requests ENSEMBL annotation, while an external browser may show
+another transcript or release. Check the source format's coordinate convention
+when comparing native BED and VCF records. A one-base convention difference
+cannot explain a distant gene association.
+
+AnnotSV also reports genes linked to overlapping regulatory elements in
+RE_gene, separately from direct overlap and nearest-gene annotations. Resource
+coverage and configured selection affect that field. These associations do
+not establish a pathogenic regulatory effect. See the
+[AnnotSV manual, sections 3a, 3b and 7c–d](https://www.lbgi.fr/AnnotSV/Documentation/README.AnnotSV_latest.pdf).
+
 ## Technical, biological and phenotype evidence blocks
 
 The integrated table orders existing independent fields into three review blocks after SV identity and coordinates. Technical validity: CALLERS, CALLER_COUNT, MAX_CALLER_READS, FILTER, ALLELE_TECHNICAL_STATUS, ALLELE_GENOTYPE, DEPTH_SUPPORT_CLASS, QUALITY_CHECK, POPULATION_AF and AF_STATUS. Biological validity: ACMG_CLASS, SV_GENE_RELATIONSHIP, VEP_CONSEQUENCES, ALLELE_EFFECT, ALLELE_DISRUPTION_STATUS, ALLELE_DISEASE_MECHANISM_STATUS, ALLELE_INHERITANCE_STATUS and SECOND_HIT_STATUS. Phenotypic relevance: ALLELE_DISEASE_PHENOTYPE_RELEVANCE, ALLELE_DISEASE_OPTIC_ATROPHY_MATCH, ALLELE_DISEASE_MATCHED_PATIENT_HPO, ALLELE_DISEASE_VALIDITY, EXOMISER_HPO_SCORE and its query scope. Native Genomiser evidence follows separately. These are review dimensions, not three new scores or automatic clinical classifications.

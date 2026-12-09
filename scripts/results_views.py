@@ -4,6 +4,8 @@ import gzip
 import sys
 from pathlib import Path
 
+from sv_evidence_common import gene_symbols
+
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
@@ -81,3 +83,82 @@ def write_sv_view(path, output):
         writer.writeheader()
         writer.writerows(pairs)
     return output
+
+
+def top_genes(rows, count, rank_source, category=None):
+    """Select unique genes by their best existing rank, including cutoff ties."""
+    field = "GENOMISER_MODEL_RANK" if rank_source == "genomiser" else "SV_RANK"
+    best = {}
+    for row in rows:
+        if rank_source == "sv" and (row["SOURCE"] != "SV" or row["SV_RANK_CATEGORY"] != category):
+            continue
+        genes = gene_symbols(row["GENE"])
+        # A combined or unresolved label cannot establish one gene's rank.
+        if len(genes) != 1 or genes[0] == "UNKNOWN":
+            continue
+        raw = str(row.get(field, ".")).strip()
+        if raw.upper() in MISSING:
+            continue
+        try:
+            rank = int(raw)
+        except ValueError:
+            raise ValueError(f"Invalid {field} for {genes[0]}: {raw}") from None
+        if rank < 1:
+            raise ValueError(f"Invalid {field} for {genes[0]}: {raw}")
+        best[genes[0]] = min(best.get(genes[0], rank), rank)
+    if not best:
+        raise ValueError("No genes have usable ranks for the requested selection.")
+    cutoff = sorted(best.values())[min(count, len(best)) - 1]
+    return {gene for gene, rank in best.items() if rank <= cutoff}, cutoff
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Select top genes from results, keeping their existing evidence rows.")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path, help="New optional review TSV or TSV.gz; never replaces the full results")
+    parser.add_argument("--top-genes", type=int, default=200)
+    parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv"])
+    parser.add_argument("--sv-category", choices=list(GROUPS), help="Required with --rank-source sv; ranks are separate by category")
+    parser.add_argument("--keep-genes", type=Path, help="Also keep genes from this one-symbol-per-line list, regardless of rank")
+    args = parser.parse_args()
+    if args.top_genes < 1:
+        parser.error("--top-genes must be positive")
+    if (args.rank_source == "sv") != bool(args.sv_category):
+        parser.error("Use --sv-category only and always with --rank-source sv")
+    if args.output.resolve() == args.input.resolve() or args.output.exists():
+        parser.error("Choose a new output path; existing files are not overwritten")
+
+    rows, fields = read_results(args.input)
+    selected, cutoff = top_genes(rows, args.top_genes, args.rank_source, args.sv_category)
+    ranked_count = len(selected)
+    keep = set()
+    if args.keep_genes:
+        with args.keep_genes.open(encoding="utf-8-sig") as handle:
+            for line_number, line in enumerate(handle, 1):
+                text = line.strip()
+                if not text or text.startswith("#"):
+                    continue
+                if gene_symbols(text) != [text.upper()] or any(c.isspace() for c in text) or text.upper() == "UNKNOWN":
+                    raise ValueError(f"Expected one gene symbol on line {line_number} of {args.keep_genes}")
+                keep.update(gene_symbols(text))
+    present = {gene for row in rows for gene in gene_symbols(row["GENE"])}
+    added_count = len((keep & present) - selected)
+    selected.update(keep)
+    retained = [row for row in rows if selected.intersection(gene_symbols(row["GENE"]))]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    opener = gzip.open if str(args.output).endswith(".gz") else open
+    with opener(args.output, "xt", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(retained)
+    print(f"Selected {ranked_count} ranked genes, including ties at native rank {cutoff}; "
+          f"added {added_count} genes from the keep list. "
+          f"Wrote {len(retained)} rows to {args.output}.", file=sys.stderr)
+    if keep - present:
+        print("Keep-list genes absent from results: " + ", ".join(sorted(keep - present)), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
