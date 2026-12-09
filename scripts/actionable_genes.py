@@ -1,4 +1,4 @@
-"""Add sourced gene-level care context, never a variant actionability verdict."""
+"""Add sourced gene-level clinical management context, never a variant actionability verdict."""
 import csv
 import re
 from collections import defaultdict
@@ -8,13 +8,13 @@ from mt_genes import mt_genes, normalize_chrom
 from sv_evidence_common import gene_symbols
 
 DEFAULT_RESOURCE = Path(__file__).resolve().parents[1] / "reference" / "actionable_genes.tsv"
-GROUPS = {"Optic atrophy care", "ACMG secondary findings"}
+GROUPS = {"Optic atrophy management", "ACMG SF (optic atrophy relevant)"}
 COLUMNS = ["ACTION_GROUP", "ACTION_GENES", "ACTION_STATUS", "ACTION_DETAILS",
            "ACTION_SOURCE", "ACTION_LIST_VERSION"]
 
 
 def load_action_genes(path):
-    required = {"GENE", "GROUP", "CONDITION", "INHERITANCE", "CARE", "LIMIT", "SOURCE", "VERSION"}
+    required = {"GENE", "GROUP", "CONDITION", "INHERITANCE", "MANAGEMENT", "LIMIT", "SOURCE", "VERSION"}
     entries = defaultdict(list)
     seen = set()
     with open(path, encoding="utf-8-sig", newline="") as handle:
@@ -77,6 +77,6 @@ def add_action_genes(rows, resource, gene_bed):
         row["ACTION_STATUS"] = basis + "; variant not assessed for actionability"
         row["ACTION_DETAILS"] = " | ".join(
             f"{entry['GENE']} [{entry['GROUP']}]: {entry['CONDITION']} ({entry['INHERITANCE']}); "
-            f"{entry['CARE']}; {entry['LIMIT']}" for entry in matches)
+            f"{entry['MANAGEMENT']}; {entry['LIMIT']}" for entry in matches)
         row["ACTION_SOURCE"] = " | ".join(dict.fromkeys(
             f"{entry['GENE']} [{entry['GROUP']}]: {entry['SOURCE']}" for entry in matches))
