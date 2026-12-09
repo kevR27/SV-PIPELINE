@@ -145,6 +145,8 @@ rule build_results:
         html=PATH + "{sample}/genomiser/{sample}.genomiser.html",
         extra=lambda wc: [path for name, path, kind in extra_result_files(wc)],
         script=SCRIPTS + "/build_results.py",
+        action_script=SCRIPTS + "/actionable_genes.py",
+        action_genes=os.path.join(REPO_ROOT, "reference", "actionable_genes.tsv"),
         review=SCRIPTS + "/sv_review.py",
         mask_script=SCRIPTS + "/filter_sv_evidence.py",
         blacklist=lambda wc: configured_blacklist(config),
@@ -178,6 +180,7 @@ rule build_results:
         python {input.script:q} --sample {wildcards.sample:q} --rank {input.rank:q} --evidence {input.evidence:q} \
             --blacklist-bed {input.blacklist:q} --reference-fai {input.reference_fai:q} \
             --gene-bed {input.gene_bed:q} --panel {input.panel:q} \
+            --action-genes {input.action_genes:q} \
             --gene-gtf {input.gene_gtf:q} --small-vcf {input.small_vcf:q} \
             --gene-effects {input.gene_effects:q} --depth {input.depth:q} --pairs {input.pairs:q} \
             --min-depth-size {params.depth_min} --genomiser {input.genomiser:q} --genes {input.genes:q} --genomiser-gt-audit {input.gt_audit:q} \

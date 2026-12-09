@@ -107,9 +107,14 @@ def top_genes(rows, count, rank_source, category=None):
             raise ValueError(f"Invalid {field} for {genes[0]}: {raw}")
         best[genes[0]] = min(best.get(genes[0], rank), rank)
     if not best:
-        raise ValueError("No genes have usable ranks for the requested selection.")
+        return set(), None
     cutoff = sorted(best.values())[min(count, len(best)) - 1]
     return {gene for gene, rank in best.items() if rank <= cutoff}, cutoff
+
+
+def review_genes(row):
+    # ACTION_GENES also records BED-linked mtDNA genes absent from native GENE.
+    return set(gene_symbols(row["GENE"])) | set(gene_symbols(row.get("ACTION_GENES")))
 
 
 def main():
@@ -122,6 +127,7 @@ def main():
     parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv"])
     parser.add_argument("--sv-category", choices=list(GROUPS), help="Required with --rank-source sv; ranks are separate by category")
     parser.add_argument("--keep-genes", type=Path, help="Also keep genes from this one-symbol-per-line list, regardless of rank")
+    parser.add_argument("--keep-actionable", action="store_true", help="Also keep all annotated optic-atrophy care and ACMG genes; not a pathogenicity filter")
     args = parser.parse_args()
     if args.top_genes < 1:
         parser.error("--top-genes must be positive")
@@ -134,6 +140,10 @@ def main():
     selected, cutoff = top_genes(rows, args.top_genes, args.rank_source, args.sv_category)
     ranked_count = len(selected)
     keep = set()
+    if args.keep_actionable:
+        if not {"ACTION_GENES", "ACTION_GROUP", "ACTION_LIST_VERSION"}.issubset(fields):
+            parser.error("Rebuild results with the action gene annotations before using --keep-actionable")
+        keep.update(gene for row in rows for gene in gene_symbols(row["ACTION_GENES"]))
     if args.keep_genes:
         with args.keep_genes.open(encoding="utf-8-sig") as handle:
             for line_number, line in enumerate(handle, 1):
@@ -143,18 +153,20 @@ def main():
                 if gene_symbols(text) != [text.upper()] or any(c.isspace() for c in text) or text.upper() == "UNKNOWN":
                     raise ValueError(f"Expected one gene symbol on line {line_number} of {args.keep_genes}")
                 keep.update(gene_symbols(text))
-    present = {gene for row in rows for gene in gene_symbols(row["GENE"])}
+    present = {gene for row in rows for gene in review_genes(row)}
     added_count = len((keep & present) - selected)
     selected.update(keep)
-    retained = [row for row in rows if selected.intersection(gene_symbols(row["GENE"]))]
+    if cutoff is None and not (keep & present):
+        parser.error("No genes have usable ranks and no additional review genes are present")
+    retained = [row for row in rows if selected.intersection(review_genes(row))]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     opener = gzip.open if str(args.output).endswith(".gz") else open
     with opener(args.output, "xt", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(retained)
-    print(f"Selected {ranked_count} ranked genes, including ties at native rank {cutoff}; "
-          f"added {added_count} genes from the keep list. "
+    print(f"Selected {ranked_count} ranked genes; native cutoff including ties: {cutoff if cutoff is not None else 'unavailable'}; "
+          f"added {added_count} additional review genes. "
           f"Wrote {len(retained)} rows to {args.output}.", file=sys.stderr)
     if keep - present:
         print("Keep-list genes absent from results: " + ", ".join(sorted(keep - present)), file=sys.stderr)

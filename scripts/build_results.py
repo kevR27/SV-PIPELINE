@@ -27,6 +27,7 @@ from check_sv_evidence import clinical_row
 from sv_evidence_common import clean_evidence, number, gene_symbols
 from sv_gene_relationship import DIRECT_RELATIONSHIPS
 from panel_regions import add_panel_regions
+from actionable_genes import add_action_genes, DEFAULT_RESOURCE, COLUMNS as ACTION_COLUMNS
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 
@@ -34,7 +35,8 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Primary SV event rank (only meaningful within its category).
     "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
-    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", "PANEL_REGION", "REGION_NOTE", "PANEL_TRANSCRIPTS",
+    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", *ACTION_COLUMNS,
+    "PANEL_REGION", "REGION_NOTE", "PANEL_TRANSCRIPTS",
     "READ_DEPTH", "GENOTYPE_QUALITY", "REGION_QUALITY", "SVTYPE", "CANDIDATE_STATUS",
     "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     # Technical validity: original caller, genotype, depth and AF evidence.
@@ -677,6 +679,7 @@ def main():
     parser.add_argument("--rank", required=True)
     parser.add_argument("--gene-bed", required=True)
     parser.add_argument("--panel", required=True)
+    parser.add_argument("--action-genes", default=DEFAULT_RESOURCE, help="Sourced optic-atrophy care and ACMG gene resource")
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--gene-effects", required=True)
     parser.add_argument("--depth", required=True)
@@ -724,6 +727,7 @@ def main():
     for name, path in args.vcf:
         add_vcf(rows, name, path)
     add_panel_regions(rows, args.gene_gtf, panel, args.small_vcf, args.panel, args.reference_fai)
+    add_action_genes(rows, args.action_genes, args.gene_bed)
     for row in rows:
         if row.get("SOURCE") == "PANEL_SMALL" or value(row, "REGION_QUALITY") != ".":
             row["BLACKLIST_STATUS"] = blacklist_status(mask, row)

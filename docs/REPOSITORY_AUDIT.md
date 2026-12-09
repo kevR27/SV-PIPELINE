@@ -219,3 +219,25 @@ tables. Native annotation, Genomiser, depth and other retained evidence tables
 remain inputs or provenance; none was newly declared disposable without a
 verified replacement. No sample files were deleted. No tests, workflows,
 patient analysis or plot rendering were run.
+
+## Combined care-gene annotation — 2026-12-09
+
+Added one shared, versioned reference for all 84 ACMG SF v3.3 genes and a
+source-reviewed, non-exhaustive set of 15 optic-atrophy care genes. Two genes
+belong to both sets, giving 97 distinct genes. The complete official worksheet
+was used for membership because the separate ClinGen curation CSV omitted
+SMAD3, TSC1 and TSC2 at retrieval. Sources, inheritance, condition-specific
+limits and care type remain explicit; gene membership is not clinical
+actionability or variant reportability.
+
+The shared SRS/LRS/archive results rule now declares the resource and helper
+as inputs. Six ACTION columns are added beside the gene/panel fields without
+changing ranks or multiplying result rows. Gene-less mtDNA small-call rows
+can receive explicitly labelled reference-BED gene overlaps; original gene
+and coordinate fields are preserved. No new patient output file is required.
+
+The existing top-gene filter can retain both groups with --keep-actionable,
+including unranked genes. It requires the updated result schema and retains
+all quality and biological review fields. No variants removed upstream are
+recovered. Resource/source consistency, syntax and workflow references were
+reviewed statically; no tests, workflow runs or patient analyses were performed.

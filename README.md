@@ -48,6 +48,14 @@ It preserves the full results and original ranks, includes cutoff ties, and
 can retain a supplied gene list with `--keep-genes`. See the
 [commands and coordinate explanation](docs/SV_PRIORITIZATION_MIGRATION.md#optional-top-gene-review).
 
+Final results also show sourced optic-atrophy care and ACMG secondary-findings
+gene membership beside the gene/panel fields. Add `--keep-actionable` to the
+top-gene filter to retain both groups regardless of rank. These are gene-level
+review labels, not confirmed actionable variants. The full ACMG SF v3.3 list
+and a non-exhaustive 15-gene optic-atrophy care set share one versioned
+reference resource; no additional patient output is created. See
+[care and secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#care-and-secondary-findings).
+
 ## Clean up a completed BAM run
 
 Wait for the requested discovery, interpretation and plot jobs to finish. For LRS this includes the postprocessing workflow that writes `<sample>_results.tsv.gz`. From the repository root, preview the selected paths and estimated space for one sample, then repeat with `--delete` to remove them.

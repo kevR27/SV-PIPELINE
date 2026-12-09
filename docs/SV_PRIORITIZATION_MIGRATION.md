@@ -215,7 +215,7 @@ This selects up to 200 distinct genes by each gene's best reported
 GENOMISER_MODEL_RANK, then includes every gene tied at the cutoff. The result
 can therefore contain more than 200 genes. Multiple inheritance models do not
 count as multiple genes. Genes without a reported rank cannot be selected by
-this route unless supplied through --keep-genes. It is not a complete SV review.
+this route unless retained through --keep-genes or --keep-actionable. It is not a complete SV review.
 
 For genes associated with the highest-ranked SVs in one existing category:
 
@@ -246,7 +246,93 @@ list without combining either with the HON panel or changing ranks. The script
 reports requested genes absent from the saved results; it cannot recover calls
 removed upstream. List membership does not establish an actionable variant.
 Gene-disease relationship, variant effect, pathogenicity and inheritance still
-need assessment. No actionable-gene list is assumed or downloaded by the filter.
+need assessment. The filter does not download clinical resources.
+
+## Care and secondary findings
+
+The final results include the following columns beside GENE and PANEL_STATUS:
+
+| Column | Meaning |
+| --- | --- |
+| ACTION_GROUP | Optic atrophy care, ACMG secondary findings, or both labels |
+| ACTION_GENES | The exact genes that matched the reference list |
+| ACTION_STATUS | Gene association or mtDNA reference overlap; variant actionability is not assessed |
+| ACTION_DETAILS | Gene, group, condition, inheritance, care context and limits |
+| ACTION_SOURCE | Source links attached to the relevant gene/group |
+| ACTION_LIST_VERSION | Versions and review date of the two reference sets |
+
+Not listed means absent from this resource, not that no management options
+exist. Gene unavailable means no usable gene association was available.
+Membership is attached to existing rows without multiplying them or changing
+SV rank, Genomiser rank, panel membership, quality or candidate status.
+Nearby associations and benign/uncertain calls can carry a gene-list label;
+check their original evidence before interpreting the condition.
+
+The bundled reference/actionable_genes.tsv contains:
+
+- All 84 genes in the published ACMG SF v3.3 worksheet, with its listed
+  conditions and inheritance. Key variant-specific restrictions are summarized,
+  and the current ClinGen guidance remains the source for clinical decisions.
+- A non-exhaustive, source-reviewed optic-atrophy care set: BTD, CISD2,
+  CYP27A1, DNAJC30, MFN2, MT-ND1, MT-ND4, MT-ND6, OPA1, OPA3, SLC19A2,
+  SLC52A2, SLC52A3, SPG7 and WFS1. It separates treatment context from
+  surveillance and supportive care. It does not imply a drug cure or visual
+  recovery for every condition. Other HON genes remain available in full results.
+
+BTD and CYP27A1 occur in both sets: there are 97 unique genes and 99 resource
+entries. Each resource row includes its own condition, limits and source.
+The resource is a required workflow input; an update triggers results rebuilding.
+No network access or live database download is performed during interpretation.
+
+Named result genes are matched exactly, ignoring case. No nearest-gene search
+is performed. For native MTDNA rows without GENE, the existing reference-matched
+gene BED supplies overlaps using POS and REF length. The resulting ACTION_GENES
+and ACTION_STATUS record this limited coordinate-based association; original
+GENE and coordinates stay unchanged. These overlaps do not establish an LHON
+allele or heteroplasmy measurement. The mtDNA reference sequence must match the
+callset, as for all other coordinate annotations.
+
+To retain both groups in an optional top-200-gene view:
+
+```bash
+python scripts/results_views.py \
+  --input /path/to/SAMPLE_results.tsv.gz \
+  --output /path/to/SAMPLE_top200_and_care.tsv.gz \
+  --rank-source genomiser --top-genes 200 --keep-actionable
+```
+
+The same flag works with the SV-category mode. It keeps all rows for the
+listed genes present in the results, including genes without a native rank,
+and can exceed 200 genes. A dataset without usable native ranks can still
+retain these additional genes. Older results lacking ACTION columns must be
+rebuilt first. This does not bypass calling/Genomiser filters, restore missing
+calls, establish reportability, or provide a complete secondary-findings screen.
+Do not treat an AnnotSV event class as proof that every overlapping gene has
+a reportable variant. Clinical SF review requires disease-specific pathogenic
+or likely pathogenic variants, appropriate mechanism and inheritance; uncertain
+variants are not automatically reportable.
+
+### Reference provenance
+
+ACMG membership comes from the **ACMG SF v3.3 List** worksheet linked by the
+[ClinGen secondary-findings resource](https://search.clinicalgenome.org/kb/genes/acmgsf),
+retrieved 2026-12-09. Its 100 gene-condition rows are grouped into 84 gene entries.
+The separate ClinGen curation CSV had only 81 genes on retrieval, omitting
+SMAD3, TSC1 and TSC2, so it was not used as the membership list.
+
+Source workbook:
+https://docs.google.com/spreadsheets/d/1ecSUe0bJ-2gAMXBsrf5U1wMEDOmiIjtR_A5388uj7HY/edit
+
+Downloaded workbook SHA256:
+3330893f31518f24c9982f5281000d90e0a889601e35b3d32d9b8861c8fe4ac0
+
+The gene-condition and inheritance fields are factual resource data. Two
+"Dliated" spelling errors in source condition names were corrected to
+"Dilated". The care/limit text is a brief review aid, not a verbatim copy of
+the source guidance. The optic-atrophy entries link to GeneReviews or the
+relevant clinical publication; the OPA1 entry describes supportive care and
+the DNAJC30 entry explicitly identifies treatment-response evidence as
+observational. No gene list is inferred from PPI scores or nearby loci.
 
 ## Variant coordinates and gene associations
 
