@@ -182,7 +182,7 @@ def sample_result_targets(wc):
         raise ValueError("No LRS samples are ready. Select a sample with postprocess_samples "
                          "to see its missing inputs, or finish LRS discovery first.")
     return expand(PATH + "{sample}/{sample}_{table}.tsv.gz", sample=POSTPROCESS_SAMPLES,
-                  table=["results", "top200_and_care"])
+                  table=["results", "top200_clinical_review"])
 
 
 # Every postprocessed patient must also receive genome-wide Genomiser results.

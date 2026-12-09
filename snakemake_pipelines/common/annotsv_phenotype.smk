@@ -197,7 +197,7 @@ rule build_gene_review:
         script=SCRIPTS + "/results_views.py",
         evidence_common=SCRIPTS + "/sv_evidence_common.py"
     output:
-        tsv=PATH + "{sample}/{sample}_top200_and_care.tsv.gz"
+        tsv=PATH + "{sample}/{sample}_top200_clinical_review.tsv.gz"
     conda:
         CONDAENV + "plots.yaml"
     shell:
@@ -237,4 +237,4 @@ rule annotsv_phenotype_validation:
 rule results:
     input:
         expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=MASTER_REVIEW_SAMPLES),
-        expand(PATH + "{sample}/{sample}_top200_and_care.tsv.gz", sample=MASTER_REVIEW_SAMPLES)
+        expand(PATH + "{sample}/{sample}_top200_clinical_review.tsv.gz", sample=MASTER_REVIEW_SAMPLES)
