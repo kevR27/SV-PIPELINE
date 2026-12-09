@@ -42,20 +42,18 @@ The results table preserves master SV identities and associated genes, native An
 
 Original callsets and evidence tables remain available. No cross-patient ranking is needed.
 
-Each default interpretation run also creates `<sample>_top200_and_care.tsv.gz`.
+Each default interpretation run also creates `<sample>_top200_clinical_review.tsv.gz`.
 It retains the union of the top 200 unique genes from Genomiser and from each
-SV rank category separately, including cutoff ties, plus both care-gene groups.
+SV rank category separately, including cutoff ties, plus both optic-atrophy clinical gene groups.
 All existing rows for selected genes are retained once, with original columns,
 order and ranks. The full results remain authoritative. See the
 [review logic and manual commands](docs/SV_PRIORITIZATION_MIGRATION.md#automatic-gene-review).
 
-Final results also show sourced optic-atrophy care and ACMG secondary-findings
+Final results also show sourced optic-atrophy management and relevant ACMG secondary-findings
 gene membership beside the gene/panel fields. Add `--keep-actionable` to the
 top-gene filter to retain both groups regardless of rank. These are gene-level
-review labels, not confirmed actionable variants. The full ACMG SF v3.3 list
-and a non-exhaustive 15-gene optic-atrophy care set share one versioned
-reference resource; both groups are included automatically in the derived gene review. See
-[care and secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#care-and-secondary-findings).
+review labels, not confirmed actionable variants. A four-gene optic-atrophy-relevant subset of ACMG SF v3.3 and a non-exhaustive 15-gene optic-atrophy management set share one versioned reference resource; both groups are included automatically in the derived gene review. See
+[clinical management and relevant secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#clinical-management-and-relevant-secondary-findings).
 
 ## Clean up a completed BAM run
 
