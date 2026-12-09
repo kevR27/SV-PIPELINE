@@ -166,7 +166,7 @@ def main():
     present = {gene for row in rows for gene in review_genes(row)}
     added_count = len((keep & present) - selected)
     selected.update(keep)
-    if not combined and not selected and not (keep & present):
+    if not combined and ranked_count == 0 and not (keep & present):
         parser.error("No genes have usable ranks and no additional review genes are present")
     retained = [row for row in rows if selected.intersection(review_genes(row))]
     args.output.parent.mkdir(parents=True, exist_ok=True)
