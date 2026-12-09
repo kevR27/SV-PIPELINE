@@ -253,3 +253,14 @@ care-gene groups; no rank is combined or recalculated. All original rows for
 selected genes remain in their original order without multiplication. Both
 cleanup allowlists leave this new output untouched. No patient data or output
 files were modified; runtime workflow validation remains necessary.
+
+## Optic atrophy clinical review scope — 2026-12-09
+
+Replaced the ambiguous care label with optic atrophy management and narrowed the
+ACMG SF v3.3 component to ABCD1, ATP7B, BTD and CYP27A1. Retained all 15 existing
+management genes: 17 unique genes, 19 entries. The ACMG subset is not a full
+secondary-findings screen. GLA vascular/uncertain optic nerve associations,
+retinal diseases and tumor compression are outside this conservative scope.
+Removed unrelated ACMG entries from automatic retention only, not from variant
+calling or ranking. Renamed the mandatory review to top200_clinical_review.tsv.gz;
+old patient outputs are not deleted or renamed automatically. Static review only.
