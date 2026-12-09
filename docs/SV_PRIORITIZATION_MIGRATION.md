@@ -203,10 +203,10 @@ reference releases, query phenotype provenance and filtering configuration.
 
 SRS, LRS postprocessing and archived LRS interpretation now require two saved
 tables per sample: `<sample>_results.tsv.gz` (authoritative) and
-`<sample>_top200_and_care.tsv.gz` (derived review). The latter selects the union
+`<sample>_top200_clinical_review.tsv.gz` (derived review). The latter selects the union
 of the top 200 distinct genes independently from GENOMISER_MODEL_RANK,
 ACMG_CLASSIFIED_CNV SV_RANK and OTHER_SV SV_RANK, including all ties at each
-cutoff, plus both care-gene groups regardless of rank. It retains all existing
+cutoff, plus both HON-focused clinical gene groups regardless of rank. It retains all existing
 rows for selected genes, once, in their original order with their original
 columns and ranks. An empty selection produces a header-only review, not a
 diagnostic conclusion. No upstream calling, filtering or ranking is changed.
@@ -218,7 +218,7 @@ the workflow:
 ```bash
 python scripts/results_views.py \
   --input /path/to/SAMPLE_results.tsv.gz \
-  --output /path/to/SAMPLE_top200_and_care.tsv.gz \
+  --output /path/to/SAMPLE_top200_clinical_review.tsv.gz \
   --rank-source all --top-genes 200
 ```
 
@@ -269,16 +269,16 @@ removed upstream. List membership does not establish an actionable variant.
 Gene-disease relationship, variant effect, pathogenicity and inheritance still
 need assessment. The filter does not download clinical resources.
 
-## Care and secondary findings
+## Clinical management and selected ACMG genes
 
 The final results include the following columns beside GENE and PANEL_STATUS:
 
 | Column | Meaning |
 | --- | --- |
-| ACTION_GROUP | Optic atrophy care, ACMG secondary findings, or both labels |
+| ACTION_GROUP | HON clinical management, HON-relevant ACMG genes, or both labels |
 | ACTION_GENES | The exact genes that matched the reference list |
 | ACTION_STATUS | Gene association or mtDNA reference overlap; variant actionability is not assessed |
-| ACTION_DETAILS | Gene, group, condition, inheritance, care context and limits |
+| ACTION_DETAILS | Gene, group, condition, inheritance, management context and limits |
 | ACTION_SOURCE | Source links attached to the relevant gene/group |
 | ACTION_LIST_VERSION | Versions and review date of the two reference sets |
 
@@ -291,17 +291,26 @@ check their original evidence before interpreting the condition.
 
 The bundled reference/actionable_genes.tsv contains:
 
-- All 84 genes in the published ACMG SF v3.3 worksheet, with its listed
-  conditions and inheritance. Key variant-specific restrictions are summarized,
-  and the current ClinGen guidance remains the source for clinical decisions.
-- A non-exhaustive, source-reviewed optic-atrophy care set: BTD, CISD2,
+- Four selected ACMG SF v3.3 genes with documented optic neuropathy/atrophy:
+  BTD and CYP27A1 (metabolic disorders with recognized optic atrophy), ABCD1
+  (syndromic visual pathway degeneration; PMID 3561956), and ATP7B (rare
+  differential diagnosis, case-report evidence; PMID 38365087). The latter
+  two are not typical isolated HON genes. The other 80 ACMG genes are not
+  automatically retained solely because of ACMG membership. This conservative,
+  non-exhaustive subset excludes general retinal disease, vascular/ischemic,
+  glaucomatous or tumor-compression complications as standalone inclusion
+  criteria. It is not a complete secondary-findings screen.
+- A non-exhaustive, source-reviewed HON clinical management set: BTD, CISD2,
   CYP27A1, DNAJC30, MFN2, MT-ND1, MT-ND4, MT-ND6, OPA1, OPA3, SLC19A2,
   SLC52A2, SLC52A3, SPG7 and WFS1. It separates treatment context from
   surveillance and supportive care. It does not imply a drug cure or visual
   recovery for every condition. Other HON genes remain available in full results.
 
-BTD and CYP27A1 occur in both sets: there are 97 unique genes and 99 resource
-entries. Each resource row includes its own condition, limits and source.
+BTD and CYP27A1 occur in both sets: there are 17 unique genes and 19 resource
+entries. The MANAGEMENT field replaces CARE in the resource; the ACTION_*
+result columns are unchanged. Rebuild old results to refresh membership and
+then generate the renamed review. The previous top200_and_care file is not
+automatically deleted; remove it only after checking the new result. Each resource row includes its own condition, limits and source.
 The resource is a required workflow input; an update triggers results rebuilding.
 No network access or live database download is performed during interpretation.
 
@@ -318,7 +327,7 @@ To retain both groups in a manual Genomiser-only top-200-gene view:
 ```bash
 python scripts/results_views.py \
   --input /path/to/SAMPLE_results.tsv.gz \
-  --output /path/to/SAMPLE_top200_and_care.tsv.gz \
+  --output /path/to/SAMPLE_top200_clinical_review.tsv.gz \
   --rank-source genomiser --top-genes 200 --keep-actionable
 ```
 
@@ -335,7 +344,7 @@ variants are not automatically reportable.
 
 ### Reference provenance
 
-ACMG membership comes from the **ACMG SF v3.3 List** worksheet linked by the
+ACMG membership for the selected subset comes from the **ACMG SF v3.3 List** worksheet linked by the
 [ClinGen secondary-findings resource](https://search.clinicalgenome.org/kb/genes/acmgsf),
 retrieved 2026-12-09. Its 100 gene-condition rows are grouped into 84 gene entries.
 The separate ClinGen curation CSV had only 81 genes on retrieval, omitting
@@ -349,7 +358,7 @@ Downloaded workbook SHA256:
 
 The gene-condition and inheritance fields are factual resource data. Two
 "Dliated" spelling errors in source condition names were corrected to
-"Dilated". The care/limit text is a brief review aid, not a verbatim copy of
+"Dilated". The management/limit text is a brief review aid, not a verbatim copy of
 the source guidance. The optic-atrophy entries link to GeneReviews or the
 relevant clinical publication; the OPA1 entry describes supportive care and
 the DNAJC30 entry explicitly identifies treatment-response evidence as
