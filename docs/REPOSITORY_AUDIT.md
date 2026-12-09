@@ -253,3 +253,17 @@ care-gene groups; no rank is combined or recalculated. All original rows for
 selected genes remain in their original order without multiplication. Both
 cleanup allowlists leave this new output untouched. No patient data or output
 files were modified; runtime workflow validation remains necessary.
+
+## HON-focused clinical management and ACMG subset — 2026-12-09
+
+Supersedes the earlier full ACMG membership resource: retain 15 HON clinical
+management entries and four selected ACMG entries (BTD, CYP27A1, ABCD1, ATP7B),
+17 unique genes and 19 rows. ABCD1 is a syndromic visual-pathway differential
+(PMID 3561956); ATP7B has rare case-report evidence (PMID 38365087). This
+non-exhaustive scope does not claim that excluded genes cannot cause visual
+complications. Unrelated ACMG genes are no longer automatically retained by
+membership; full genome-wide analysis, ranks and panel are unchanged.
+Rename CARE to MANAGEMENT and the derived output to top200_clinical_review;
+existing ACTION_* columns and the keep-actionable flag remain compatible.
+Rebuild old results before generating the new review; the obsolete review
+is not automatically deleted. Runtime validation remains pending.
