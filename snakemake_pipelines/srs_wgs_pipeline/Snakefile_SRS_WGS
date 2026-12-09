@@ -282,6 +282,7 @@ rule all:
     default_target: True
     input:
         results=expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=SAMPLES),
+        gene_review=expand(PATH + "{sample}/{sample}_top200_and_care.tsv.gz", sample=SAMPLES),
         quality_control=[
             expand(PATH + "{sample}/coverage/{sample}.mosdepth.global.dist.txt", sample=SAMPLES),
             expand(PATH + "{sample}/coverage/{sample}.mosdepth.summary.txt", sample=SAMPLES),

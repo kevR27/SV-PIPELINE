@@ -181,7 +181,8 @@ def sample_result_targets(wc):
     if not POSTPROCESS_SAMPLES:
         raise ValueError("No LRS samples are ready. Select a sample with postprocess_samples "
                          "to see its missing inputs, or finish LRS discovery first.")
-    return expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES)
+    return expand(PATH + "{sample}/{sample}_{table}.tsv.gz", sample=POSTPROCESS_SAMPLES,
+                  table=["results", "top200_and_care"])
 
 
 # Every postprocessed patient must also receive genome-wide Genomiser results.
@@ -206,7 +207,7 @@ MASTER_REVIEW_SAMPLES = POSTPROCESS_SAMPLES
 MASTER_REVIEW_PLATFORM = "lrs"
 
 # Default post-processing target:
-# retain one compressed, authoritative SV-gene table per completed sample.
+# retain the authoritative SV-gene table and its mandatory derived gene review.
 # Large intermediate annotation copies are temporary and removed by Snakemake.
 # Thesis plots remain a separate explicit target.
 rule all:

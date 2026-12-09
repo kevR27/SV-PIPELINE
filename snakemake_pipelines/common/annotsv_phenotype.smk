@@ -190,6 +190,24 @@ rule build_results:
         """
 
 
+# Derived review: preserve the complete authoritative table and native ranks.
+rule build_gene_review:
+    input:
+        results=rules.build_results.output.tsv,
+        script=SCRIPTS + "/results_views.py",
+        evidence_common=SCRIPTS + "/sv_evidence_common.py"
+    output:
+        tsv=PATH + "{sample}/{sample}_top200_and_care.tsv.gz"
+    conda:
+        CONDAENV + "plots.yaml"
+    shell:
+        """
+        set -euo pipefail
+        python {input.script:q} --input {input.results:q} --output {output.tsv:q} --rank-source all --top-genes 200
+        test -s {output.tsv:q}
+        """
+
+
 # Explicit known-positive control, never inferred from the panel or patient data.
 rule annotsv_phenotype_validation:
     input:
@@ -218,4 +236,5 @@ rule annotsv_phenotype_validation:
 
 rule results:
     input:
-        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=MASTER_REVIEW_SAMPLES)
+        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=MASTER_REVIEW_SAMPLES),
+        expand(PATH + "{sample}/{sample}_top200_and_care.tsv.gz", sample=MASTER_REVIEW_SAMPLES)

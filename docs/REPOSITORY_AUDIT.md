@@ -241,3 +241,15 @@ including unranked genes. It requires the updated result schema and retains
 all quality and biological review fields. No variants removed upstream are
 recovered. Resource/source consistency, syntax and workflow references were
 reviewed statically; no tests, workflow runs or patient analyses were performed.
+
+## Mandatory combined gene review — 2026-12-09
+
+The shared build_gene_review rule derives one additional per-sample compressed
+review from the authoritative table. Default SRS, LRS postprocessing and
+archived LRS interpretation, and the explicit results target, request it.
+The existing results_views.py selects the union of the top 200 distinct genes
+from each of the three native rank sources (including cutoff ties) and both
+care-gene groups; no rank is combined or recalculated. All original rows for
+selected genes remain in their original order without multiplication. Both
+cleanup allowlists leave this new output untouched. No patient data or output
+files were modified; runtime workflow validation remains necessary.

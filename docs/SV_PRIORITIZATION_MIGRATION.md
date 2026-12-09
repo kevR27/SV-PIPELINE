@@ -199,10 +199,31 @@ views, then reconcile candidates by variant and gene identity. Keep discovery,
 prioritization and biological validation separate. Record the pipeline commit,
 reference releases, query phenotype provenance and filtering configuration.
 
-## Optional top-gene review
+## Automatic gene review
 
-Run the existing results-view script from the repository root. No extra table
-is created by the workflow automatically. For a Genomiser-based gene subset:
+SRS, LRS postprocessing and archived LRS interpretation now require two saved
+tables per sample: `<sample>_results.tsv.gz` (authoritative) and
+`<sample>_top200_and_care.tsv.gz` (derived review). The latter selects the union
+of the top 200 distinct genes independently from GENOMISER_MODEL_RANK,
+ACMG_CLASSIFIED_CNV SV_RANK and OTHER_SV SV_RANK, including all ties at each
+cutoff, plus both care-gene groups regardless of rank. It retains all existing
+rows for selected genes, once, in their original order with their original
+columns and ranks. An empty selection produces a header-only review, not a
+diagnostic conclusion. No upstream calling, filtering or ranking is changed.
+Intergenic SVs without a selected gene remain in the full results.
+
+To generate the same view from a saved, current results table without running
+the workflow:
+
+```bash
+python scripts/results_views.py \
+  --input /path/to/SAMPLE_results.tsv.gz \
+  --output /path/to/SAMPLE_top200_and_care.tsv.gz \
+  --rank-source all --top-genes 200
+```
+
+The existing single-ranking manual modes remain available. For a
+Genomiser-based gene subset:
 
 ```bash
 python scripts/results_views.py \
@@ -292,7 +313,7 @@ GENE and coordinates stay unchanged. These overlaps do not establish an LHON
 allele or heteroplasmy measurement. The mtDNA reference sequence must match the
 callset, as for all other coordinate annotations.
 
-To retain both groups in an optional top-200-gene view:
+To retain both groups in a manual Genomiser-only top-200-gene view:
 
 ```bash
 python scripts/results_views.py \

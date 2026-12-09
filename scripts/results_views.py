@@ -122,9 +122,9 @@ def main():
 
     parser = argparse.ArgumentParser(description="Select top genes from results, keeping their existing evidence rows.")
     parser.add_argument("--input", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path, help="New optional review TSV or TSV.gz; never replaces the full results")
+    parser.add_argument("--output", required=True, type=Path, help="Review TSV or TSV.gz; never replaces the full results")
     parser.add_argument("--top-genes", type=int, default=200)
-    parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv"])
+    parser.add_argument("--rank-source", required=True, choices=["genomiser", "sv", "all"], help="all selects each native ranking independently plus both care groups")
     parser.add_argument("--sv-category", choices=list(GROUPS), help="Required with --rank-source sv; ranks are separate by category")
     parser.add_argument("--keep-genes", type=Path, help="Also keep genes from this one-symbol-per-line list, regardless of rank")
     parser.add_argument("--keep-actionable", action="store_true", help="Also keep all annotated optic-atrophy care and ACMG genes; not a pathogenicity filter")
@@ -137,10 +137,20 @@ def main():
         parser.error("Choose a new output path; existing files are not overwritten")
 
     rows, fields = read_results(args.input)
-    selected, cutoff = top_genes(rows, args.top_genes, args.rank_source, args.sv_category)
+    combined = args.rank_source == "all"
+    if combined and "GENOMISER_MODEL_RANK" not in fields:
+        parser.error("Expected GENOMISER_MODEL_RANK in the authoritative results")
+    rankings = [("genomiser", None), *(("sv", category) for category in GROUPS)] if combined else [(args.rank_source, args.sv_category)]
+    selected = set()
+    cutoffs = []
+    for source, category in rankings:
+        genes, cutoff = top_genes(rows, args.top_genes, source, category)
+        selected.update(genes)
+        label = category or source
+        cutoffs.append(f"{label}: {cutoff if cutoff is not None else 'unavailable'} ({len(genes)} genes)")
     ranked_count = len(selected)
     keep = set()
-    if args.keep_actionable:
+    if args.keep_actionable or combined:
         if not {"ACTION_GENES", "ACTION_GROUP", "ACTION_LIST_VERSION"}.issubset(fields):
             parser.error("Rebuild results with the action gene annotations before using --keep-actionable")
         keep.update(gene for row in rows for gene in gene_symbols(row["ACTION_GENES"]))
@@ -156,7 +166,7 @@ def main():
     present = {gene for row in rows for gene in review_genes(row)}
     added_count = len((keep & present) - selected)
     selected.update(keep)
-    if cutoff is None and not (keep & present):
+    if not combined and ranked_count == 0 and not (keep & present):
         parser.error("No genes have usable ranks and no additional review genes are present")
     retained = [row for row in rows if selected.intersection(review_genes(row))]
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -165,7 +175,7 @@ def main():
         writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(retained)
-    print(f"Selected {ranked_count} ranked genes; native cutoff including ties: {cutoff if cutoff is not None else 'unavailable'}; "
+    print(f"Selected {ranked_count} unique ranked genes; native cutoffs including ties: {'; '.join(cutoffs)}; "
           f"added {added_count} additional review genes. "
           f"Wrote {len(retained)} rows to {args.output}.", file=sys.stderr)
     if keep - present:
