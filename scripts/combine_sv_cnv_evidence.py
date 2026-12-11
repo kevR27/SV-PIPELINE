@@ -331,7 +331,7 @@ def add_cnvpytor_evidence_to_breakpoint_calls(
             "CNVPYTOR_EVAL1": format_value(cnv["eval1"]),
             "CNVPYTOR_Q0": format_value(cnv["q0"]),
             "CNVPYTOR_PN": format_value(cnv["pN"]),
-            "CNVPYTOR_FLAGS": cnv["flags"],
+            "CNVPYTOR_FLAGS": cnv["flags"].replace(";", "|"),
         }
 
         record["info"].update(cnvpytor_info)
