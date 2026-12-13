@@ -35,10 +35,10 @@ MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 FIRST = [
     # Primary SV event rank (only meaningful within its category).
     "SV_RANK", "SV_RANK_CATEGORY", "SV_RANK_TIE_COUNT",
-    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", *ACTION_COLUMNS,
+    "SOURCE", "SV_ID", "GENE", "PANEL_STATUS", "ACTION_GROUP", "ACTION_GENES",
+    "CANDIDATE_STATUS", "RESULT_ROW", "SVTYPE", "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
     "PANEL_REGION", "REGION_NOTE", "PANEL_TRANSCRIPTS",
-    "READ_DEPTH", "GENOTYPE_QUALITY", "REGION_QUALITY", "SVTYPE", "CANDIDATE_STATUS",
-    "CHROM", "START", "END", "CHR2", "POS2", "SV_SIZE_BP",
+    "READ_DEPTH", "GENOTYPE_QUALITY", "REGION_QUALITY",
     # Technical validity: original caller, genotype, depth and AF evidence.
     "CALLERS", "CALLER_COUNT", "MAX_CALLER_READS", "FILTER", "CALLER_QUALITY_DEPTH",
     "SAMPLE_AUTOSOMAL_MEAN_DEPTH", "BLACKLIST_STATUS",
@@ -71,6 +71,8 @@ FIRST = [
     "GENOMISER_MAX_PATH_SOURCE", "GENOMISER_MAX_PATH", "GENOMISER_MATCH",
     "GENOMISER_INPUT_GT", "GENOMISER_GT_STATUS", "GENOMISER_EVENT_REPORT_STATUS",
     "EVIDENCE_MATCH", "SVLEN",
+    # Keep lengthy management notes and references after the variant evidence.
+    *[field for field in ACTION_COLUMNS if field not in {"ACTION_GROUP", "ACTION_GENES"}],
 ]
 
 
@@ -740,6 +742,8 @@ def main():
     # Enforce the primary grain even after all supplemental joins.
     primary = [row for row in rows if row["SOURCE"] == "SV"]
     index_pairs(primary)
+    for row_number, row in enumerate(rows, 1):
+        row["RESULT_ROW"] = row_number
     write_results(rows, args.output)
     print("Sample:", args.sample or "not supplied")
     print("Candidate statuses:", dict(Counter(row["CANDIDATE_STATUS"] for row in rows)))

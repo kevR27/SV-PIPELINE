@@ -252,6 +252,17 @@ def retained_file(folder, name):
     return path.resolve() == path and path.is_file() and path.stat().st_size > 0
 
 
+def checked_columns(path, required):
+    """Check the header and read through the gzip trailer, even for empty reviews."""
+    with gzip.open(path, "rb") as handle:
+        columns = set(handle.readline().rstrip().split(b"\t"))
+        if not required.issubset(columns):
+            raise ValueError(f"Unexpected table header in {path}")
+        while handle.read(1024 * 1024):
+            pass
+    return columns
+
+
 def completed_results(folder, platform):
     sample = folder.name
     results = folder / f"{sample}_results.tsv.gz"
@@ -281,14 +292,14 @@ def completed_results(folder, platform):
     newer = [name for name in required if (folder / name).stat().st_mtime_ns > completed_at]
     if newer:
         raise ValueError("Saved analysis inputs are newer than the final results table: " + ", ".join(newer))
-    with gzip.open(results, "rb") as handle:
-        columns = handle.readline().rstrip().split(b"\t")
-        if not {b"SOURCE", b"SV_ID", b"GENE", b"PANEL_STATUS", b"CANDIDATE_STATUS"}.issubset(columns):
-            raise ValueError(f"Unexpected results header in {results}")
-        # Read through the gzip trailer to catch incomplete or damaged results.
-        while handle.read(1024 * 1024):
-            pass
-    return results.stat().st_mtime_ns
+    columns = checked_columns(results, {b"SOURCE", b"SV_ID", b"GENE", b"PANEL_STATUS", b"CANDIDATE_STATUS"})
+    # Older archives predate the linked review table.
+    if b"RESULT_ROW" in columns:
+        review = folder / f"{sample}_top200_clinical_review.tsv.gz"
+        if not retained_file(folder, review.name) or review.stat().st_mtime_ns < completed_at:
+            raise ValueError(f"Build the missing or outdated gene review before cleanup: {review}")
+        checked_columns(review, {b"RESULT_ROW", b"WHY_INCLUDED", b"GENE", b"ACTION_GROUP"})
+    return completed_at
 
 
 def path_size(path, completed_at, device):

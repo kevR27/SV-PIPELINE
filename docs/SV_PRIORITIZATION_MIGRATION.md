@@ -201,16 +201,32 @@ reference releases, query phenotype provenance and filtering configuration.
 
 ## Automatic gene review
 
-SRS, LRS postprocessing and archived LRS interpretation now require two saved
-tables per sample: `<sample>_results.tsv.gz` (authoritative) and
-`<sample>_top200_clinical_review.tsv.gz` (derived review). The latter selects the union
-of the top 200 distinct genes independently from GENOMISER_MODEL_RANK,
-ACMG_CLASSIFIED_CNV SV_RANK and OTHER_SV SV_RANK, including all ties at each
-cutoff, plus both clinical gene groups regardless of rank. It retains all existing
-rows for selected genes, once, in their original order with their original
-columns and ranks. An empty selection produces a header-only review, not a
-diagnostic conclusion. No upstream calling, filtering or ranking is changed.
-Intergenic SVs without a selected gene remain in the full results.
+The default SRS, LRS postprocessing and BAM-free LRS workflows and the
+`results` target require both files. To build both for one sample, request
+`<sample>_top200_clinical_review.tsv.gz`. Its input is `<sample>_results.tsv.gz`.
+Targeting the full file alone runs only the upstream part of this workflow.
+
+Start with the compact review. The script selects the top 200 distinct genes
+separately by their best Genomiser model rank, classified CNV rank and other
+SV rank. Each cutoff includes ties. Both clinical gene groups are retained
+regardless of rank. The review can exceed 200 genes. Every selected evidence
+row appears once in its original order, with its own ranks and coordinates.
+
+| Field | How to read it |
+| --- | --- |
+| `WHY_INCLUDED` | Lists each selected gene and every route by which it qualified. A different variant in that gene may have earned the rank. |
+| `ACTION_GROUP`, `ACTION_GENES` | Identify clinical lists and matched genes. Check the full table for the association basis and variant-specific limits. |
+| `CANDIDATE_STATUS`, `QUALITY_CHECK` | Show the original review status and quality concerns. Being retained does not override them. |
+| `RESULT_ROW` | Match this number in the full table from the same run. Numbering starts at 1 for the first data record and can change on regeneration. |
+| `REF`, `ALT` | Values longer than 50 characters display “See full results”. Use the full table for exact alleles. |
+
+For a saved full table that predates `RESULT_ROW`, the review number refers
+to the original data record, excluding the header. Keep the original order
+when looking it up. Newly built full tables store the number explicitly.
+The full table also retains intergenic SVs, other unselected observations,
+detailed technical checks, management notes and source links. Plots and
+benchmarks continue to use that table. If nothing qualifies the review
+contains the header only. Cleanup checks both linked files before deletion.
 
 To generate the same view from a saved, current results table without running
 the workflow, first verify ACTION_LIST_VERSION contains `optic atrophy subset v2`
@@ -274,7 +290,8 @@ need assessment. The filter does not download clinical resources.
 
 ## Clinical management and relevant secondary findings
 
-The final results include the following columns beside GENE and PANEL_STATUS:
+The full results keep ACTION_GROUP and ACTION_GENES next to GENE and PANEL_STATUS.
+The longer descriptions and references follow the evidence columns.
 
 | Column | Meaning |
 | --- | --- |

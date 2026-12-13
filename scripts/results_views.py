@@ -10,13 +10,23 @@ csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 MISSING = {"", ".", "NA", "N/A", "NAN", "NONE", "NULL"}
 GROUPS = {"ACMG_CLASSIFIED_CNV": 0, "OTHER_SV": 1}
+RANK_LABELS = {"genomiser": "Genomiser", "ACMG_CLASSIFIED_CNV": "Classified CNV", "OTHER_SV": "Other SV"}
+REVIEW_COLUMNS = [
+    "SV_RANK", "SV_RANK_CATEGORY", "GENOMISER_MODEL_RANK", "GENE", "PANEL_STATUS",
+    "WHY_INCLUDED", "ACTION_GROUP", "ACTION_GENES", "CANDIDATE_STATUS", "SOURCE",
+    "RESULT_ROW", "SV_ID", "SVTYPE", "CHROM", "START", "END", "CHR2", "POS2",
+    "SV_SIZE_BP", "SV_GENE_RELATIONSHIP", "PANEL_REGION", "GENOMISER_SCORE",
+    "GENOMISER_MOI", "ALLELE_DISEASE_NAME", "ACMG_CLASS", "POPULATION_AF",
+    "FILTER", "QUALITY_CHECK", "BLACKLIST_STATUS",
+    "DEPTH_SUPPORT_CLASS", "REF", "ALT",
+]
 
 def read_results(path):
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         required = {"SOURCE", "SV_ID", "GENE", "SV_RANK_CATEGORY", "SV_RANK"}
-        if not required.issubset(reader.fieldnames or []):
+        if not required.issubset(reader.fieldnames or []) or "WHY_INCLUDED" in reader.fieldnames:
             raise ValueError("Expected the authoritative sample results table")
         return list(reader), list(reader.fieldnames)
 
@@ -117,6 +127,17 @@ def review_genes(row):
     return set(gene_symbols(row["GENE"])) | set(gene_symbols(row.get("ACTION_GENES")))
 
 
+def compact_row(row, row_number, reasons):
+    """Keep the original ranks even if a different row qualified this gene."""
+    result = {field: row.get(field, ".") for field in REVIEW_COLUMNS}
+    result["RESULT_ROW"] = row.get("RESULT_ROW", row_number)
+    result["WHY_INCLUDED"] = " | ".join(reasons)
+    for field in ("REF", "ALT"):
+        if len(result[field]) > 50:
+            result[field] = "See full results"
+    return result
+
+
 def main():
     import argparse
 
@@ -141,20 +162,23 @@ def main():
     if combined and "GENOMISER_MODEL_RANK" not in fields:
         parser.error("Expected GENOMISER_MODEL_RANK in the authoritative results")
     rankings = [("genomiser", None), *(("sv", category) for category in GROUPS)] if combined else [(args.rank_source, args.sv_category)]
-    selected = set()
+    selections = {}
     cutoffs = []
     for source, category in rankings:
         genes, cutoff = top_genes(rows, args.top_genes, source, category)
-        selected.update(genes)
-        label = category or source
+        label = RANK_LABELS[category or source]
+        selections[label] = genes
         cutoffs.append(f"{label}: {cutoff if cutoff is not None else 'unavailable'} ({len(genes)} genes)")
+    selected = set().union(*selections.values())
     ranked_count = len(selected)
     keep = set()
     if args.keep_actionable or combined:
         if not {"ACTION_GENES", "ACTION_GROUP", "ACTION_LIST_VERSION"}.issubset(fields):
             parser.error("Rebuild results with the action gene annotations before using --keep-actionable")
-        keep.update(gene for row in rows for gene in gene_symbols(row["ACTION_GENES"]))
+        selections["Clinical list"] = {gene for row in rows for gene in gene_symbols(row["ACTION_GENES"])}
+        keep.update(selections["Clinical list"])
     if args.keep_genes:
+        selections["Additional list"] = set()
         with args.keep_genes.open(encoding="utf-8-sig") as handle:
             for line_number, line in enumerate(handle, 1):
                 text = line.strip()
@@ -162,17 +186,28 @@ def main():
                     continue
                 if gene_symbols(text) != [text.upper()] or any(c.isspace() for c in text) or text.upper() == "UNKNOWN":
                     raise ValueError(f"Expected one gene symbol on line {line_number} of {args.keep_genes}")
-                keep.update(gene_symbols(text))
+                selections["Additional list"].add(text.upper())
+        keep.update(selections["Additional list"])
     present = {gene for row in rows for gene in review_genes(row)}
     added_count = len((keep & present) - selected)
     selected.update(keep)
     if not combined and ranked_count == 0 and not (keep & present):
         parser.error("No genes have usable ranks and no additional review genes are present")
-    retained = [row for row in rows if selected.intersection(review_genes(row))]
+    retained = []
+    for row_number, row in enumerate(rows, 1):
+        matching = selected.intersection(review_genes(row))
+        if not matching:
+            continue
+        if combined:
+            reasons = [f"{gene} ({label})" for gene in sorted(matching)
+                       for label, genes in selections.items() if gene in genes]
+            row = compact_row(row, row_number, reasons)
+        retained.append(row)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     opener = gzip.open if str(args.output).endswith(".gz") else open
     with opener(args.output, "xt", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, delimiter="\t", lineterminator="\n")
+        writer = csv.DictWriter(handle, fieldnames=REVIEW_COLUMNS if combined else fields,
+                                delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(retained)
     print(f"Selected {ranked_count} unique ranked genes; native cutoffs including ties: {'; '.join(cutoffs)}; "

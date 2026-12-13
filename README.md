@@ -34,30 +34,38 @@ The setting now supplies panel-wide noncoding annotation as well as exon plots;
 it is not merely an optional plotting resource. A gene BED cannot replace it.
 See [panel noncoding review](docs/PANEL_NONCODING_REVIEW.md).
 
-## Primary output
+## Results for each sample
 
-`<results>/<sample>/<sample>_results.tsv.gz`
+SRS, LRS postprocessing and BAM-free LRS write two tables in the sample folder.
+Use the default workflow or the `results` target. For a single sample, target
+`<sample>_top200_clinical_review.tsv.gz` to build both files. Requesting only
+`<sample>_results.tsv.gz` stops before the review step.
 
-The results table preserves master SV identities and associated genes, native AnnotSV classifications and phenotype evidence, independent biological and technical checks, and Genomiser findings. Each primary SV–gene association appears once, with matched Genomiser models summarized and original native reports retained. SV event ranks and Genomiser model ranks are distinct and shown in separate evidence sections. Follow the [three-view HON interpretation strategy](docs/SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy). A missing value is not a negative result. Review candidates in the context of original VCFs, caller support, phenotype provenance and independent clinical evidence; this is a research pipeline, not a validated diagnostic report.
+| File | When to use it |
+| --- | --- |
+| `<sample>_top200_clinical_review.tsv.gz` | Start here. Check the gene, panel status, reason for inclusion, ranks, location and main quality checks. |
+| `<sample>_results.tsv.gz` | Match `RESULT_ROW` to inspect the full evidence and references. Also check this file for unselected genes and events without a gene. |
 
-Original callsets and evidence tables remain available. No cross-patient ranking is needed.
+The review takes the top 200 distinct genes independently from Genomiser,
+classified CNVs and other SVs. It includes cutoff ties and all represented
+genes from both clinical lists, even without a rank. Each selected evidence
+row appears once. `WHY_INCLUDED` explains how the **gene** qualified. Another
+variant in the same gene may have earned that rank.
 
-Each default interpretation run also creates `<sample>_top200_clinical_review.tsv.gz`.
-It retains the union of the top 200 unique genes from Genomiser and from each
-SV rank category separately, including cutoff ties, plus both optic-atrophy clinical gene groups.
-All existing rows for selected genes are retained once, with original columns,
-order and ranks. The full results remain authoritative. See the
-[review logic and manual commands](docs/SV_PRIORITIZATION_MIGRATION.md#automatic-gene-review).
+The current reference includes 15 optic-atrophy management genes and four
+optic-atrophy-related ACMG secondary findings genes. Two genes appear in
+both groups. Membership alone does not establish an actionable variant.
+See [clinical management and relevant secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#clinical-management-and-relevant-secondary-findings).
 
-Final results also show sourced optic-atrophy management and relevant ACMG secondary-findings
-gene membership beside the gene/panel fields. Add `--keep-actionable` to the
-top-gene filter to retain both groups regardless of rank. These are gene-level
-review labels, not confirmed actionable variants. A four-gene optic-atrophy-relevant subset of ACMG SF v3.3 and a non-exhaustive 15-gene optic-atrophy management set share one versioned reference resource; both groups are included automatically in the derived gene review. See
-[clinical management and relevant secondary findings](docs/SV_PRIORITIZATION_MIGRATION.md#clinical-management-and-relevant-secondary-findings).
+The full results preserve the original ranks, variant evidence and Genomiser
+model summaries. Each primary SV–gene pair appears once. A missing value does
+not rule out a finding. Review the original callsets and phenotype evidence
+before interpreting a candidate. See the [review guide](docs/SV_PRIORITIZATION_MIGRATION.md#automatic-gene-review)
+and [HON interpretation strategy](docs/SV_PRIORITIZATION_MIGRATION.md#interpretation-strategy-for-hereditary-optic-neuropathy).
 
 ## Clean up a completed BAM run
 
-Wait for the requested discovery, interpretation and plot jobs to finish. For LRS this includes the postprocessing workflow that writes `<sample>_results.tsv.gz`. From the repository root, preview the selected paths and estimated space for one sample, then repeat with `--delete` to remove them.
+Wait for the requested discovery, interpretation and plot jobs to finish. For LRS this includes postprocessing. Cleanup checks and keeps both linked tables. From the repository root, preview the selected paths and estimated space for one sample, then repeat with `--delete` to remove them.
 
 ```bash
 # Standard cleanup (default; preserves workflow/cache metadata).

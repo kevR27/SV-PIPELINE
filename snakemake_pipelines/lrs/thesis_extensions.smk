@@ -149,5 +149,5 @@ rule r_sequencing_qc:
 rule final_thesis_analysis:
     input:
         rules.all_thesis_plots.input,
-        expand(PATH + "{sample}/{sample}_results.tsv.gz", sample=POSTPROCESS_SAMPLES),
+        sample_result_targets,
         GENOMISER_TARGETS

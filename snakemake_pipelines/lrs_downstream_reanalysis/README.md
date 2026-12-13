@@ -22,13 +22,14 @@ not check it. The audit now requires a nonempty GTF for `--check`; pass the
 **same path** as the workflow setting. File presence does not establish genome
 build compatibility.
 
-Retain existing indexes and other saved evidence. Verify the archive:
+Retain existing indexes and other saved evidence. Verify the archive, then
+target the compact review so Snakemake builds and keeps both results tables.
 
 ```bash
 python ../../scripts/audit_saved_lrs_outputs.py --root /path/to/results --sample SAMPLE \
   --gene-gtf /actual/path/to/reference_matched_annotation.gtf.gz --check
-snakemake -s Snakefile --configfile config.yaml -n --cores 32 /path/to/results/SAMPLE/SAMPLE_results.tsv.gz
-snakemake -s Snakefile --configfile config.yaml --use-conda --cores 32 /path/to/results/SAMPLE/SAMPLE_results.tsv.gz
+snakemake -s Snakefile --configfile config.yaml -n --cores 32 /path/to/results/SAMPLE/SAMPLE_top200_clinical_review.tsv.gz
+snakemake -s Snakefile --configfile config.yaml --use-conda --cores 32 /path/to/results/SAMPLE/SAMPLE_top200_clinical_review.tsv.gz
 ```
 
 The Genomiser genotype projection depends on saved caller links and original genotype evidence in the integrated table. If those fields are missing, recover evidence from original caller VCFs and annotations before interpreting missing genotype/model output. Never fabricate reads, genotypes or coverage. See [saved evidence recovery](../../docs/SAVED_OUTPUT_REANALYSIS.md).

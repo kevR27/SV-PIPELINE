@@ -13,10 +13,11 @@ snakemake -s Snakefile_SRS_WGS --configfile config_srs_wgs.yaml -n --cores 32
 snakemake -s Snakefile_SRS_WGS --configfile config_srs_wgs.yaml --use-conda --cores 32
 ```
 
-Use an explicit output target for a single patient when processing a shared results root:
+For a single patient, target the compact review. Snakemake builds the full
+results first and keeps both files in the sample directory.
 
 ```bash
-snakemake -s Snakefile_SRS_WGS --configfile config_srs_wgs.yaml --use-conda --cores 32 /path/to/results/SAMPLE/SAMPLE_results.tsv.gz
+snakemake -s Snakefile_SRS_WGS --configfile config_srs_wgs.yaml --use-conda --cores 32 /path/to/results/SAMPLE/SAMPLE_top200_clinical_review.tsv.gz
 ```
 
 The workflow uses DeepVariant for small variants, Manta and Delly for primary SV discovery, SURVIVOR for merging, GRIDSS as additional evidence, and CNVpytor for read-depth CNV evidence. Configured complementary analyses may include ExpansionHunter, MELT, Mutserve and MitoCarta. Annotation, phenotype prioritization and result building use shared components. Genomiser receives an explicitly projected single-patient SV input, not a raw multi-caller genotype matrix.
