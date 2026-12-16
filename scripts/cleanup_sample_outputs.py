@@ -57,9 +57,10 @@ def cleanup_groups(folder, platform, final_archive=False):
                 yield [f"{plot_root}/plot_run_manifest.tsv", str((locus_dir / (stem + ".pdf")).relative_to(folder))], [
                     str((source.parent / (stem + suffix)).relative_to(folder))
                     for suffix in (".pdf", ".png", ".svg", "_sources.tsv")]
-        # The Python phenotype plot replaces the second R rendering.
-        yield [f"{plot_root}/plot_run_manifest.tsv", f"{plot_root}/06_phenotype/{sample}_gene_hpo.pdf"], [
-            f"plots_r/hpo/{sample}_hpo_heatmap{suffix}" for suffix in (".pdf", ".png", ".svg")]
+    # The retired R phenotype plot has a single path shared by both plot modes.
+    # Require a current, completed Python replacement in either mode.
+    yield [f"{sample}_results.tsv.gz"], [
+        f"plots_r/hpo/{sample}_hpo_heatmap{suffix}" for suffix in (".pdf", ".png", ".svg")]
     if platform == "lrs":
         yield [f"xci/{sample}_xci_summary.tsv"], [
             f"plots/15_x_inactivation/{sample}_xci_plot_manifest.tsv",
@@ -228,7 +229,7 @@ def cleanup_tool(name):
             and name.endswith("/candidate_locus_manifest.tsv")) or (
             name.startswith("plots/15_x_inactivation/") and name.endswith("_xci_plot_manifest.tsv")):
         return "manifests"
-    if name.startswith(("plots/", "plots_reanalysis/")):
+    if name.startswith(("plots/", "plots_reanalysis/", "plots_r/hpo/")):
         return "plots"
     for prefix, tool in (
         ("genomiser/", "genomiser"), ("sv/merged/", "merge"), ("sv/delly/", "delly"),
@@ -392,6 +393,24 @@ def plot_manifest_cutoff(folder, name, completed_at):
     return cutoff
 
 
+def legacy_hpo_cutoff(folder, completed_at):
+    """Only retire the old R HPO plot when its Python replacement is current."""
+    cutoffs = []
+    for root in ("plots", "plots_reanalysis"):
+        replacement = f"{root}/06_phenotype/{folder.name}_gene_hpo.pdf"
+        if not retained_file(folder, replacement):
+            continue
+        try:
+            cutoff = plot_manifest_cutoff(folder, replacement, completed_at)
+        except (OSError, ValueError):
+            continue
+        if (folder / replacement).stat().st_mtime_ns <= cutoff:
+            cutoffs.append(cutoff)
+    if not cutoffs:
+        raise ValueError("No current completed Python HPO replacement plot; keep legacy R plot")
+    return max(cutoffs)
+
+
 def plan_cleanup(folder, groups, completed_at, tools=None, archive=False):
     """Build the complete deletion plan before modifying any files."""
     plan = []
@@ -420,7 +439,9 @@ def plan_cleanup(folder, groups, completed_at, tools=None, archive=False):
                 skipped = True
                 continue
             try:
-                if name.startswith(("plots/", "plots_reanalysis/")):
+                if name.startswith("plots_r/hpo/"):
+                    cutoff = legacy_hpo_cutoff(folder, completed_at)
+                elif name.startswith(("plots/", "plots_reanalysis/")):
                     cutoff = plot_manifest_cutoff(folder, name, completed_at)
                 elif tool == "xci":
                     cutoff = xci_cutoff(folder)
