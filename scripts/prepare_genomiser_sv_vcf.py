@@ -6,8 +6,9 @@ a multi-megabase sequence-encoded REF deletion. Convert only unambiguous
 single-allele, left-anchored deletions; never change the source caller VCF.
 
 Original coordinates, allele lengths, and existing END/SVLEN are recorded in
-a separate audit TSV. For breakends, remove a redundant remote END only when
-it matches the partner encoded in ALT. FORMAT, genotypes and the master VCF
+a separate audit TSV. For bracketed interchromosomal breakends, move the remote
+END and its CIEND to explicit provenance INFO fields. SURVIVOR's representative
+END can differ from ALT after merging. FORMAT, genotypes and the master VCF
 remain unchanged. This is representation normalization, not variant filtering.
 """
 import argparse
@@ -67,6 +68,7 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
     converted = 0
     inspected = 0
     normalized_breakends = 0
+    breakend_position_disagreements = 0
     headings = set()
     info_headers = set()
     has_header = False
@@ -107,6 +109,11 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
                         outfile.write('##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="Length of structural variant">\n')
                     if "END" not in headings:
                         outfile.write('##INFO=<ID=END,Number=1,Type=Integer,Description="End position of the variant">\n')
+                    if "GENOMISER_ORIGINAL_END" not in info_headers:
+                        outfile.write('##INFO=<ID=GENOMISER_ORIGINAL_END,Number=1,Type=Integer,Description="Original remote END coordinate before breakend normalization">\n')
+                    if "GENOMISER_ORIGINAL_CIEND" not in info_headers:
+                        outfile.write('##INFO=<ID=GENOMISER_ORIGINAL_CIEND,Number=2,Type=Integer,Description="Original confidence interval offsets relative to the original remote END">\n')
+                    info_headers.update(("GENOMISER_ORIGINAL_END", "GENOMISER_ORIGINAL_CIEND"))
                     outfile.write(line)
                     continue
                 if line.startswith("#"):
@@ -123,15 +130,26 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
                 undefined = sorted({field.split("=", 1)[0] for field in info} - info_headers)
                 if undefined:
                     raise ValueError(f"{source}: undefined INFO tags at {location}: {', '.join(undefined)}")
-                # SURVIVOR may use END for the remote breakend rather than a local interval.
-                partner = re.search(r"[\[\]]([^:\[\]]+):(\d+)[\[\]]", alt)
+                # A bracketed breakend encodes the remote chromosome and position in ALT.
+                # SURVIVOR can retain a different representative remote END after merging.
+                # Never interpret that remote coordinate as the end of a local interval.
+                partner = re.search(r"([\[\]])([^\[\]]+):([1-9]\d*)\1", alt)
                 old_end = _get_info(info, "END")
-                if (svtype in ("TRA", "BND") and partner
-                        and old_end == partner.group(2)
-                        and (partner.group(1) != chrom or int(old_end) < int(pos_str))):
-                    info = [field for field in info if not field.startswith("END=")]
-                    parts[7] = ";".join(info) or "."
-                    normalized_breakends += 1
+                chr2 = _get_info(info, "CHR2")
+                if svtype in ("TRA", "BND") and partner and old_end != ".":
+                    remote_chrom, remote_pos = partner.group(2), int(partner.group(3))
+                    if chr2 not in (".", remote_chrom):
+                        raise ValueError(f"{source}: conflicting ALT and CHR2 at {location}; inspect original SV")
+                    if remote_chrom != chrom or int(old_end) < int(pos_str):
+                        old_ciend = _get_info(info, "CIEND")
+                        info = [field for field in info if not field.startswith(("END=", "CIEND="))]
+                        info = _set_info(info, "GENOMISER_ORIGINAL_END", old_end)
+                        if old_ciend != ".":
+                            info = _set_info(info, "GENOMISER_ORIGINAL_CIEND", old_ciend)
+                        parts[7] = ";".join(info)
+                        normalized_breakends += 1
+                        if int(old_end) != remote_pos:
+                            breakend_position_disagreements += 1
                 prepared = simple_deletion_representation(ref, alt, pos_str, svtype, min_ref_length)
                 if prepared is not None:
                     new_ref, new_alt, end, svlen = prepared
@@ -171,9 +189,12 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
         _run(["bcftools", "view", "-Oz", "-o", output, plain])
         _run(["bcftools", "index", "-f", "-t", output])
         print(f"[Genomiser SV preparation] scanned={inspected} large_deletions_prepared={converted} "
-              f"breakend_end_tags_removed={normalized_breakends} audit={audit} output={output}", flush=True)
+              f"breakend_end_tags_removed={normalized_breakends} "
+              f"breakend_alt_end_disagreements={breakend_position_disagreements} "
+              f"audit={audit} output={output}", flush=True)
         return {"scanned": inspected, "large_deletions_prepared": converted,
-                "breakend_end_tags_removed": normalized_breakends, "audit": str(audit)}
+                "breakend_end_tags_removed": normalized_breakends,
+                "breakend_alt_end_disagreements": breakend_position_disagreements, "audit": str(audit)}
     finally:
         plain.unlink(missing_ok=True)
 
