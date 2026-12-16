@@ -62,7 +62,8 @@ steps: [
     alleleBalanceFilter: { },
     regulatoryFeatureFilter: { },
     frequencyFilter: { maxFrequency: 1.0 },
-    pathogenicityFilter: { keepNonPathogenic: false, target: NON_CODING },
+  # Stringent research filter for coding and non-coding variants; may reduce recall.
+    pathogenicityFilter: { keepNonPathogenic: false, target: ALL },
     inheritanceFilter: { },
     omimPrioritiser: { }
 ]
