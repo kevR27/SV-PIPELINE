@@ -90,9 +90,9 @@ def xci_analysis_targets(wc, include_plots=False):
     """Use a checkpoint so unsuitable samples do not schedule expensive modkit."""
     targets = []
     for sample in XCI_SAMPLES:
-        report = checkpoints.xci_extract_haplotags.get(sample=sample).output.eligibility
-        targets.append(str(report))
-        with open(str(report), newline="") as handle:
+        eligibility_file = checkpoints.xci_extract_haplotags.get(sample=sample).output.eligibility
+        targets.append(str(eligibility_file))
+        with open(str(eligibility_file), newline="") as handle:
             row = next(csv.DictReader(handle, delimiter="\t"))
         if row["XCI_ELIGIBILITY"] == "ELIGIBLE_XX_COMPATIBLE":
             targets.append(PATH + f"{sample}/xci/{sample}_xci_summary.tsv")
