@@ -54,9 +54,9 @@ steps: [
   # running the prioritiser followed by a priorityScoreFilter will remove genes
   # which are least likely to contribute to the phenotype defined in hpoIds, this will
   # dramatically reduce the time and memory required to analyse a genome.
-  # HON research threshold: retain PPI but reject weaker overall matches.
-  # Compare known-positive recovery to the upstream 0.501 baseline.
-    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.65 },
+  # Use the upstream genome threshold to retain a broader phenotype candidate set.
+  # Retain PPI evidence; calibrate recall using known-positive samples.
+    priorityScoreFilter: { priorityType: HIPHIVE_PRIORITY, minPriorityScore: 0.501 },
     geneBlacklistFilter: { },
     failedVariantFilter: { },
     alleleBalanceFilter: { },
