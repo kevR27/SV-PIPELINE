@@ -49,6 +49,11 @@ FIRST = [
     "AF_SOURCE", "POPULATION_CHECK", "ALLELE_POPULATION_STATUS", "ALLELE_POPULATION_AF",
     # Biological validity: predicted disruption, dosage and mechanism.
     "ACMG_CLASS", "ACMG_STATUS", "CLASSIFICATION_CHECK",
+    # Keep submitted ClinVar interpretations separate from native ACMG assessments.
+    "GENOMISER_CLINVAR_VARIATION_ID", "GENOMISER_CLINVAR_PRIMARY_INTERPRETATION",
+    "GENOMISER_CLINVAR_STAR_RATING",
+    "GENOMISER_EXOMISER_ACMG_CLASSIFICATION", "GENOMISER_EXOMISER_ACMG_EVIDENCE",
+    "GENOMISER_EXOMISER_ACMG_DISEASE_ID", "GENOMISER_EXOMISER_ACMG_DISEASE_NAME",
     "GENE_ANNOTATION_SOURCE", "SV_GENE_RELATIONSHIP", "GENE_REGION", "VEP_CONSEQUENCES",
     "ALLELE_ASSESSMENT_STATUS", "ALLELE_EFFECT", "ALLELE_DISRUPTION_STATUS",
     "ALLELE_DISEASE_MOI", "ALLELE_DISEASE_MECHANISM", "ALLELE_DISEASE_MECHANISM_STATUS",
@@ -460,7 +465,9 @@ def model_summary(reports):
         summary = ", ".join(f"{label}={value(fields, key)}" for label, key in (
             ("MOI", "GENOMISER_MOI"), ("rank", "GENOMISER_MODEL_RANK"),
             ("combined", "GENOMISER_SCORE"), ("contributing", "GENOMISER_CONTRIBUTING"),
-            ("variant_score", "GENOMISER_VARIANT_SCORE")))
+            ("variant_score", "GENOMISER_VARIANT_SCORE"),
+            ("ACMG", "GENOMISER_EXOMISER_ACMG_CLASSIFICATION"),
+            ("ACMG_disease", "GENOMISER_EXOMISER_ACMG_DISEASE_ID")))
         summaries.append(summary)
     return " | ".join(dict.fromkeys(summaries)) or "."
 
