@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 SCORE = "Exomiser_gene_pheno_score"
@@ -48,6 +49,12 @@ def phenotype_score(value):
 
 
 def validate_annotation(path, *, production=False, expected_gene=None):
+    # AnnotSV retains literal SV alleles and potentially long annotation fields.
+    # Match the field-size handling of build_integrated_sv_gene_tsv.py.
+    try:
+        csv.field_size_limit(sys.maxsize)
+    except OverflowError:
+        csv.field_size_limit(2**31 - 1)
     split_genes = set()
     scored_genes = set()
     positive_genes = set()
