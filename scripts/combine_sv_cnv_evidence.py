@@ -377,7 +377,7 @@ def add_depth_only_cnvs(
             "CNVPYTOR_EVAL1": format_value(cnv["eval1"]),
             "CNVPYTOR_Q0": format_value(cnv["q0"]),
             "CNVPYTOR_PN": format_value(cnv["pN"]),
-            "CNVPYTOR_FLAGS": cnv["flags"],
+            "CNVPYTOR_FLAGS": cnv["flags"].replace(";", "|"),
         }
 
         fields = [
@@ -427,7 +427,8 @@ def add_vcf_info_headers(metadata: list[str]) -> list[str]:
         '##INFO=<ID=CNVPYTOR_FLAGS,Number=1,Type=String,Description="CNVpytor review flags">\n',
     ]
 
-    existing = "".join(metadata)
+    existing = {line.split("ID=", 1)[1].split(",", 1)[0]
+                for line in metadata if line.startswith("##INFO=<ID=")}
 
     for definition in definitions:
         info_id = definition.split("ID=", 1)[1].split(",", 1)[0]
