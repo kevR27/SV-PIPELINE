@@ -258,7 +258,18 @@ def main():
         + " | bcftools sort -T " + shlex.quote(str(sort_tmp / "sort"))
         + " -Oz -o " + shlex.quote(str(combined))
     )
-    run(["bash", "-c", command])
+    try:
+        run(["bash", "-c", command])
+    except subprocess.CalledProcessError:
+        # Distinguish invalid VCF content from a damaged BGZF input.
+        # Only scan the compressed files after a failure, not on every run.
+        for vcf in (small, sv):
+            print(f"Checking BGZF integrity: {vcf}", flush=True)
+            result = subprocess.run(["bgzip", "-t", str(vcf)])
+            print(f"BGZF check {'FAILED' if result.returncode else 'OK'}: {vcf}", flush=True)
+        for path in (combined, Path(str(combined) + ".tbi"), Path(str(combined) + ".csi")):
+            path.unlink(missing_ok=True)
+        raise
     run(["bcftools", "index", "-f", "-t", combined])
     if samples(combined) != [args.sample]:
         raise ValueError("Merged VCF does not contain the expected sample ID")
