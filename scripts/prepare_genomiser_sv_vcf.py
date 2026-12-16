@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Prepare a Genomiser-only indexed SV VCF with large deletions in compact form.
+"""Prepare a Genomiser-only indexed SV VCF with valid INFO and coordinates.
 
 Exomiser/Jannovar can exhaust Java heap while constructing an HGVS string for
 a multi-megabase sequence-encoded REF deletion. Convert only unambiguous
 single-allele, left-anchored deletions; never change the source caller VCF.
 
 Original coordinates, allele lengths, and existing END/SVLEN are recorded in
-a separate audit TSV. Unrelated SVs, breakends, FORMAT, and genotypes remain
-unchanged. This is VCF representation normalization, not variant filtering.
+a separate audit TSV. For breakends, remove a redundant remote END only when
+it matches the partner encoded in ALT. FORMAT, genotypes and the master VCF
+remain unchanged. This is representation normalization, not variant filtering.
 """
 import argparse
 import csv
 import gzip
+import re
 import subprocess
 from pathlib import Path
 
@@ -64,7 +66,10 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
 
     converted = 0
     inspected = 0
+    normalized_breakends = 0
     headings = set()
+    info_headers = set()
+    has_header = False
     fieldnames = [
         "CHROM", "POS", "ID", "OLD_REF_LENGTH", "OLD_ALT_LENGTH",
         "NEW_END", "NEW_SVLEN", "OLD_END", "OLD_SVLEN",
@@ -78,6 +83,9 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
             writer.writeheader()
             for line in infile:
                 if line.startswith("##"):
+                    definition = re.match(r"##INFO=<ID=([^,>]+)", line)
+                    if definition:
+                        info_headers.add(definition.group(1))
                     if line.startswith("##ALT=<ID=DEL,"):
                         headings.add("ALT")
                     if line.startswith("##INFO=<ID=SVTYPE,"):
@@ -89,6 +97,8 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
                     outfile.write(line)
                     continue
                 if line.startswith("#CHROM"):
+                    has_header = True
+                    info_headers.update(("SVTYPE", "SVLEN", "END"))
                     if "ALT" not in headings:
                         outfile.write('##ALT=<ID=DEL,Description="Deletion">\n')
                     if "SVTYPE" not in headings:
@@ -104,11 +114,24 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
                     continue
                 inspected += 1
                 parts = line.rstrip("\n").split("\t")
-                if len(parts) < 8:
-                    raise ValueError(f"Malformed VCF data line {inspected}: fewer than 8 columns")
+                if not has_header or len(parts) < 8:
+                    raise ValueError(f"Malformed VCF data line {inspected}: missing header or fewer than 8 columns")
                 chrom, pos_str, variant_id, ref, alt = parts[:5]
                 info = _info_dict(parts[7])
                 svtype = _get_info(info, "SVTYPE")
+                location = f"{chrom}:{pos_str} ({variant_id})"
+                undefined = sorted({field.split("=", 1)[0] for field in info} - info_headers)
+                if undefined:
+                    raise ValueError(f"{source}: undefined INFO tags at {location}: {', '.join(undefined)}")
+                # SURVIVOR may use END for the remote breakend rather than a local interval.
+                partner = re.search(r"[\[\]]([^:\[\]]+):(\d+)[\[\]]", alt)
+                old_end = _get_info(info, "END")
+                if (svtype in ("TRA", "BND") and partner
+                        and old_end == partner.group(2)
+                        and (partner.group(1) != chrom or int(old_end) < int(pos_str))):
+                    info = [field for field in info if not field.startswith("END=")]
+                    parts[7] = ";".join(info) or "."
+                    normalized_breakends += 1
                 prepared = simple_deletion_representation(ref, alt, pos_str, svtype, min_ref_length)
                 if prepared is not None:
                     new_ref, new_alt, end, svlen = prepared
@@ -138,13 +161,19 @@ def prepare_sv_vcf(source, output, audit, min_ref_length=MIN_PREPARED_REF_LENGTH
                             f"at {chrom}:{pos_str} ({variant_id}), "
                             "inspect before Genomiser to avoid Java heap exhaustion"
                         )
-                    outfile.write(line)
+                    end = _get_info(info, "END")
+                    if end != "." and int(end) < int(pos_str):
+                        raise ValueError(f"{source}: END={end} precedes POS at {location}; inspect original SV")
+                    outfile.write("\t".join(parts) + "\n")
 
+        if not has_header:
+            raise ValueError(f"{source}: missing #CHROM header")
         _run(["bcftools", "view", "-Oz", "-o", output, plain])
         _run(["bcftools", "index", "-f", "-t", output])
         print(f"[Genomiser SV preparation] scanned={inspected} large_deletions_prepared={converted} "
-              f"audit={audit} output={output}", flush=True)
-        return {"scanned": inspected, "large_deletions_prepared": converted, "audit": str(audit)}
+              f"breakend_end_tags_removed={normalized_breakends} audit={audit} output={output}", flush=True)
+        return {"scanned": inspected, "large_deletions_prepared": converted,
+                "breakend_end_tags_removed": normalized_breakends, "audit": str(audit)}
     finally:
         plain.unlink(missing_ok=True)
 
