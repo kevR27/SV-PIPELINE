@@ -46,7 +46,7 @@ class FocusedOutputTests(unittest.TestCase):
             out = root / "fig" / "test"
             module.draw(sample[0], depths[0], genes[0], exons[0], {}, out)
             self.assertTrue(Path(str(out)+".pdf").is_file())
-            self.assertTrue(Path(str(out)+".png").is_file())
+            self.assertFalse(Path(str(out)+".png").exists())
 
 if __name__ == "__main__":
     unittest.main()

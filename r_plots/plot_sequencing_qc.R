@@ -10,8 +10,6 @@ qc_file <- snakemake@input[["qc"]]
 n50_file <- snakemake@input[["n50"]]
 
 pdf_out <- snakemake@output[["pdf"]]
-png_out <- snakemake@output[["png"]]
-svg_out <- snakemake@output[["svg"]]
 
 qc <- fread(qc_file, na.strings = c("", ".", "NA"))
 n50 <- fread(n50_file, na.strings = c("", ".", "NA"))
@@ -171,7 +169,5 @@ combined <- (
 
 dir.create(dirname(pdf_out), recursive = TRUE, showWarnings = FALSE)
 ggsave(pdf_out, combined, width = 13.5, height = 9.0, units = "in")
-ggsave(png_out, combined, width = 13.5, height = 9.0, units = "in", dpi = 300)
-ggsave(svg_out, combined, width = 13.5, height = 9.0, units = "in")
 
 message("[OK] sequencing QC plot written for ", sample_id)

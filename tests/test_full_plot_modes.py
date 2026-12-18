@@ -47,10 +47,8 @@ class FullPlotModeTests(unittest.TestCase):
         snakefile = (ARCHIVED / "Snakefile").read_text(encoding="utf-8")
         target = snakefile.split("rule all_saved_thesis_plots:", 1)[1]
         for folder in (
-            "plots_r/population_gene_effect",
-            "plots_r/candidate_evidence",
-            "plots_r/large_sv_depth",
-            "plots_r/qc",
+            "plots/03_structural_variants/large_sv_depth",
+            "plots/01_sequencing_quality",
             "plots_reanalysis/.thesis_plots.done",
         ):
             with self.subTest(folder=folder):
@@ -67,8 +65,6 @@ class FullPlotModeTests(unittest.TestCase):
         self.assertIn("--forcerun", script)
         for rule in (
             "archived_thesis_plots_sample",
-            "r_population_gene_effect",
-            "r_candidate_evidence_heatmap",
             "r_large_sv_depth",
             "r_sequencing_qc",
         ):

@@ -20,7 +20,7 @@ for (n in c(0,1,4)) {
   close(handle)
   for (mode in c("population","checks")) {
     prefix <- file.path(root,paste(n,mode,sep="_"))
-    outputs <- as.list(setNames(paste0(prefix,c(".pdf",".png",".svg")),c("pdf","png","svg")))
+    outputs <- list(pdf=paste0(prefix,".pdf"))
     env <- new.env()
     env$snakemake <- new("SmokeSnakemake",input=list(results=path),
                          params=list(mode=mode,top_n=10),output=outputs)

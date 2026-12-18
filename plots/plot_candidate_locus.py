@@ -248,7 +248,7 @@ def plot_assembly_alignment(path, prefix):
     save_figure(fig,prefix)
     plt.close(fig)
     frame.to_csv(str(prefix)+"_source.tsv",sep="\t",index=False)
-    return str(prefix)+".png"
+    return str(prefix)+".pdf"
 
 
 def main():

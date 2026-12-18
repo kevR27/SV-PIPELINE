@@ -9,12 +9,15 @@ record in an accessible caller VCF; missing traces stay unassessed.
 import argparse
 import gzip
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plot_utils import save_figure, set_thesis_style
 
 
 def open_text(path):
@@ -40,11 +43,8 @@ def choose_candidates(path, top_n):
     if not required.issubset(frame.columns):
         raise ValueError(f"Missing columns in final SV candidate table: {sorted(required-set(frame.columns))}")
     frame = frame.copy()
-    rank = next((name for name in ["FINAL_EVENT_RANK_GLOBAL", "EVENT_RANK_GLOBAL"]
-                 if name in frame), None)
-    if rank:
-        frame["_rank"] = pd.to_numeric(frame[rank], errors="coerce")
-        frame = frame.sort_values("_rank", na_position="last")
+    # Launcher selection is already balanced by native category and panel group.
+    # Preserve its display order; never add a global ranking.
     frame = frame.drop_duplicates("SV_ID")
     records = []
     for _, row in frame.iterrows():
@@ -282,12 +282,12 @@ def draw(event, depth, genes, exons, callers, outprefix):
              ha="center",fontsize=8)
     fig.tight_layout(rect=(0,.06,1,.95))
     outprefix.parent.mkdir(parents=True,exist_ok=True)
-    for ext in (".pdf",".png"):
-        fig.savefig(str(outprefix)+ext,dpi=240,bbox_inches="tight")
+    save_figure(fig, outprefix)
     plt.close(fig)
 
 
 def main():
+    set_thesis_style()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidates", required=True)
     parser.add_argument("--sample-dir", required=True)

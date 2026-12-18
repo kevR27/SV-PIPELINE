@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from plot_utils import save_figure, set_thesis_style, style_axis
@@ -67,14 +68,29 @@ def main():
     if args.global_dist and Path(args.global_dist).exists():
         dist = load_global(args.global_dist)
         total = dist[dist["chrom"].astype(str).str.lower().isin(["total", "genome", "all"])]
-        plot_dist = total if not total.empty else dist.groupby("depth", as_index=False)["fraction"].mean()
-        ax1.plot(plot_dist["depth"], plot_dist["fraction"], color="#0072B2", linewidth=1.8)
-        ax1.set_xlabel("Depth")
-        ax1.set_ylabel("Fraction of genome at ≥ depth")
-        informative = plot_dist[plot_dist["fraction"] >= 0.001]
-        xmax = float(informative["depth"].max()) if not informative.empty else float(plot_dist["depth"].quantile(0.99))
-        ax1.set_xlim(0, max(25, min(xmax + 5, 120)))
-        ax1.set_ylim(0, 1.02)
+        if total.empty:
+            ax1.text(.5,.5,"Genome-wide distribution unavailable\n(no total row)",transform=ax1.transAxes,ha="center",va="center")
+        else:
+            plot_dist = total.sort_values("depth")
+            ax1.plot(plot_dist["depth"], plot_dist["fraction"] * 100, color="#0072B2", linewidth=1.8)
+            ax1.set_xlabel("Depth (×)")
+            ax1.set_ylabel("Genome covered at ≥ depth (%)")
+            ax1.set_ylim(0, 102)
+            informative = plot_dist[plot_dist["fraction"] >= 0.001]
+            xmax = float(informative["depth"].max()) if not informative.empty else float(plot_dist["depth"].max())
+            ax1.set_xlim(0, max(35, min(xmax + 5, 120)))
+            metrics = []
+            for threshold in (10,20,30):
+                exact = plot_dist[plot_dist.depth.eq(threshold)]
+                if not exact.empty:
+                    pct = float(exact.iloc[0].fraction)*100
+                    metrics.append((threshold,pct))
+                    ax1.scatter(threshold,pct,color="#009E73",zorder=3,s=30)
+                else:
+                    metrics.append((threshold,np.nan))
+            pd.DataFrame(metrics,columns=["MIN_DEPTH_X","PERCENT_GENOME"]).to_csv(prefix.with_name(prefix.name + "_coverage_thresholds.tsv"),sep="\t",index=False)
+            summary_label = "  |  ".join(f"≥{d}×: {v:.1f}%" if pd.notna(v) else f"≥{d}×: unavailable" for d,v in metrics)
+            ax1.text(.02,.04,summary_label,transform=ax1.transAxes,fontsize=9,color="#44515E")
     elif not autosomal.empty:
         autosomal["chrom_sort"] = (
             autosomal[chrom_col].astype(str).str.replace("chr", "", regex=False).astype(int)

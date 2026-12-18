@@ -3,6 +3,11 @@ from pathlib import Path
 
 PLOT_SCRIPTS = [
     "run_thesis_plots.py",
+    "prepare_plot_views.py",
+    "plot_genomiser.py",
+    "plot_genome_profiles.py",
+    "plot_panel_overview.py",
+    "plot_melt.py",
     "plot_results.py",
     "plot_panel_regions.py",
     "plot_utils.py",

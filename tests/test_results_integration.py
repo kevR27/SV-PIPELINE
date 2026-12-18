@@ -113,7 +113,7 @@ class ResultsIntegration(unittest.TestCase):
             with patch.object(sys,"argv",["plot_results","--input",str(results),"--out-dir",str(out),"--sample","SYNTHETIC"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):
                 plot_results.main()
             for name in ("candidate_genes","gene_sv_spectrum"):
-                self.assertGreater((out/"05_candidate_prioritization"/("SYNTHETIC_"+name+".pdf")).stat().st_size,0)
+                self.assertGreater((out/"13_candidate_genes"/("SYNTHETIC_"+name+".pdf")).stat().st_size,0)
             for platform in ("srs","lrs"):
                 proc=subprocess.run([sys.executable,str(ROOT/"plots/run_thesis_plots.py"),"--root",str(root),
                     "--sample","SYNTHETIC","--platform",platform,"--dry-run",

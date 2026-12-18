@@ -37,7 +37,7 @@ def cleanup_groups(folder, platform, final_archive=False):
         yield [f"{sample}_results.tsv.gz", f"{plot_root}/plot_run_manifest.tsv"], obsolete
         # The observations TSV contains the actual evidence matrix cells.
         # The old matrix TSV copied all result fields and is not an input.
-        prefix = f"{plot_root}/05_candidate_prioritization/{sample}_candidate_evidence"
+        prefix = f"{plot_root}/13_candidate_genes/{sample}_candidate_evidence"
         yield [prefix + "_observations.tsv", f"{plot_root}/plot_run_manifest.tsv"], [
             prefix + "_matrix.tsv",
         ]
@@ -397,7 +397,9 @@ def legacy_hpo_cutoff(folder, completed_at):
     """Only retire the old R HPO plot when its Python replacement is current."""
     cutoffs = []
     for root in ("plots", "plots_reanalysis"):
-        replacement = f"{root}/06_phenotype/{folder.name}_gene_hpo.pdf"
+        replacement = f"{root}/07_phenotype_and_genomiser/{folder.name}_gene_hpo.pdf"
+        if not (folder / replacement).exists():
+            replacement = f"{root}/06_phenotype/{folder.name}_gene_hpo.pdf"
         if not retained_file(folder, replacement):
             continue
         try:

@@ -2,7 +2,6 @@ library(data.table)
 library(ggplot2)
 library(ggrepel)
 library(scales)
-library(svglite)
 
 snakemake@source("theme_thesis.R")
 
@@ -10,8 +9,6 @@ bins_file <- snakemake@input[["bins"]]
 summary_file <- snakemake@input[["summary"]]
 genes_file <- snakemake@input[["genes"]]
 pdf_file <- snakemake@output[["pdf"]]
-png_file <- snakemake@output[["png"]]
-svg_file <- snakemake@output[["svg"]]
 top_n <- as.integer(snakemake@params[["top_n"]])
 top_genes <- as.integer(snakemake@params[["top_genes"]])
 
@@ -29,8 +26,6 @@ if (nrow(bins) == 0 || nrow(summary) == 0) {
     labs(title = "Read-depth support for large copy-number-changing SVs") +
     theme_void()
   ggsave(pdf_file, empty_plot, width = 10, height = 4.5)
-  ggsave(png_file, empty_plot, width = 10, height = 4.5, dpi = 400)
-  ggsave(svg_file, empty_plot, width = 10, height = 4.5, device = svglite)
   quit(save = "no", status = 0)
 }
 
@@ -184,5 +179,3 @@ p <- p +
 
 height <- max(7, ceiling(nrow(summary) / 2) * 3.1 + 1.8)
 ggsave(pdf_file, p, width = 14.5, height = height, device = cairo_pdf)
-ggsave(png_file, p, width = 14.5, height = height, dpi = 400)
-ggsave(svg_file, p, width = 14.5, height = height, device = svglite)

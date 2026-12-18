@@ -104,6 +104,16 @@ PLOT_CONTEXT_INPUTS = [path for path in PLOT_CONTEXT.values() if path] + list(PL
 PLOT_CONTEXT_ARGS = " ".join("--" + key + " " + shlex.quote(str(path)) for key,path in PLOT_CONTEXT.items() if path)
 PLOT_CONTEXT_ARGS += " " + " ".join("--repeat-bed " + shlex.quote(str(name)+"="+str(path)) for name,path in PLOT_REPEAT_BEDS.items())
 PLOT_CONTEXT_ARGS += " --random-draws " + str(int(config.get("genome_plot_random_draws", 200)))
+PLOT_CONTEXT_ARGS += " --circos-min-sv-length " + str(int(config.get("circos_min_sv_length", 50000)))
+PLOT_CONTEXT_ARGS += " --circos-min-sv-support " + str(int(config.get("circos_min_sv_support", 3)))
+PLOT_CONTEXT_ARGS += " --snp-min-qual " + str(float(config.get("plot_snp_min_qual", 5)))
+PLOT_CONTEXT_ARGS += " --snp-min-gq " + str(float(config.get("plot_snp_min_gq", 20)))
+PLOT_CONTEXT_ARGS += " --snp-min-dp " + str(int(config.get("plot_snp_min_dp", 10)))
+# Optional per-sample regions are passed by the plotting rule, not used for calling.
+def plot_regions_arg(wc):
+    return " ".join("--cnv-region " + shlex.quote(str(region))
+                    for region in {str(k): v for k,v in config.get("plot_cnv_regions", {}).items()}.get(str(wc.sample), []))
+
 
 
 def first_existing_path(paths):
@@ -418,6 +428,9 @@ def existing_plot_inputs(wc):
     sample = wc.sample
 
     candidates = [
+        PATH + f"{sample}/snp_clair3/{sample}.vcf.gz",
+        PATH + f"{sample}/genomiser/{sample}.genomiser.genes.tsv",
+        PATH + f"{sample}/genomiser/{sample}.genomiser.variants.tsv",
         PATH + f"{sample}/coverage/{sample}.mosdepth.global.dist.txt",
         PATH + f"{sample}/coverage/{sample}.mosdepth.summary.txt",
         PATH + f"{sample}/sv/merged/{sample}_caller_support_summary.tsv",
@@ -461,6 +474,7 @@ rule thesis_plots_sample:
         PATH + "{sample}/logs/plots/{sample}.thesis_plots.log"
     params:
         genome_context_args=PLOT_CONTEXT_ARGS,
+        cnv_regions=plot_regions_arg,
         methylation_units=config.get("methylation_units", "percent"),
         top_genes=THESIS_TOP_GENES,
         review_top_n=REVIEW_TOP_N,
@@ -491,7 +505,7 @@ rule thesis_plots_sample:
             --top-genes {params.top_genes} \
             --review-top-n {params.review_top_n} \
             --locus-top-n {params.locus_top_n} \
-            {params.genome_context_args} \
+            {params.genome_context_args} {params.cnv_regions} \
             {params.gene_gtf_arg} \
             --methylation-units {params.methylation_units} \
             {params.gene_bed_arg} \
@@ -526,19 +540,11 @@ rule all_thesis_plots:
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
-            PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
+            PATH + "{sample}/plots/03_structural_variants/large_sv_depth/{sample}_large_sv_depth.pdf",
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
-            PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
+            PATH + "{sample}/plots/01_sequencing_quality/{sample}_sequencing_qc.pdf",
             sample=THESIS_PLOT_QC_SAMPLES,
         ),
         lambda wc: xci_analysis_targets(wc, include_plots=True),

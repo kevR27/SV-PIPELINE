@@ -62,23 +62,6 @@ save_plot <- function(plot, name, width, height) {
     bg = "white",
     device = if (capabilities("cairo")) grDevices::cairo_pdf else "pdf"
   )
-  ggsave(
-    paste0(prefix, ".png"),
-    plot,
-    width = width,
-    height = height,
-    units = "in",
-    dpi = 300,
-    bg = "white"
-  )
-  ggsave(
-    paste0(prefix, ".svg"),
-    plot,
-    width = width,
-    height = height,
-    units = "in",
-    bg = "white"
-  )
 }
 
 theme_thesis <- function() {

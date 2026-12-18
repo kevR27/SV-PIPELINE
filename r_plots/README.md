@@ -1,3 +1,3 @@
 # R plots
 
-`plot_results.R` is the shared results-based plotting entry point. Use the workflow's plotting targets instead of invoking obsolete individual ranking plots. The script supports empty results and single or multiple gene associations. Figures are descriptive research summaries, not diagnostic classifications.
+R plots save one vector PDF per figure. The default thesis target retains unique measured coverage, large-SV depth and XCI figures; redundant R result summaries remain optional. All figures are descriptive research summaries, not diagnostic classifications.

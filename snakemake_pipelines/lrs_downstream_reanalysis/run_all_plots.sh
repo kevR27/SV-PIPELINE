@@ -24,7 +24,5 @@ snakemake -s Snakefile \
     all all_saved_thesis_plots \
     --forcerun \
       archived_thesis_plots_sample \
-      r_population_gene_effect \
-      r_candidate_evidence_heatmap \
       r_large_sv_depth \
       r_sequencing_qc

@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 import math
-from io import BytesIO
+from cycler import cycler
+import tempfile
 from pathlib import Path
 from typing import Iterable
 
@@ -28,6 +29,8 @@ SVTYPE_COLORS = {
 }
 
 CALLER_COLORS = {
+    "Manta": "#0072B2",
+    "GRIDSS": "#CC79A7",
     "Sniffles2": "#0072B2",
     "cuteSV": "#E69F00",
     "Delly": "#009E73",
@@ -48,6 +51,20 @@ def set_thesis_style() -> None:
             "font.family": "sans-serif",
             "font.sans-serif": ["DejaVu Sans", "Arial", "Liberation Sans"],
             "font.size": 11,
+            "figure.facecolor": "white",
+            "axes.facecolor": "white",
+            "text.color": "#263746",
+            "axes.labelcolor": "#263746",
+            "axes.edgecolor": "#ACB5BF",
+            "xtick.color": "#44515E",
+            "ytick.color": "#44515E",
+            "axes.titleweight": "semibold",
+            "axes.titlelocation": "left",
+            "axes.titlepad": 9,
+            "legend.frameon": False,
+            "axes.prop_cycle": cycler(color=["#0072B2", "#009E73", "#E69F00", "#CC79A7", "#D55E00", "#56B4E9", "#657384"]),
+            "savefig.facecolor": "white",
+            "savefig.pad_inches": 0.15,
             "axes.titlesize": 13,
             "axes.labelsize": 11,
             "xtick.labelsize": 10,
@@ -189,24 +206,19 @@ def style_axis(ax, grid_axis: str = "y") -> None:
 
 
 def save_figure(fig, out_prefix: str | Path, dpi: int = 600) -> list[Path]:
-    """Save vector PDF/SVG plus a high-resolution PNG."""
+    """Save one publication PDF. Vector text/lines; raster layers use >=600 dpi."""
     prefix = Path(out_prefix)
     prefix.parent.mkdir(parents=True, exist_ok=True)
-    outputs = []
-    for ext, kwargs in [
-        ("pdf", {}),
-        ("svg", {}),
-        ("png", {"dpi": dpi}),
-    ]:
-        path = Path(f"{prefix}.{ext}")
-        # Finish encoding before writing to mounted output filesystems, so
-        # every format includes its complete trailer rather than a partial
-        # renderer buffer.
-        with BytesIO() as encoded:
-            fig.savefig(encoded, format=ext, **kwargs)
-            path.write_bytes(encoded.getvalue())
-        outputs.append(path)
-    return outputs
+    path = Path(f"{prefix}.pdf")
+    # Render atomically, without buffering a potentially large PDF in RAM.
+    with tempfile.NamedTemporaryFile(dir=prefix.parent, suffix=".pdf", delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        fig.savefig(temporary, format="pdf", dpi=max(dpi, 600), facecolor="white")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return [path]
 
 
 def parse_semicolon_numeric(value) -> list[float]:

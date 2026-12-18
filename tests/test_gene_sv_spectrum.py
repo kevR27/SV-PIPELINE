@@ -35,9 +35,10 @@ class TestGeneSvSpectrum(unittest.TestCase):
             save = plot_results.save_figure
             with patch.object(sys,"argv",["plot_results","--input",str(source),"--out-dir",str(out),"--sample","SYNTHETIC"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):
                 plot_results.main()
-            prefix = out / "05_candidate_prioritization/SYNTHETIC_gene_sv_spectrum"
-            for suffix in (".pdf",".svg",".png"):
-                self.assertGreater(prefix.with_suffix(suffix).stat().st_size,0)
+            prefix = out / "13_candidate_genes/SYNTHETIC_gene_sv_spectrum"
+            self.assertGreater(prefix.with_suffix(".pdf").stat().st_size,0)
+            for suffix in (".svg",".png"):
+                self.assertFalse(prefix.with_suffix(suffix).exists())
             counts = pd.read_csv(str(prefix)+"_data.tsv",sep="\t",index_col=0)
             self.assertEqual(int(counts.loc["OPA1"].sum()),6)
             self.assertEqual(int(counts.loc["OPA1","Unknown length"]),1)
@@ -51,7 +52,7 @@ class TestGeneSvSpectrum(unittest.TestCase):
             save=plot_results.save_figure
             with patch.object(sys,"argv",["plot_results","--input",str(source),"--out-dir",str(out),"--sample","EMPTY"]), patch.object(plot_results,"save_figure",side_effect=lambda fig,path,**kw: save(fig,path,dpi=60)):
                 plot_results.main()
-            self.assertGreater((out/"05_candidate_prioritization/EMPTY_gene_sv_spectrum.pdf").stat().st_size,0)
+            self.assertGreater((out/"13_candidate_genes/EMPTY_gene_sv_spectrum.pdf").stat().st_size,0)
 
 
 if __name__ == "__main__":

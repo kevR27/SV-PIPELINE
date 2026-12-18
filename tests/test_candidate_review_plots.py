@@ -280,18 +280,14 @@ class CandidateReviewTests(unittest.TestCase):
                 self.assertEqual(len(observations[["SV_ID", "GENE"]].drop_duplicates()), len(data))
                 if not data.empty:
                     for group in ["panel", "nonpanel"]:
-                        png = Path(str(prefix) + f"_{group}.png")
-                        self.assertGreater(png.stat().st_size, 0)
-                        with Image.open(png) as image:
-                            image.verify()
                         self.assertTrue(Path(str(prefix) + f"_{group}.pdf").read_bytes().rstrip().endswith(b"%%EOF"))
-                        ET.parse(Path(str(prefix) + f"_{group}.svg"))
+                        self.assertFalse(Path(str(prefix) + f"_{group}.png").exists())
+                        self.assertFalse(Path(str(prefix) + f"_{group}.svg").exists())
                 save = summary.save_figure
                 with patch.object(sys, "argv", ["summary", "--input", str(source), "--out-dir", str(out / name), "--sample", "SYNTHETIC"]), patch.object(summary, "save_figure", side_effect=lambda fig, path, **kw: save(fig, path, dpi=60)):
                     summary.main()
                 self.assertTrue((out / name / "mechanisms" / "SYNTHETIC_mechanism_summary.tsv").exists())
-                with Image.open(out / name / "evidence_availability" / "SYNTHETIC_evidence_availability.png") as image:
-                    image.verify()
+                self.assertTrue((out / name / "evidence_availability" / "SYNTHETIC_evidence_availability.pdf").read_bytes().rstrip().endswith(b"%%EOF"))
 
     def test_actual_compact_schema_is_supported(self):
         rows = [dict(r, SOURCE="SV", GENE=r["GENES"], SV_RANK=str(i+1),

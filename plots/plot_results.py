@@ -5,6 +5,8 @@ Selection is by existing event order within each rank group; display counts
 are not ranks. All observations are from distinct master SV–gene pairs.
 """
 import argparse
+import csv
+import gzip
 from pathlib import Path
 import sys
 import matplotlib.pyplot as plt
@@ -151,6 +153,7 @@ def genomiser_summary(rows, prefix):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input", required=True, help="Authoritative results or deduplicated master SV–gene view")
+    p.add_argument("--reporting-input", help="Temporary minimal per-allele/event reporting view")
     p.add_argument("--out-dir", required=True)
     p.add_argument("--sample", required=True)
     p.add_argument("--top-n", type=int, default=25)
@@ -168,13 +171,17 @@ def main():
     out = Path(args.out_dir)
     def prefix(folder, name):
         return out / folder / (args.sample + "_" + name)
-    genomiser_summary(rows, prefix("05_candidate_prioritization", "genomiser_reporting"))
+    if args.reporting_input:
+        with gzip.open(args.reporting_input, "rt", newline="") as handle:
+            genomiser_summary(csv.DictReader(handle, delimiter="\t"), prefix("07_phenotype_and_genomiser", "genomiser_reporting"))
+    else:
+        genomiser_summary(rows, prefix("07_phenotype_and_genomiser", "genomiser_reporting"))
     # Select display genes from both existing event groups, preserving order.
     selected_genes = list(dict.fromkeys(g for _, group in frame.groupby("SV_RANK_CATEGORY", sort=False)
                                        for g in group["GENE"].drop_duplicates().head(args.top_n)))
     selected = frame[frame["GENE"].isin(selected_genes)].copy()
     # No gene is assigned a composite score; counts are distinct associations.
-    save_table_plot(counts(selected, "GENE", "SVTYPE"), prefix("05_candidate_prioritization", "candidate_genes"),
+    save_table_plot(counts(selected, "GENE", "SVTYPE"), prefix("13_candidate_genes", "candidate_genes"),
                     "SV types associated with selected genes", "Distinct SV–gene associations")
     sizes = abs_svlen(selected)
     selected["SIZE_CLASS"] = pd.cut(sizes, [0, 1000, 100000, 1000000, 10000000, np.inf],
@@ -182,15 +189,15 @@ def main():
                                     right=False).astype(object)
     selected["SIZE_CLASS"] = selected["SIZE_CLASS"].fillna("Unknown length")
     selected.loc[selected["SVTYPE"].isin(["BND", "TRA"]), "SIZE_CLASS"] = "Breakend"
-    save_table_plot(counts(selected, "GENE", "SIZE_CLASS"), prefix("05_candidate_prioritization", "gene_sv_spectrum"),
+    save_table_plot(counts(selected, "GENE", "SIZE_CLASS"), prefix("13_candidate_genes", "gene_sv_spectrum"),
                     "SV size spectrum by gene", "Distinct SV–gene associations")
     # Selected associations, not a gene maximum propagated across variants.
     display = pd.concat([g.head(args.top_n) for _, g in selected.groupby("SV_RANK_CATEGORY", sort=False)],
                         ignore_index=True) if not selected.empty else selected
-    native_hpo(display, prefix("06_phenotype", "gene_hpo"))
+    native_hpo(display, prefix("07_phenotype_and_genomiser", "gene_hpo"))
     effects = series(selected, "SV_GENE_RELATIONSHIP")
     selected["RELATIONSHIP"] = effects
-    save_table_plot(counts(selected, "GENE", "RELATIONSHIP"), prefix("11_sv_gene_associations", "sv_gene_associations"),
+    save_table_plot(counts(selected, "GENE", "RELATIONSHIP"), prefix("13_candidate_genes/sv_gene_associations", "sv_gene_associations"),
                     "SV–gene geometry: direct, proximal and interval context", "Distinct SV–gene associations")
     # Count reported flags only; no flag is not proof of normal evidence.
     summaries = {}
@@ -199,7 +206,7 @@ def main():
         summaries[name] = selected.assign(_available=known(values)).groupby("GENE")["_available"].sum()
     summary = pd.DataFrame(summaries).reindex(selected_genes)
     # Use separate panels rather than adding counts from unrelated checks.
-    prefix2 = prefix("10_integrated_evidence", "gene_multimodal_evidence")
+    prefix2 = prefix("14_integrated_evidence", "gene_multimodal_evidence")
     prefix2.parent.mkdir(parents=True, exist_ok=True)
     summary.to_csv(str(prefix2) + "_data.tsv", sep="\t", na_rep=".")
     fig, ax = plt.subplots(figsize=(10, max(3, min(18, .32 * len(summary) + 2))))
@@ -217,7 +224,7 @@ def main():
     plt.close(fig)
     # Large/complex events remain visible even when intergenic.
     large = events.loc[abs_svlen(events).ge(100000) | events["SVTYPE"].isin(["INV", "BND", "TRA"])].copy()
-    save_table_plot(counts(large, "SV_RANK_CATEGORY", "SVTYPE"), prefix("03_sv_landscape/very_large_sv", "large_complex_candidates"),
+    save_table_plot(counts(large, "SV_RANK_CATEGORY", "SVTYPE"), prefix("03_structural_variants/very_large_sv", "large_complex_candidates"),
                     "Large and breakpoint-defined master SVs", "Unique SV IDs")
 
 if __name__ == "__main__":

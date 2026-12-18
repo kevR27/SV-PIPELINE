@@ -47,9 +47,5 @@ draw <- function() {
 }
 height <- if (mode == "population") 8 else max(5, min(25, .3*nrow(selected)+3))
 pdf_file <- snakemake@output[["pdf"]]
-png_file <- snakemake@output[["png"]]
-svg_file <- snakemake@output[["svg"]]
 dir.create(dirname(pdf_file), recursive=TRUE, showWarnings=FALSE)
 pdf(pdf_file, width=13, height=height); draw(); dev.off()
-png(png_file, width=13, height=height, units="in", res=250); draw(); dev.off()
-svg(svg_file, width=13, height=height); draw(); dev.off()

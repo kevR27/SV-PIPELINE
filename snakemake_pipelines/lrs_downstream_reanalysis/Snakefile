@@ -82,15 +82,7 @@ include: "../lrs/Snakefile_LRS_postprocess"
 rule saved_evidence_plots:
     input:
         expand(
-            PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
-            sample=POSTPROCESS_SAMPLES
-        ),
-        expand(
-            PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
-            sample=POSTPROCESS_SAMPLES
-        ),
-        expand(
-            PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
+            PATH + "{sample}/plots/03_structural_variants/large_sv_depth/{sample}_large_sv_depth.pdf",
             sample=POSTPROCESS_SAMPLES
         ),
 
@@ -140,7 +132,8 @@ rule archived_thesis_plots_sample:
         done=touch(PATH + "{sample}/plots_reanalysis/.thesis_plots.done")
     params:
         outdir=PATH + "{sample}/plots_reanalysis",
-        context_args=ARCHIVED_PLOT_CONTEXT_ARGS,
+        context_args=ARCHIVED_PLOT_CONTEXT_ARGS + " --circos-min-sv-length " + str(int(config.get("circos_min_sv_length", 50000))) + " --circos-min-sv-support " + str(int(config.get("circos_min_sv_support", 3))) + " --snp-min-qual " + str(float(config.get("plot_snp_min_qual", 5))) + " --snp-min-gq " + str(float(config.get("plot_snp_min_gq", 20))) + " --snp-min-dp " + str(int(config.get("plot_snp_min_dp", 10))),
+        cnv_regions=plot_regions_arg,
         gene_bed_arg=(
             "--gene-bed " + shlex.quote(str(GENE_BED))
             if GENE_BED and os.path.isfile(str(GENE_BED)) else ""
@@ -173,7 +166,7 @@ rule archived_thesis_plots_sample:
             --methylation-units {params.methylation_units} \\
             {params.gene_bed_arg} \\
             {params.gene_gtf_arg} \\
-            {params.context_args} \\
+            {params.context_args} {params.cnv_regions} \\
             > {log:q} 2>&1
         test -s {output.manifest:q}
         """
@@ -193,15 +186,7 @@ ARCHIVED_QC_SAMPLES = [
 rule all_saved_thesis_plots:
     input:
         expand(
-            PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
-            sample=POSTPROCESS_SAMPLES,
-        ),
-        expand(
-            PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
+            PATH + "{sample}/plots/03_structural_variants/large_sv_depth/{sample}_large_sv_depth.pdf",
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
@@ -209,6 +194,6 @@ rule all_saved_thesis_plots:
             sample=POSTPROCESS_SAMPLES,
         ),
         expand(
-            PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
+            PATH + "{sample}/plots/01_sequencing_quality/{sample}_sequencing_qc.pdf",
             sample=ARCHIVED_QC_SAMPLES,
         ),

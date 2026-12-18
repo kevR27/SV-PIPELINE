@@ -86,9 +86,7 @@ rule r_population_gene_effect:
     input:
         results=PATH + "{sample}/{sample}_results.tsv.gz"
     output:
-        pdf=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.pdf",
-        png=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.png",
-        svg=PATH + "{sample}/plots_r/population_gene_effect/{sample}_population_gene_effect.svg"
+        pdf=PATH + "{sample}/plots/05_population_frequency/{sample}_population_gene_effect.pdf"
     params:
         top_n=R_TOP_CANDIDATES,
         mode="population"
@@ -102,9 +100,7 @@ rule r_candidate_evidence_heatmap:
     input:
         results=PATH + "{sample}/{sample}_results.tsv.gz"
     output:
-        pdf=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.pdf",
-        png=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.png",
-        svg=PATH + "{sample}/plots_r/candidate_evidence/{sample}_candidate_evidence.svg"
+        pdf=PATH + "{sample}/plots/14_integrated_evidence/{sample}_candidate_evidence.pdf"
     params:
         top_n=R_TOP_CANDIDATES,
         mode="checks"
@@ -118,11 +114,10 @@ rule r_large_sv_depth:
     input:
         bins=rules.summarize_large_sv_depth.output.bins,
         summary=rules.summarize_large_sv_depth.output.summary,
-        genes=rules.build_large_sv_gene_context.output.tsv
+        genes=rules.build_large_sv_gene_context.output.tsv,
+        style=REPO_ROOT + "/r_plots/theme_thesis.R"
     output:
-        pdf=PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.pdf",
-        png=PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.png",
-        svg=PATH + "{sample}/plots_r/large_sv_depth/{sample}_large_sv_depth.svg"
+        pdf=PATH + "{sample}/plots/03_structural_variants/large_sv_depth/{sample}_large_sv_depth.pdf"
     params:
         top_n=8,
         top_genes=THESIS_TOP_GENES
@@ -137,9 +132,7 @@ rule r_sequencing_qc:
         qc=PATH + "{sample}/qc/{sample}.dorado_qc.tsv",
         n50=PATH + "{sample}/qc/{sample}.n50.tsv"
     output:
-        pdf=PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.pdf",
-        png=PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.png",
-        svg=PATH + "{sample}/plots_r/qc/{sample}_sequencing_qc.svg"
+        pdf=PATH + "{sample}/plots/01_sequencing_quality/{sample}_sequencing_qc.pdf"
     conda:
         CONDAENV + "r_plot.yaml"
     script:
