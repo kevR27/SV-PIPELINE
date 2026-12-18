@@ -1,0 +1,58 @@
+# Only completed nanopore analysis products are read. No upstream rules are included.
+input_root: /DATA/casadei7/nanopore/WGS/RESULTS
+output_root: /DATA/casadei7/nanopore/WGS/THESIS_ANALYSIS
+samples: auto              # or ["sample1", "sample2"]
+require_final_results: true
+genes: [OPA1, SSBP1, ACO2, UCHL1]
+
+reference_fai: /DATA/Reference/hg38.fa.fai
+# Set the exact matching GRCh38 GTF if automatic discovery finds more than one.
+gene_gtf: null
+gtf_search_dirs:
+  - /DATA/casadei7/tools/SV-PIPELINE-main_v3/reference
+  - /DATA/Reference
+
+# Each template is relative to input_root/sample. Ordered alternatives are allowed.
+inputs:
+  sv: ["sv/merged/{sample}_merged_SV.vcf.gz"]
+  small: ["snp_clair3/{sample}.vcf.gz"]
+  depth: ["coverage/binned/{sample}.10kb.regions.bed.gz", "coverage/{sample}.regions.bed.gz"]
+  results: ["{sample}_results.tsv.gz"]
+  vep: ["snp_clair3/{sample}.longphase.vep.txt", "snp_clair3/{sample}.longphase.vep.txt.gz"]
+  phased: ["phasing_longphase/{sample}.longphase.vcf.gz", "phasing_longphase/{sample}.longphase.vcf"]
+  caller_support: ["sv/merged/{sample}_caller_support_summary.tsv"]
+  genotype_projection: ["genomiser/sv.genotype_projection.tsv"]
+  genomiser_genes: ["genomiser/{sample}.genomiser.genes.tsv"]
+  phase_pairs: ["gene_discovery/final/{sample}_snv_sv_candidates.tsv"]
+  large_sv_depth: ["gene_discovery/final/{sample}_large_sv_depth.tsv"]
+  methylation: ["methylation/{sample}.cpg.bedmethyl.gz", "methylation/{sample}.bedmethyl.gz"]
+  # STR/MEI and methylation/clinical summaries are also extracted from the existing result table.
+sample_input_overrides: {}  # e.g. {"sample1": {"vep": "/absolute/path.tsv"}}
+vcf_sample_names: {}        # explicit VCF SM if a patient VCF contains multiple sample columns
+caller_order: [Sniffles2, cuteSV, Delly]  # must match upstream Jasmine list
+include_integrated_context: true  # single streaming read; can take time for large tables
+
+promoter_bp: 2000
+flanking_bp: 10000
+loh_baseline_flank_bp: 1000000  # each side outside extended locus
+min_snp_qual: 5
+min_snp_gq: 20
+min_snp_dp: 10
+min_locus_snps: 20
+min_baseline_snps: 50
+min_baseline_het_fraction: 0.20
+reduced_het_ratio: 0.50
+min_depth_covered_fraction: 0.80
+low_depth_ratio: 0.70
+near_baseline_depth: [0.80, 1.20]
+circos_min_sv_bp: 50000
+
+# Shared SV analysis is separate; opt in via target shared_svs or enabled=true.
+shared:
+  enabled: false
+  reciprocal_overlap: 0.50
+  breakpoint_distance_bp: 500
+  interval_match: reciprocal   # reciprocal, breakpoint, either, both
+  min_insertion_size_ratio: 0.50
+  include_unfiltered: true
+  include_failed: false

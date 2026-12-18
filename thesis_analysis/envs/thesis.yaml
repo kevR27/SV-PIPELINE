@@ -1,0 +1,11 @@
+name: thesis-readonly
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - numpy>=1.26,<3
+  - pandas>=2.2
+  - matplotlib>=3.8
+  - pysam>=0.22
+  - pyyaml>=6

@@ -1,0 +1,176 @@
+# Standalone, read-only reanalysis of completed LRS outputs.
+import sys
+import json
+from pathlib import Path
+from snakemake.exceptions import WorkflowError
+
+HERE = Path(workflow.basedir).resolve()
+sys.path.insert(0, str(HERE / "scripts"))
+from discover import discover
+from common import write_json, write_tsv, tsv_rows
+
+configfile: "config.yaml"
+
+try:
+    M = discover(config, HERE)
+except (ValueError, OSError) as exc:
+    raise WorkflowError(str(exc))
+
+O = M["output_root"]
+S = list(M["samples"])
+G = M["genes"]
+PYENV = "envs/thesis.yaml"
+MANIFEST = O + "/input_manifest.json"
+LOCI = O + "/reference/gene_loci.tsv"
+FEATURES = O + "/reference/transcript_features.tsv"
+P = O + "/patients/{sample}"
+SV = P + "/sv/sv_overview.tsv"
+CTX = P + "/context"
+L = P + "/loci"
+GP = O + "/figures/{gene}_locus.pdf"
+SH = O + "/shared"
+print(f"Thesis: {len(S)} completed sample(s); {len(G)} genes; {len(M['skipped_samples'])} skipped directories.")
+for sample, missing in M["skipped_samples"].items():
+    print(f"Skipped {sample}: missing {', '.join(missing)}")
+
+wildcard_constraints:
+    sample="|".join(__import__("re").escape(s) for s in S),
+    gene="|".join(__import__("re").escape(g) for g in G)
+
+def source(w, *kinds):
+    return [M["samples"][w.sample][k] for k in kinds if M["samples"][w.sample].get(k)]
+
+rule all:
+    input:
+        MANIFEST,
+        O + "/input_availability.tsv",
+        O + "/gene_by_patient.tsv",
+        O + "/figures/gene_by_patient.pdf",
+        expand(P + "/sv/sv_overview.pdf", sample=S),
+        expand(GP, gene=G),
+        [SH + "/shared_sv_overlap.pdf"] if M["shared"]["enabled"] else []
+
+rule input_manifest:
+    input:
+        str(HERE / "scripts/discover.py"),
+        M["reference_fai"], M["gene_gtf"]
+    output:
+        json=MANIFEST,
+        tsv=O + "/input_availability.tsv"
+    params:
+        resolved=json.dumps(M, sort_keys=True)
+    run:
+        resolved=json.loads(params.resolved)
+        write_json(output.json, resolved)
+        write_tsv(output.tsv, ["SAMPLE","INPUT","STATUS","PATH"], (
+            {"SAMPLE":s,"INPUT":k,"STATUS":"AVAILABLE" if v else "NOT_AVAILABLE","PATH":v}
+            for s,paths in resolved["samples"].items() for k,v in paths.items()
+        ))
+
+rule gene_coordinates:
+    input:
+        gtf=M["gene_gtf"], fai=M["reference_fai"],
+        code=str(HERE/"scripts/gene_loci.py"), common=str(HERE/"scripts/common.py")
+    output:
+        loci=LOCI, features=FEATURES
+    params:
+        genes=G, promoter=M["promoter_bp"], flank=M["flanking_bp"], baseline=M["loh_baseline_flank_bp"]
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --gtf {input.gtf:q} --fai {input.fai:q} --genes {params.genes:q} "
+        "--promoter {params.promoter} --flank {params.flank} --baseline {params.baseline} --loci {output.loci:q} --features {output.features:q}"
+
+rule existing_annotations:
+    input:
+        manifest=MANIFEST, loci=LOCI,
+        files=lambda w: source(w,"results","genomiser_genes","phase_pairs","large_sv_depth"),
+        code=str(HERE/"scripts/existing_context.py"), common=str(HERE/"scripts/common.py")
+    output:
+        directory(CTX)
+    params:
+        sample=lambda w:w.sample
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --manifest {input.manifest:q} --loci {input.loci:q} --sample {params.sample:q} --out {output:q}"
+
+rule sv_overview:
+    input:
+        manifest=MANIFEST, context=CTX,
+        files=lambda w:source(w,"sv","caller_support","genotype_projection"),
+        code=str(HERE/"scripts/sv_overview.py"), common=str(HERE/"scripts/common.py"), style=str(HERE/"scripts/style.py")
+    output:
+        table=SV, plot=P+"/sv/sv_overview.pdf"
+    params:
+        context=lambda w:CTX.format(sample=w.sample)+"/sv_context.tsv"
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --manifest {input.manifest:q} --sample {wildcards.sample:q} --context {params.context:q} --table {output.table:q} --plot {output.plot:q}"
+
+rule locus_assessment:
+    input:
+        manifest=MANIFEST,loci=LOCI,features=FEATURES,sv=SV,context=CTX,
+        files=lambda w:source(w,"small","depth","vep","phased"),
+        code=str(HERE/"scripts/locus_analysis.py"),common=str(HERE/"scripts/common.py")
+    output:
+        directory(L)
+    params:
+        counts=lambda w:CTX.format(sample=w.sample)+"/context_counts.tsv"
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --manifest {input.manifest:q} --sample {wildcards.sample:q} --loci {input.loci:q} "
+        "--features {input.features:q} --sv {input.sv:q} --context {params.counts:q} --out {output:q}"
+
+rule cohort_summary:
+    input:
+        manifest=MANIFEST, tables=expand(L,sample=S)
+    output:
+        O+"/gene_by_patient.tsv"
+    run:
+        rows=[r for s in S for r in tsv_rows(Path(O)/"patients"/s/"loci"/"gene_summary.tsv")]
+        write_tsv(output[0],list(rows[0]),rows)
+
+rule cohort_figure:
+    input:
+        table=O+"/gene_by_patient.tsv", code=str(HERE/"scripts/plot_cohort.py"), common=str(HERE/"scripts/common.py"), style=str(HERE/"scripts/style.py")
+    output:
+        O+"/figures/gene_by_patient.pdf"
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --table {input.table:q} --out {output:q}"
+
+rule locus_figure:
+    input:
+        manifest=MANIFEST,loci=LOCI,features=FEATURES,
+        tables=expand(L,sample=S),sv=expand(SV,sample=S),
+        code=str(HERE/"scripts/plot_loci.py"),common=str(HERE/"scripts/common.py"),style=str(HERE/"scripts/style.py")
+    output:
+        GP
+    params:
+        root=O
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --manifest {input.manifest:q} --loci {input.loci:q} --features {input.features:q} "
+        "--gene {wildcards.gene:q} --root {params.root:q} --out {output:q}"
+
+rule compare_shared_calls:
+    input:
+        manifest=MANIFEST,sv=expand(SV,sample=S),
+        code=str(HERE/"scripts/shared_svs.py"),common=str(HERE/"scripts/common.py"),style=str(HERE/"scripts/style.py")
+    output:
+        SH+"/presence_absence.tsv",SH+"/pairwise_matches.tsv",SH+"/cluster_members.tsv",SH+"/shared_sv_overlap.pdf"
+    params:
+        root=O, out=SH
+    conda:
+        PYENV
+    shell:
+        "python {input.code:q} --manifest {input.manifest:q} --root {params.root:q} --out {params.out:q}"
+
+rule shared_svs:
+    input:
+        rules.compare_shared_calls.output
