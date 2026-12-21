@@ -7,6 +7,8 @@ split-gene result, rather than silently accepting a broken phenotype backend.
 """
 import argparse
 import csv
+from contextlib import contextmanager
+import fcntl
 import json
 import math
 import os
@@ -90,12 +92,45 @@ def validate_annotation(path, *, production=False, expected_gene=None):
     return len(split_genes), len(scored_genes), len(positive_genes)
 
 
+@contextmanager
+def annotation_lock():
+    """Serialize this user's AnnotSV REST jobs across independent workflows."""
+    # Do NOT use a sample-specific lock: SRS and LRS use the same local ports.
+    lock_dir = Path.home() / ".cache" / "sv-pipeline"
+    lock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = lock_dir / "annotsv-rest.lock"
+    with path.open("a") as lock:
+        print(f"Waiting for shared AnnotSV REST lock: {path}", flush=True)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        print("Acquired shared AnnotSV REST lock", flush=True)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def report_rest_diagnostics(tmp):
+    """Report Java's last output before TemporaryDirectory removes it."""
+    logs = sorted(Path(tmp).glob("**/*exomiser.tmp"))
+    if not logs:
+        print("No Exomiser REST diagnostic log was retained by AnnotSV.", file=sys.stderr, flush=True)
+    for path in logs:
+        try:
+            with path.open("rb") as handle:
+                handle.seek(max(0, path.stat().st_size - 65536))
+                tail = handle.read().decode("utf-8", errors="replace")
+            print(f"--- Exomiser REST diagnostics: {path.name} ---", file=sys.stderr)
+            print(tail, file=sys.stderr, flush=True)
+        except OSError as exc:
+            print(f"Could not read REST diagnostic log {path.name}: {exc}", file=sys.stderr, flush=True)
+
+
 def run(args):
     hpo = positive_hpo(args.phenopacket, args.sample)
     destination = Path(args.output).resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Separate temporary working directory prevents overwriting production annotations.
-    with tempfile.TemporaryDirectory(prefix=".annotsv-phenotype-", dir=destination.parent) as tmp:
+    with annotation_lock(), tempfile.TemporaryDirectory(prefix=".annotsv-phenotype-", dir=destination.parent) as tmp:
         filename = "phenotype.annotsv.tsv"
         cmd = [
             args.annotsv, "-SVinputFile", str(Path(args.vcf).resolve()),
@@ -106,10 +141,14 @@ def run(args):
             "-tx", "ENSEMBL", "-REreport", "1",
             "-benignAF", str(args.benign_af), "-hpo", ",".join(hpo),
         ]
-        subprocess.run(cmd, check=True)
-        annotated = Path(tmp) / filename
-        total, evaluated, positive = validate_annotation(annotated, production=args.production, expected_gene=args.expected_gene)
-        os.replace(annotated, destination)
+        try:
+            subprocess.run(cmd, check=True)
+            annotated = Path(tmp) / filename
+            total, evaluated, positive = validate_annotation(annotated, production=args.production, expected_gene=args.expected_gene)
+            os.replace(annotated, destination)
+        except BaseException:
+            report_rest_diagnostics(tmp)
+            raise
     if args.production and not positive:
         print("WARNING: no nonzero split-gene phenotype scores; do not infer phenotype mismatch or backend validation.")
     print(f"Native AnnotSV phenotype assessment: {evaluated}/{total} split genes evaluated; "
