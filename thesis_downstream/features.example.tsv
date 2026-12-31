@@ -1,0 +1,4 @@
+feature	bed
+RepeatMasker	/absolute/path/repeats.bed
+segmental_duplications	/absolute/path/segdups.bed
+tandem_repeats	/absolute/path/tandem_repeats.bed
