@@ -1,0 +1,26 @@
+# Copy to a PRIVATE config.local.yaml; relative paths are resolved relative to this YAML.
+sample_manifest: samples.local.tsv
+reference_fai: /absolute/path/GRCh38.fa.fai
+panel_bed: /absolute/path/HON_gene_panel.bed  # columns: chromosome, start0, end0, symbol
+output_dir: /absolute/path/private_thesis_results
+
+# These are selected loci, not a filter on primary genome-wide discovery.
+selected_genes: [OPA1, SSBP1, ACO2, UCHL1, NDUFAF8]
+plot_selected_loci: true
+# Optional pairwise recurrence within same WGS platform and recruitment group.
+cross_patient_coordinate_comparison: true
+
+matching:
+  breakpoint_distance: 500  # bp; coordinate compatibility, not exact allele identity
+  reciprocal_overlap: 0.5
+  size_ratio: 0.7
+
+enrichment:
+  enabled: false  # Turn on after preparing resolved junctions and matched masks.
+  junctions: junctions.local.tsv
+  features: features.local.tsv
+  window_bp: 50
+  permutations: 10000
+  seed: 271
+  min_feasible_starts: 100
+  min_independent_units: 5
