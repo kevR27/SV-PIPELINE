@@ -1,0 +1,4 @@
+dataset_id	patient_id	group	platform	strategy	sample_name	result_dir	results	coverage_summary	global_dist	depth_bed	small_vcf	target_bed	callable_bed	cds_thresholds_bed	native_qc	read_n50_summary
+example_SRS	example	unresolved	srs	wgs	example	/absolute/path/SRS/results/example										
+example_LRS	example	unresolved	lrs	wgs	example	/absolute/path/LRS/results/example										
+example_2_LRS	example_2	OPA1	lrs	adaptive_locus	example_2	/absolute/path/LRS/results/example_2						/absolute/path/target.bed				
