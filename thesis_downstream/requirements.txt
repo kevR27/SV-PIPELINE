@@ -1,0 +1,4 @@
+PyYAML>=6
+numpy>=1.24
+matplotlib>=3.7
+# Optional Snakemake entry point: use the existing SV-PIPELINE environment.
