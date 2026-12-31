@@ -1,0 +1,27 @@
+# Run from thesis_downstream with --config settings=/absolute/path/config.local.yaml
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(workflow.basedir).resolve()))
+from run import load
+
+SETTINGS = config.get("settings")
+if not SETTINGS:
+    raise ValueError("Pass --config settings=/absolute/path/config.local.yaml")
+SETTINGS = str(Path(SETTINGS).resolve())
+CFG, DATASETS, DEPS = load(SETTINGS)
+DONE = str(Path(CFG["output_dir"]) / "run_manifest.json")
+SOURCES = [str(Path(workflow.basedir) / p) for p in ["run.py", "core.py", "figures.py", "enrichment.py"]]
+
+rule all:
+    input: DONE
+
+rule thesis_report:
+    input: DEPS + SOURCES
+    output: DONE
+    params:
+        script=str(Path(workflow.basedir) / "run.py"),
+        settings=SETTINGS,
+        python=sys.executable
+    threads: 1
+    shell:
+        "{params.python:q} {params.script:q} --config {params.settings:q}"
